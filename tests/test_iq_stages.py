@@ -102,3 +102,21 @@ def test_block_pump_records_use_timebase_wall_clock():
         assert r.metadata["iq_abs_sample"] == k * 1024
         assert r.wall_clock_at_production == pytest.approx(
             e.timebase.utc_at(r.metadata["iq_abs_sample"]))
+
+
+# ── R3 blank stage ───────────────────────────────────────────────────────────
+
+def test_blank_stage_returns_cleaned_chunk_and_sets_freeze_flags():
+    from ws_skim.iq_records import BlankedChunk
+    e = _engine()
+    e._chunk_rx_wall = T0
+    iq = _noise(4096)
+    iq[2000:2040] += 5.0                     # a strong impulse the blanker should hit
+    rec = processing._stage_source(e, iq, 0, 0)
+    blk = processing._stage_blank(e, rec)
+    assert isinstance(blk, BlankedChunk)
+    assert blk.cleaned_h.shape == rec.h.shape and blk.cleaned_v is None
+    assert blk.blank_mask.shape == rec.h.shape
+    np.testing.assert_allclose(blk.mag_h, np.abs(rec.h), rtol=1e-6)
+    assert isinstance(e._skip_pct25_update_h, bool)
+    assert e._skip_pct25_update_v == e._skip_pct25_update_h   # single-pol: V follows H

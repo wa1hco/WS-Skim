@@ -1110,50 +1110,14 @@ def _stage_source(self, iq_samples, timestamp_int, timestamp_frac) -> ChunkRecor
         is_wav=bool(_is_wav_early),
     )
 
-def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
-    """Process one IQ chunk: wideband FFT blanker, ring buffer, channelised
-    detection, and overlap-FFT waterfall.
+def _stage_blank(self, rec: ChunkRecord) -> BlankedChunk:
+    """Blank stage (R3): wideband noise blanker on the chunk record.
 
-    Parameters
-    ----------
-    iq_samples : array_like
-        Complex IQ at ``self.sample_rate`` (typically 48 kHz).
-    timestamp_int : int
-        Integer part of the first-sample time.  For live radio this is normally
-        Unix seconds when the source clock is valid; very small values fall back
-        to wall-clock in the waterfall path (see implementation).
-    timestamp_frac : int
-        Sub-second fraction in **picoseconds** so that
-        ``t = timestamp_int + timestamp_frac * 1e-12``.  WAV replay passes a
-        file-relative timeline (seconds since start) via ``timestamp_int``/``frac``.
-
-    Processing order
-    ----------------
-    0. **Wideband FFT noise blanker** — NB_FFT_SIZE blocks; Hann-tapered soft
-       blanking of broadband impulses; updates ``_nb_env`` / ``_nb_floor`` for display.
-    1. **Ring buffer** — append cleaned IQ to ``_iq_ring``; advance ``_iq_abs_sample``.
-    2. **Time-domain magnitude** — rolling buffer for the scope trace.
-    3. **Channeliser** — 48 × 12 kHz channels; optional TX settle gate discards
-       partial ``_ch_buf`` accumulation.
-    4. **Per-channel detection** — hop loop: squared FFT, 25th-percentile baseline,
-       coincidence / sustained gates, optional ``extract_and_decode`` threads.
-       SNR write index anchored to VITA timestamp (live) or WAV cursor (replay).
-    5. **Waterfall** — overlap Hanning FFT on ``_sbuf``; ``_sbuf_t0`` from packet
-       time.  WAV mode updates ``_wav_time_cursor`` from ``_sbuf_t0`` so the next
-       chunk stays aligned with the overlap buffer.
-
-    Both the SNR heatmap and the spectrogram use the packet timestamp so their
-    time axes stay aligned.  For live radio the timestamp comes from the VITA-49
-    sample-clock field; for WAV replay it uses the WAV cursor accumulated in
-    _sbuf_t0.  time.time() is only a fallback for pre-GPS-lock hardware.
+    Also sets the #41c pct25-freeze flags (``_skip_pct25_update_h/v``) the
+    detect stage reads.  Returns the cleaned IQ + masks + pre-blanker
+    magnitudes as a :class:`BlankedChunk`.
     """
-    rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
     raw, raw_v, dual_pol = rec.h, rec.v, rec.dual_pol
-    _pkt_time_early = rec.wall
-    # The block-primary pump (Engine._block_pump_iq) stamps its Records from
-    # this same record, so both paths share one wall-clock read per chunk.
-    self._last_chunk_record = rec
-
 
     # ── 0. Noise blanker (Linrad / Bypass / NR0V-Wideband) ────────────────────
     # Backend is selected via ``self.blanker`` (set in engine.__init__, runtime-
@@ -1201,7 +1165,61 @@ def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
     )
     self._skip_pct25_update_h = _chunk_had_blank_h
     self._skip_pct25_update_v = _chunk_had_blank_v
+    return BlankedChunk(
+        cleaned_h=cleaned, cleaned_v=cleaned_v, blank_mask=blank_mask,
+        blank_mask_v=blank_mask_v, mag_h=mag, mag_v=mag_v_disp,
+    )
 
+
+def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
+    """Process one IQ chunk: wideband FFT blanker, ring buffer, channelised
+    detection, and overlap-FFT waterfall.
+
+    Parameters
+    ----------
+    iq_samples : array_like
+        Complex IQ at ``self.sample_rate`` (typically 48 kHz).
+    timestamp_int : int
+        Integer part of the first-sample time.  For live radio this is normally
+        Unix seconds when the source clock is valid; very small values fall back
+        to wall-clock in the waterfall path (see implementation).
+    timestamp_frac : int
+        Sub-second fraction in **picoseconds** so that
+        ``t = timestamp_int + timestamp_frac * 1e-12``.  WAV replay passes a
+        file-relative timeline (seconds since start) via ``timestamp_int``/``frac``.
+
+    Processing order
+    ----------------
+    0. **Wideband FFT noise blanker** — NB_FFT_SIZE blocks; Hann-tapered soft
+       blanking of broadband impulses; updates ``_nb_env`` / ``_nb_floor`` for display.
+    1. **Ring buffer** — append cleaned IQ to ``_iq_ring``; advance ``_iq_abs_sample``.
+    2. **Time-domain magnitude** — rolling buffer for the scope trace.
+    3. **Channeliser** — 48 × 12 kHz channels; optional TX settle gate discards
+       partial ``_ch_buf`` accumulation.
+    4. **Per-channel detection** — hop loop: squared FFT, 25th-percentile baseline,
+       coincidence / sustained gates, optional ``extract_and_decode`` threads.
+       SNR write index anchored to VITA timestamp (live) or WAV cursor (replay).
+    5. **Waterfall** — overlap Hanning FFT on ``_sbuf``; ``_sbuf_t0`` from packet
+       time.  WAV mode updates ``_wav_time_cursor`` from ``_sbuf_t0`` so the next
+       chunk stays aligned with the overlap buffer.
+
+    Both the SNR heatmap and the spectrogram use the packet timestamp so their
+    time axes stay aligned.  For live radio the timestamp comes from the VITA-49
+    sample-clock field; for WAV replay it uses the WAV cursor accumulated in
+    _sbuf_t0.  time.time() is only a fallback for pre-GPS-lock hardware.
+    """
+    rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
+    dual_pol = rec.dual_pol
+    _pkt_time_early = rec.wall
+    # The block-primary pump (Engine._block_pump_iq) stamps its Records from
+    # this same record, so both paths share one wall-clock read per chunk.
+    self._last_chunk_record = rec
+
+
+    # ── 0. Noise blanker → BlankedChunk (R3 blank stage) ─────────────────────
+    blk = _stage_blank(self, rec)
+    cleaned, cleaned_v = blk.cleaned_h, blk.cleaned_v
+    mag, mag_v_disp = blk.mag_h, blk.mag_v
 
     # ── 1. Write cleaned IQ into the circular ring buffer ────────────────────
     # Ring is (ring_n, 2): col 0 = H, col 1 = V.  Single-pol writes zeros to col 1.
