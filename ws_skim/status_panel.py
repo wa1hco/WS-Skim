@@ -249,8 +249,9 @@ def status_rows(eng, now: float | None = None) -> dict[str, Row]:
 
 # ── Qt panel ───────────────────────────────────────────────────────────────
 
-def _dot(level: str) -> str:
-    return (f'<span style="color:{LEVEL_COLORS[level]}; font-size:15pt;">&#9679;</span>')
+def _dot(level: str, percent: int | None = None) -> str:
+    pt = _scaled_pt(_DOT_PT, percent)
+    return (f'<span style="color:{LEVEL_COLORS[level]}; font-size:{pt}pt;">&#9679;</span>')
 
 
 def version_text() -> tuple[str, str]:
@@ -285,8 +286,8 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     v.setSpacing(6)
 
     ver, build = version_text()
-    head = QtWidgets.QLabel(f"<span style='font-size:17pt; font-weight:bold;'>WS Skim</span>"
-                            f"&nbsp;&nbsp;<span style='color:#606870;'>{ver}</span>")
+    head = QtWidgets.QLabel(_head_html(ver, ZOOM_DEFAULT))
+    head.setTextFormat(QtCore.Qt.RichText)
     head.setToolTip("Wideband FT8 / FT4 / MSK144 skimmer for one radio.\n"
                     f"Build: {build}\n"
                     "Decodes: View → Roster.  Band picture: View → Band Activity.")
@@ -294,6 +295,10 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     sub = QtWidgets.QLabel("Program status")
     sub.setStyleSheet("QLabel { color: #606870; }")
     v.addWidget(sub)
+    self._status_ver = ver
+    self._status_head = head
+    self._status_sub = sub
+    self._status_layout = v
     rule = QtWidgets.QFrame()
     rule.setFrameShape(QtWidgets.QFrame.HLine)
     rule.setProperty("role", "rule")
@@ -318,6 +323,11 @@ def build_status_panel(self) -> QtWidgets.QWidget:
         value.setStyleSheet("")
         value.setFont(font)
         value.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        # Wrap rather than force the window's minimum width to the longest line.
+        value.setWordWrap(True)
+        value.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
+                            QtWidgets.QSizePolicy.Preferred)
+        value.setMinimumWidth(80)
         for x in (dot, name, value):
             x.setToolTip(tip)
         grid.addWidget(dot, r, 0, QtCore.Qt.AlignVCenter)
@@ -328,7 +338,10 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     v.addStretch(1)
     hint = QtWidgets.QLabel("Decodes: View → Roster  ·  Band picture: View → Band Activity")
     hint.setStyleSheet("QLabel { color: #707880; }")
+    hint.setWordWrap(True)
     v.addWidget(hint)
+    self._status_hint = hint
+    self._status_grid = grid
     self._status_panel = w
     return w
 
@@ -348,7 +361,7 @@ def update_status_panel(self, now: float | None = None) -> None:
         if key not in widgets:
             continue
         dot, name, value, tip = widgets[key]
-        dot.setText(_dot(row.level))
+        dot.setText(_dot(row.level, getattr(self, "_status_zoom", ZOOM_DEFAULT)))
         if row.value is not None:
             value.setText(row.value)
         full = tip + (f"\n\n{row.tip}" if row.tip else "") + \
@@ -358,3 +371,200 @@ def update_status_panel(self, now: float | None = None) -> None:
         visible = not (key in ("channels", "tuner2") and row.level == OFF)
         for x in (dot, name, value):
             x.setVisible(visible)
+
+
+# Comfortable default for the central pane so the main window can stay at
+# the 520x560 size setup_ui asks for (menu, toolbar and status bar add a
+# little more).  The scroll area's own size hint would otherwise be the
+# full status page, which is what pinned the window before.
+_STATUS_MIN_SIZE = QtCore.QSize(360, 280)
+_STATUS_PANE_HINT = QtCore.QSize(520, 470)
+_STATUS_PANE_MIN = QtCore.QSize(360, 200)
+
+
+class _StatusScroll(QtWidgets.QScrollArea):
+    """Lets the main window shrink below the status page's size hint."""
+
+    def sizeHint(self):
+        return QtCore.QSize(_STATUS_PANE_HINT)
+
+    def minimumSizeHint(self):
+        return QtCore.QSize(_STATUS_PANE_MIN)
+
+
+def attach_status_panel(self) -> QtWidgets.QWidget:
+    """Build the status page, put it in a scroll area, and make it the
+    main window's central widget.  Growing still stretches the value
+    column and the space under the rows; shrinking wraps long lines and
+    scrolls if the window is smaller than the page."""
+    panel = build_status_panel(self)
+    scroll = _StatusScroll()
+    scroll.setObjectName("statusScroll")
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+    scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+    scroll.setStyleSheet(
+        "QScrollArea#statusScroll { background: #ffffff; border: none; }")
+    scroll.setWidget(panel)
+    self.setCentralWidget(scroll)
+    self.setMinimumSize(_STATUS_MIN_SIZE)
+    return panel
+
+
+# ── Zoom (Ctrl + / Ctrl − / Ctrl 0) ────────────────────────────────────────
+
+#: Status-page zoom steps, percent of the usual size.
+ZOOM_STEPS = (70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250)
+ZOOM_DEFAULT = 100
+ZOOM_KEY = "status_zoom_percent"
+
+_HEAD_PT = 17
+_BODY_PT = 11
+_SUB_PT = 11
+_DOT_PT = 15
+
+
+def clamp_zoom(percent) -> int:
+    """Nearest allowed zoom step; unknown values become 100%."""
+    try:
+        p = int(percent)
+    except (TypeError, ValueError):
+        return ZOOM_DEFAULT
+    return min(ZOOM_STEPS, key=lambda s: abs(s - p))
+
+
+def next_zoom(percent, direction: int) -> int:
+    """Step ``direction`` (+1 or −1) along :data:`ZOOM_STEPS`, stopping at the ends."""
+    steps = ZOOM_STEPS
+    cur = clamp_zoom(percent)
+    i = steps.index(cur)
+    i = max(0, min(len(steps) - 1, i + int(direction)))
+    return steps[i]
+
+
+def _scaled_pt(base: int, percent) -> int:
+    return max(1, int(base * clamp_zoom(percent) / 100.0 + 0.5))
+
+
+def _scaled_px(base: int, percent) -> int:
+    return max(1, int(base * clamp_zoom(percent) / 100.0 + 0.5))
+
+
+def _head_html(ver: str, percent) -> str:
+    h = _scaled_pt(_HEAD_PT, percent)
+    v = _scaled_pt(_BODY_PT, percent)
+    return (f"<span style='font-size:{h}pt; font-weight:bold;'>WS Skim</span>"
+            f"&nbsp;&nbsp;<span style='color:#606870; font-size:{v}pt;'>{ver}</span>")
+
+
+def _settings():
+    from .visualizer import _SETTINGS
+    return _SETTINGS
+
+
+def apply_status_zoom(self, percent, *, persist: bool = True) -> int:
+    """Set the status page fonts to ``percent`` and optionally remember it."""
+    zoom = clamp_zoom(percent)
+    self._status_zoom = zoom
+    head = getattr(self, "_status_head", None)
+    if head is not None:
+        head.setText(_head_html(getattr(self, "_status_ver", ""), zoom))
+    body = QtGui.QFont()
+    body.setPointSize(_scaled_pt(_BODY_PT, zoom))
+    sub_font = QtGui.QFont()
+    sub_font.setPointSize(_scaled_pt(_SUB_PT, zoom))
+    sub = getattr(self, "_status_sub", None)
+    if sub is not None:
+        sub.setFont(sub_font)
+    hint = getattr(self, "_status_hint", None)
+    if hint is not None:
+        hint.setFont(sub_font)
+    widgets = getattr(self, "_status_widgets", None) or {}
+    for _key, (dot, name, value, _tip) in widgets.items():
+        # Keep the current colour; only the size changes.
+        text = dot.text()
+        level = next((lv for lv, color in LEVEL_COLORS.items()
+                      if color in text), OFF)
+        dot.setText(_dot(level, zoom))
+        name.setFont(body)
+        value.setFont(body)
+    layout = getattr(self, "_status_layout", None)
+    if layout is not None:
+        layout.setContentsMargins(
+            _scaled_px(14, zoom), _scaled_px(12, zoom),
+            _scaled_px(14, zoom), _scaled_px(12, zoom))
+        layout.setSpacing(_scaled_px(6, zoom))
+    grid = getattr(self, "_status_grid", None)
+    if grid is not None:
+        grid.setHorizontalSpacing(_scaled_px(10, zoom))
+        grid.setVerticalSpacing(_scaled_px(7, zoom))
+    in_act = getattr(self, "_status_zoom_in_action", None)
+    out_act = getattr(self, "_status_zoom_out_action", None)
+    if in_act is not None:
+        in_act.setEnabled(zoom < ZOOM_STEPS[-1])
+    if out_act is not None:
+        out_act.setEnabled(zoom > ZOOM_STEPS[0])
+    if persist:
+        try:
+            _settings().setValue(ZOOM_KEY, zoom)
+        except Exception:
+            pass
+    return zoom
+
+
+def zoom_in_status(self) -> int:
+    return apply_status_zoom(self, next_zoom(getattr(self, "_status_zoom", ZOOM_DEFAULT), 1))
+
+
+def zoom_out_status(self) -> int:
+    return apply_status_zoom(self, next_zoom(getattr(self, "_status_zoom", ZOOM_DEFAULT), -1))
+
+
+def zoom_reset_status(self) -> int:
+    return apply_status_zoom(self, ZOOM_DEFAULT)
+
+
+def _zoom_shortcuts(zoom_in, zoom_out, zoom_reset) -> None:
+    """Ctrl +/= (and keypad plus), Ctrl −, Ctrl 0 — same idea as a browser."""
+    zoom_in.setShortcuts([
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.Key_Equal),
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.Key_Plus),
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.KeypadModifier | QtCore.Qt.Key_Plus),
+    ])
+    zoom_out.setShortcuts([
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.Key_Minus),
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.KeypadModifier | QtCore.Qt.Key_Minus),
+    ])
+    zoom_reset.setShortcuts([
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.Key_0),
+        QtGui.QKeySequence(QtCore.Qt.CTRL | QtCore.Qt.KeypadModifier | QtCore.Qt.Key_0),
+    ])
+    for act in (zoom_in, zoom_out, zoom_reset):
+        act.setShortcutContext(QtCore.Qt.WindowShortcut)
+
+
+def setup_status_zoom(self, view_menu) -> None:
+    """Add View → Zoom In / Zoom Out / Reset Zoom and apply the saved zoom."""
+    zoom_in = QtWidgets.QAction("Zoom In", self)
+    zoom_out = QtWidgets.QAction("Zoom Out", self)
+    zoom_reset = QtWidgets.QAction("Reset Zoom", self)
+    zoom_in.setToolTip("Make the status page text larger (Ctrl +)")
+    zoom_out.setToolTip("Make the status page text smaller (Ctrl −)")
+    zoom_reset.setToolTip("Return the status page text to its usual size (Ctrl 0)")
+    _zoom_shortcuts(zoom_in, zoom_out, zoom_reset)
+    zoom_in.triggered.connect(lambda _checked=False: zoom_in_status(self))
+    zoom_out.triggered.connect(lambda _checked=False: zoom_out_status(self))
+    zoom_reset.triggered.connect(lambda _checked=False: zoom_reset_status(self))
+    view_menu.addSeparator()
+    view_menu.addAction(zoom_in)
+    view_menu.addAction(zoom_out)
+    view_menu.addAction(zoom_reset)
+    self._status_zoom_in_action = zoom_in
+    self._status_zoom_out_action = zoom_out
+    self._status_zoom_reset_action = zoom_reset
+    try:
+        saved = _settings().value(ZOOM_KEY, ZOOM_DEFAULT)
+    except Exception:
+        saved = ZOOM_DEFAULT
+    apply_status_zoom(self, saved, persist=False)

@@ -61,6 +61,8 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
   minute for each mode, filtered count, WSJT-X UDP / PSKReporter / DX
   cluster output and the version, each with a coloured dot (green working,
   amber check, red not working, grey off); hover any row for details.
+  Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
+  can be resized, and long lines wrap.
   Every decode is listed in **View → Roster**, newest first; click a column
   title to sort, and right-click an MSK144 decode to open its recording.
   False FT8/FT4 decodes (a priori guesses, impossible callsigns, grids on

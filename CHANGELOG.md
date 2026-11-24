@@ -26,6 +26,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **The main status window zooms and resizes.**  Ctrl + and Ctrl −
+  make the status text larger or smaller (Ctrl 0 returns it to the
+  usual size).  The same commands are under View → Zoom In, Zoom Out
+  and Reset Zoom, and the size is remembered.  The window itself can
+  be dragged larger or smaller; long lines wrap, and the page scrolls
+  when the window is smaller than the text.
 - **WSJT-X for WS Skim starts and stops with WS Skim.**  Once WS
   Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim (with
   Enable Tx off) and leaves it running; make it small or minimise it.

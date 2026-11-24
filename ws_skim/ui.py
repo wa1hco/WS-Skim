@@ -915,8 +915,9 @@ def setup_ui(self):
     self.tuned_freq_label   = QtWidgets.QLabel("—")
     self._msk_monitor_label = QtWidgets.QLabel("—")
     self.utc_clock_label    = QtWidgets.QLabel("—")
-    from .status_panel import build_status_panel
-    self.setCentralWidget(build_status_panel(self))
+    from .status_panel import attach_status_panel, setup_status_zoom
+    attach_status_panel(self)
+    setup_status_zoom(self, view_menu)
 
     # Keep status bar for transient messages only (capture saves, errors, etc.)
     self.statusBar().showMessage('Initializing...')

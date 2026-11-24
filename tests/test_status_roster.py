@@ -125,6 +125,145 @@ def test_status_panel_widgets(qapp, monkeypatch):
     eng.hide()
 
 
+def test_status_window_is_resizable(qapp, monkeypatch):
+    """The status window can grow and shrink; saved geometry is restored."""
+    from PyQt5 import QtWidgets, QtCore
+    from ws_skim import ft8_engine
+    monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
+
+    class Eng(QtWidgets.QMainWindow):
+        source_mode = "idle"
+        mode = "MSK144"
+        sample_rate = 48000.0
+        reporter = None
+
+    eng = Eng()
+    for name in ("_receiver_label", "tuned_freq_label", "_msk_monitor_label",
+                 "utc_clock_label"):
+        setattr(eng, name, QtWidgets.QLabel("—"))
+    sp.attach_status_panel(eng)
+    eng.show()
+    qapp.processEvents()
+    eng.resize(900, 800)
+    qapp.processEvents()
+    assert [eng.width(), eng.height()] == [900, 800]
+    geo = eng.saveGeometry()
+    eng.resize(400, 320)
+    qapp.processEvents()
+    assert eng.width() == 400 and eng.height() == 320
+    assert eng.width() >= sp._STATUS_MIN_SIZE.width()
+    assert eng.height() >= sp._STATUS_MIN_SIZE.height()
+    assert isinstance(eng.centralWidget(), QtWidgets.QScrollArea)
+    eng.restoreGeometry(geo)
+    qapp.processEvents()
+    assert [eng.width(), eng.height()] == [900, 800]
+    eng.hide()
+
+
+def test_clamp_and_step_zoom():
+    assert sp.clamp_zoom(None) == 100
+    assert sp.clamp_zoom("125") == 125
+    assert sp.clamp_zoom(73) == 70
+    assert sp.clamp_zoom(999) == 250
+    assert sp.clamp_zoom("nope") == 100
+    assert sp.next_zoom(100, 1) == 110
+    assert sp.next_zoom(250, 1) == 250
+    assert sp.next_zoom(70, -1) == 70
+    assert sp.next_zoom(110, -1) == 100
+
+
+def _status_eng():
+    from PyQt5 import QtWidgets
+
+    class Eng(QtWidgets.QMainWindow):
+        source_mode = "idle"
+        mode = "MSK144"
+        sample_rate = 48000.0
+        reporter = None
+
+    eng = Eng()
+    for name in ("_receiver_label", "tuned_freq_label", "_msk_monitor_label",
+                 "utc_clock_label"):
+        setattr(eng, name, QtWidgets.QLabel("—"))
+    return eng
+
+
+def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
+    """Ctrl +/− / 0 zoom the status fonts; the size is saved and restored."""
+    from PyQt5 import QtWidgets, QtCore, QtGui
+    from PyQt5.QtTest import QTest
+    from ws_skim import ft8_engine
+    import ws_skim.visualizer as vis
+    monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
+    settings = _Settings()
+    monkeypatch.setattr(vis, "_SETTINGS", settings)
+
+    eng = _status_eng()
+    view = eng.menuBar().addMenu("&View")
+    sp.attach_status_panel(eng)
+    sp.setup_status_zoom(eng, view)
+    eng.show()
+    qapp.processEvents()
+    assert eng._status_zoom == 100
+    assert eng._status_widgets["udp"][1].font().pointSize() == 11
+    items = [a.text().replace("&", "") for a in view.actions()]
+    assert items[-3:] == ["Zoom In", "Zoom Out", "Reset Zoom"]
+
+    in_seqs = {s.toString() for s in eng._status_zoom_in_action.shortcuts()}
+    out_seqs = {s.toString() for s in eng._status_zoom_out_action.shortcuts()}
+    reset_seqs = {s.toString() for s in eng._status_zoom_reset_action.shortcuts()}
+    assert any(s.replace(" ", "") in {"Ctrl+=", "Ctrl++"} or "+" in s for s in in_seqs)
+    assert "Ctrl+=" in in_seqs or "Ctrl++" in in_seqs
+    assert any(s.replace(" ", "") == "Ctrl+-" or s.endswith("+-") for s in out_seqs)
+    assert any(s.replace(" ", "") == "Ctrl+0" or s.endswith("+0") for s in reset_seqs)
+
+    body0 = eng._status_widgets["udp"][1].font().pointSize()
+    head0 = eng._status_head.text()
+    assert "17pt" in head0
+    QTest.keyClick(eng, QtCore.Qt.Key_Equal, QtCore.Qt.ControlModifier)
+    qapp.processEvents()
+    assert eng._status_zoom == 110
+    assert settings[sp.ZOOM_KEY] == 110
+    assert eng._status_widgets["udp"][1].font().pointSize() > body0
+    assert "font-size:19pt" in eng._status_head.text() or "19pt" in eng._status_head.text()
+    # 17 * 1.10 = 18.7 -> 19
+
+    eng._status_zoom_in_action.trigger()
+    qapp.processEvents()
+    assert eng._status_zoom == 125
+    sp.zoom_in_status(eng)
+    assert eng._status_zoom == 150
+    # Still shrinkable at large zoom (scroll + wrap).
+    eng.resize(400, 320)
+    qapp.processEvents()
+    assert [eng.width(), eng.height()] == [400, 320]
+
+    QTest.keyClick(eng, QtCore.Qt.Key_0, QtCore.Qt.ControlModifier)
+    qapp.processEvents()
+    assert eng._status_zoom == 100
+    assert eng._status_widgets["udp"][1].font().pointSize() == 11
+
+    # Bounds: cannot go past 70% or 250%.
+    apply = sp.apply_status_zoom
+    apply(eng, 70)
+    assert not eng._status_zoom_out_action.isEnabled()
+    assert sp.zoom_out_status(eng) == 70
+    apply(eng, 250)
+    assert not eng._status_zoom_in_action.isEnabled()
+    assert sp.zoom_in_status(eng) == 250
+    assert "font-size:43pt" in eng._status_head.text()  # 17 × 250%
+    eng.hide()
+
+    # A new window restores the saved zoom (250).
+    eng2 = _status_eng()
+    view2 = eng2.menuBar().addMenu("&View")
+    sp.attach_status_panel(eng2)
+    sp.setup_status_zoom(eng2, view2)
+    assert eng2._status_zoom == 250
+    assert eng2._status_widgets["udp"][1].font().pointSize() == int(11 * 2.5 + 0.5)
+    eng2.hide()
+
+
 # ── Roster (in-memory list + View → Roster server) ─────────────────────────
 
 def _list():
@@ -189,8 +328,13 @@ def test_roster_window_visibility_setting(qapp, monkeypatch):
             assert eng._roster_server.port not in (8787, 8790)
             assert eng._roster_server.url.startswith("http://127.0.0.1:")
         finally:
+            timer = getattr(eng, "_roster_watch_timer", None)
+            if timer is not None:
+                timer.stop()
             if getattr(eng, "_roster_server", None) is not None:
                 eng._roster_server.stop()
+            eng.deleteLater()
+            qapp.processEvents()
 
 
 # ── MSK144 bands ───────────────────────────────────────────────────────────
@@ -302,6 +446,14 @@ _SMOKE = textwrap.dedent('''
     w.update_displays()
     menus = {a.text().replace("&", ""): [x.text() for x in a.menu().actions()]
              for a in w.menuBar().actions() if a.menu()}
+    w.resize(900, 800)
+    for _ in range(8):
+        app.processEvents()
+    bigger = [w.width(), w.height()]
+    w.resize(400, 320)
+    for _ in range(8):
+        app.processEvents()
+    smaller = [w.width(), w.height()]
     out = {
         "central": sorted(w._status_widgets),
         "view": menus["View"],
@@ -310,6 +462,12 @@ _SMOKE = textwrap.dedent('''
         "roster_visible": w._roster_win.isVisible(),
         "size": [w.width(), w.height()],
         "band": w._status_widgets["band"][2].text(),
+        "bigger": bigger,
+        "smaller": smaller,
+        "minimum": [w.minimumWidth(), w.minimumHeight()],
+        "scroll": isinstance(w.centralWidget(), QtWidgets.QScrollArea),
+        "view_zoom": [x for x in menus["View"] if "Zoom" in x],
+        "zoom": w._status_zoom,
     }
     print("RESULT " + json.dumps(out)); sys.stdout.flush()
     os._exit(0)
@@ -334,3 +492,9 @@ def test_real_main_window_is_status_only(tmp_path):
     assert r["roster_port"] not in (8787, 8790)
     assert r["size"][1] < 800                          # old tall geometry: position only
     assert "MSK144" in r["band"]
+    assert r["bigger"] == [900, 800]
+    assert r["smaller"] == [400, 320]
+    assert r["minimum"][0] <= 400 and r["minimum"][1] <= 320
+    assert r["scroll"]
+    assert r["view_zoom"] == ["Zoom In", "Zoom Out", "Reset Zoom"]
+    assert r["zoom"] == 100
