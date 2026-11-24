@@ -112,10 +112,18 @@ def _load_fixture(sample_rate: int) -> np.ndarray:
     return np.asarray(samples, dtype=np.complex64).ravel()[: int(8.0 * sample_rate)]
 
 
+# Engine attributes whose state moved into a component (Engine split); still
+# compared, read through the Engine's compatibility property.
+RELOCATED = ("_block_iq_anchor_wall", "_block_iq_sample_counter")
+
+
 def _state_digest(eng) -> dict:
     out = {}
-    for k in sorted(vars(eng)):
-        v = vars(eng)[k]
+    attrs = dict(vars(eng))
+    for k in RELOCATED:
+        attrs.setdefault(k, getattr(eng, k))
+    for k in sorted(attrs):
+        v = attrs[k]
         if isinstance(v, np.ndarray) and v.dtype != object:
             out[k] = ["nd", list(v.shape), str(v.dtype), _sha(v)]
         elif isinstance(v, bool) or isinstance(v, int):

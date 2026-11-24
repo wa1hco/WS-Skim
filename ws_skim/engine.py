@@ -28,6 +28,8 @@ import numpy as np
 
 from .channelizer import design_channelizer_filter, make_channelizer_state, N_CHANNELS, CH_SAMPLE_RATE
 from .timebase import TimeBase
+# The block runtime (incl. the engine-bridge sink) is its own component now.
+from .block_pipeline import BlockPipeline, _make_engine_bridge_sink_class  # noqa: F401
 from .processing import (
     process_iq_data as _process_iq_data,
     advance_iq_silence as _advance_iq_silence,
@@ -70,78 +72,6 @@ _LIVE_ENGINES: weakref.WeakSet = weakref.WeakSet()
 #   - docs/TODO.md §13.7 cut-over strategy options
 #   - project_map144_parity_roadmap memory for the parity goal
 _USE_BLOCKS_ENV = "USE_BLOCKS"   # WS_SKIM_USE_BLOCKS or MAP144_USE_BLOCKS
-
-
-def _make_engine_bridge_sink_class():
-    """Factory for the engine-bridge sink Block — defined lazily so the
-    ``blocks/`` subpackage stays out of the import graph when the flag
-    is off.
-
-    The bridge consumes ``Event(kind="decode")`` records from the
-    DecoderBlock's output stream and pushes the decode payload into
-    ``engine._decode_queue`` in the legacy dict shape, so the existing
-    GUI decode panel + PSKReporter / WSJT-X UDP / DXcluster reporting
-    paths continue working unchanged after the cut-over.
-    """
-    from dataclasses import dataclass
-    from .blocks.block import Block
-    from .blocks.types import BlockConfig, Event
-
-    @dataclass
-    class _EngineBridgeSinkConfig(BlockConfig):
-        input_port_name: str = "events"
-        get_timeout_s: float = 0.250
-
-    class _EngineBridgeSink(Block):
-        """Forward DecoderBlock decode events to ``engine._decode_queue``.
-
-        The DecoderBlock's ``_DecodeQueueShim`` already preserves the
-        full legacy dict shape (every kwarg ``extract_and_decode``
-        passes to ``decode_queue.put`` is carried in
-        ``event.payload``).  We just unwrap it and push to the engine
-        queue that ``displays.py`` polls and forwards to the reporter.
-
-        Marker correlation: legacy decodes carry a ``marker_id`` that
-        the GUI uses to update the heatmap launch marker.  Block-path
-        decodes currently lack matching launches in ``_jt9_markers``
-        (the heatmap overlay does not emit launches yet), so the
-        marker lookup misses and the heatmap overlay stays dark.
-        That's acceptable for the initial Option 2 cut-over; the
-        decode list and reporter feeds work without it.
-        """
-
-        config_type = _EngineBridgeSinkConfig
-
-        def __init__(self, name: str, engine):
-            super().__init__(name)
-            self._engine = engine
-
-        def tick(self) -> None:
-            cfg: _EngineBridgeSinkConfig = self.config  # type: ignore[assignment]
-            port = cfg.input_port_name
-            if port not in self.inputs:
-                raise RuntimeError(
-                    f"{self.name}: input port {port!r} not connected"
-                )
-            try:
-                item = self.inputs[port].get(timeout=cfg.get_timeout_s)
-            except TimeoutError:
-                return
-            if not isinstance(item, Event):
-                return
-            # Reconstruct legacy decode dict — everything except the
-            # event-envelope fields lives in payload already.
-            payload = dict(item.payload or {})
-            payload.setdefault("outcome", "decoded")
-            try:
-                self._engine._decode_queue.put(payload)
-            except Exception:
-                log.exception(
-                    "%s: failed to push decode dict to engine queue",
-                    self.name,
-                )
-
-    return _EngineBridgeSink, _EngineBridgeSinkConfig
 
 
 def _env_use_blocks() -> bool:
@@ -482,10 +412,9 @@ class Engine:
         # tick (inside _block_pump_iq) so process startup cost is zero
         # when the flag is off and small when on.
         self.use_blocks: bool = _env_use_blocks()
-        self._block_runtime = None       # lazy-initialised Runtime
-        self._block_iq_in_stream = None  # IQ input stream for the Block path
-        self._block_iq_sample_counter: int = 0
-        self._block_iq_anchor_wall: float = 0.0   # set on first push
+        # Block runtime state is owned by the BlockPipeline component (Engine
+        # split, docs/TODO.md); the _block_* names below are compat properties.
+        self.block_pipeline = BlockPipeline()
         # R2: the source stage's ChunkRecord for the chunk being processed.
         self._last_chunk_record = None
         if self.use_blocks:
@@ -578,9 +507,11 @@ class Engine:
             np.fft.fftfreq(self.fft_size, 1 / self.sample_rate)) / 1e6
         self.freq_axis = self.fft_bin_axis_mhz + self.center_freq_mhz
         self.display_center_freq_mhz = -1.0
-        if getattr(self, "_block_runtime", None) is not None:
-            self._block_runtime = None          # re-created lazily at the new rate
-            self._block_iq_in_stream = None
+        if getattr(self, "block_pipeline", None) is not None:
+            # Re-created lazily at the new rate.  Stop it rather than drop the
+            # reference: dropping it left the old runtime's block threads
+            # running (and pushing decodes) after a rate change.
+            self.block_pipeline.stop(timeout_s=1.0)
         return True
 
     def set_mode(self, mode: str) -> None:
@@ -742,358 +673,51 @@ class Engine:
         # process_iq_data is called for the first post-TX packet —
         # so by the time we see it here it's already non-zero).
         settle_at_entry = int(getattr(self, '_tx_settle_remaining', 0))
-        prev_settle = getattr(self, '_block_prev_tx_settle', 0)
-        self._block_prev_tx_settle = settle_at_entry
-
         # Always run legacy first — it owns the engine's GUI state.
         _process_iq_data(self, iq_samples, timestamp_int, timestamp_frac)
 
         if not self.use_blocks:
             return
 
-        # Mirror legacy's TX→RX state purge: legacy deleted ``_pct25``,
-        # reset ``_nb_spec_avg``, zeroed ``_ch_buf``, rebuilt
-        # ``_ch_state`` (runtime.py:1379-1406).  The Block path has
-        # equivalent state inside DetectorBlock / ChannelizerBlock that
-        # we can't surgically reset without per-block teardown
-        # plumbing — so tear the whole runtime down and let
-        # ``_ensure_block_runtime`` lazy-rebuild it on the first IQ
-        # tick after settle ends.  TX leakback into the pct25 baseline
-        # is a measured pollution source that lasts ~30 s post-TX
-        # without this purge (project_post_burst_rebound memory).
-        if (prev_settle == 0 and settle_at_entry > 0
-                and self._block_runtime is not None):
-            log.info(
-                "Engine: TX→RX transition detected; tearing down shadow "
-                "Block runtime to mirror legacy state purge"
-            )
-            self._stop_block_runtime(timeout_s=1.0)
-
-        # Honor legacy's post-TX settle gate (processing.py:571 — detection
-        # is skipped while ``_tx_settle_remaining > 0``).  During this
-        # 500 ms window AGC transients dominate the channelizer output;
-        # shadow detection sees them as broadband false triggers and
-        # contaminates its rolling pct25 baseline.  Skip the pump
-        # entirely; ``_ensure_block_runtime`` will lazy-rebuild on
-        # the first IQ tick after settle reaches 0.
-        if settle_at_entry > 0:
-            return
-
-        # Then mirror the same IQ into the shadow Block runtime.
-        # Failures here must not disturb the legacy path; log + continue.
+        # TX→RX purge, post-TX settle gate and the IQ pump live in the
+        # BlockPipeline component.  Failures must not disturb the legacy path:
+        # log, clear the flag (legacy detect+decode re-engages next chunk).
         try:
-            self._block_pump_iq(iq_samples)
+            self.block_pipeline.after_legacy_chunk(self, iq_samples, settle_at_entry)
         except Exception:
             log.exception(
-                "Engine: shadow Block runtime raised on IQ pump; "
-                "disabling further Block-side updates this run "
-                "(legacy path unaffected)",
+                "Engine: Block runtime raised on IQ pump; disabling further "
+                "Block-side updates this run (legacy path unaffected)",
             )
-            # Disable the flag so we stop pushing IQ; legacy continues.
-            # Caller can reset the runtime via _stop_block_runtime() and
-            # flip the flag back on after fixing the underlying issue.
             self.use_blocks = False
 
+    # ── BlockPipeline compatibility shims (Engine split, docs/TODO.md) ──────
     def _ensure_block_runtime(self) -> None:
-        """Lazy-init the Block runtime on first IQ tick (block-primary mode).
-
-        Wires Source-stand-in (a manually-fed IQ stream) ▶ Tee ▶
-        Channelizer ▶ Detector ▶ Decoder ▶ {EngineBridgeSink, JsonlSink}.
-
-        The Block runtime is now authoritative for detection + decode.
-        ``DecoderBlock.output_dir`` points at the legacy
-        ``MSK144/detections/`` location so WAVs / decodes.jsonl /
-        launches.jsonl land where downstream tooling
-        (compare_decoders.py, analyze_launches.py, etc.) expects them.
-
-        An ``_EngineBridgeSink`` forwards decode events to
-        ``engine._decode_queue`` so the existing GUI decode panel +
-        PSKReporter / WSJT-X UDP / DXcluster reporting paths continue
-        working unchanged.
-
-        A diagnostic ``JsonlSink`` still writes the event-structured
-        log to ``MSK144/detections/blocks/decode_events.jsonl`` for
-        offline analysis of the Block path's own structured output.
-        """
-        if getattr(self, "_background_stopping", False):
-            return
-        if self._block_runtime is not None:
-            return
-
-        # Lazy import — keeps the blocks/ subpackage out of the import
-        # graph when the flag is off.
-        from .blocks import (
-            ChannelizerBlock, ChannelizerBlockConfig,
-            DecoderBlock, DecoderBlockConfig,
-            DetectorBlock, DetectorBlockConfig,
-            JsonlSink, JsonlSinkConfig,
-            NoiseBlankerBlock, NoiseBlankerBlockConfig,
-            Runtime, Stream,
-            TeeBlock, TeeBlockConfig,
-            make_event_stream, make_sample_stream,
-        )
-        from .noise_blanker import NB_FACTOR
-
-        # Output paths after Option 2 cut-over:
-        #   - WAVs / decodes.jsonl / launches.jsonl → production location
-        #     (``<repo>/MSK144/detections/`` by default, overridable via
-        #     the ``MAP144_OUTPUT_DIR`` env var — tests use a TempDir).
-        #   - Diagnostic event-structured JSONL → blocks/ subdir for
-        #     offline analysis of the Block path's structured emit.
-        from .detection import production_output_dir
-        legacy_out_dir = production_output_dir()
-        legacy_out_dir.mkdir(parents=True, exist_ok=True)
-        block_out_dir = legacy_out_dir / 'blocks'
-        block_out_dir.mkdir(parents=True, exist_ok=True)
-        block_decode_jsonl = block_out_dir / 'decode_events.jsonl'
-
-        # Channel offset — same as legacy uses for the channelizer NCO.
-        ch_offset_hz = (
-            (self.calling_freq_mhz - self.center_freq_mhz) * 1e6 + 1500.0
-        )
-
-        rt = Runtime()
-
-        # No Source block — IQ is pushed externally via _block_pump_iq.
-        # First stage is the noise blanker (matching the legacy path, which
-        # blanks BEFORE the IQ ring + channelizer): raw IQ in → cleaned IQ out.
-        # Without this the block path would detect/decode on un-blanked IQ — a
-        # sensitivity / false-trigger regression vs legacy in impulsive noise.
-        # blanker_name mirrors the engine's currently-selected backend so the
-        # block path uses the same blanker the operator chose (incl. the
-        # QSettings-restored GUI default — see headless_vs_gui_blanker_divergence).
-        nb = rt.add(
-            NoiseBlankerBlock("nb"),
-            NoiseBlankerBlockConfig(
-                input_port_name="iq_in",
-                output_port_name="iq",
-                blanker_name=self.blanker.name,
-                sample_rate_hz=self.sample_rate,
-                nb_factor=float(getattr(self, 'nb_factor', NB_FACTOR)),
-                get_timeout_s=0.05,
-            ),
-        )
-
-        # The Tee fans the CLEANED IQ to the Channelizer (for detection) and
-        # the DecoderBlock (for the IQ-ring window read on each detection
-        # event) — both downstream of the blanker, as in legacy.
-        iq_tee = rt.add(
-            TeeBlock("iq_tee"),
-            TeeBlockConfig(
-                input_port_name="iq_in",
-                output_port_names=["to_chan", "to_dec"],
-                get_timeout_s=0.05,
-            ),
-        )
-
-        chan = rt.add(
-            ChannelizerBlock("chan"),
-            ChannelizerBlockConfig(
-                input_port_name="iq",
-                output_port_name="channels",
-                sample_rate_in_hz=self.sample_rate,
-                channel_offset_hz=ch_offset_hz,
-                get_timeout_s=0.05,
-            ),
-        )
-
-        det = rt.add(
-            DetectorBlock("det"),
-            DetectorBlockConfig(
-                input_port_name="channels",
-                detection_port_name="detections",
-                channel_offset_hz=ch_offset_hz,
-                get_timeout_s=0.05,
-            ),
-        )
-
-        dec = rt.add(
-            DecoderBlock("dec"),
-            DecoderBlockConfig(
-                iq_port_name="iq",
-                detection_port_name="detections",
-                decode_port_name="decodes",
-                sample_rate_hz=self.sample_rate,
-                ring_seconds=15.0,
-                max_concurrent_decodes=4,
-                output_dir=str(legacy_out_dir),
-                center_freq_mhz=self.center_freq_mhz,
-                get_timeout_s=0.05,
-            ),
-        )
-
-        # Fan-out decode events: one branch → engine bridge (GUI +
-        # reporter), one branch → diagnostic JsonlSink (offline
-        # analysis of structured emit).
-        dec_tee = rt.add(
-            TeeBlock("dec_tee"),
-            TeeBlockConfig(
-                input_port_name="in",
-                output_port_names=["to_bridge", "to_sink"],
-                get_timeout_s=0.05,
-            ),
-        )
-
-        _BridgeCls, _BridgeCfg = _make_engine_bridge_sink_class()
-        bridge = rt.add(
-            _BridgeCls("engine_bridge", self),
-            _BridgeCfg(input_port_name="events", get_timeout_s=0.05),
-        )
-
-        sink = rt.add(
-            JsonlSink("decode_sink"),
-            JsonlSinkConfig(
-                input_port_name="events",
-                output_path=str(block_decode_jsonl),
-                get_timeout_s=0.05,
-            ),
-        )
-
-        # Manual IQ-input stream — we push records onto it from
-        # _block_pump_iq each time the radio source delivers IQ.
-        # POLICY_DROP_OLDEST: a slow Block consumer must NEVER block
-        # the legacy DSP path that just ran above.  Dropped IQ on the
-        # shadow side is acceptable; a stalled GUI is not.
-        iq_in = make_sample_stream(
-            "engine_iq_in",
-            queue_depth_seconds=2.0,
-            sample_rate_hz=self.sample_rate,
-            n_samples_per_record=4096,
-            on_full=Stream.POLICY_DROP_OLDEST,
-        )
-        # Manual port assignment (no upstream block produced this): the raw IQ
-        # feed enters the noise blanker, whose cleaned output drives the Tee.
-        nb.inputs["iq_in"] = iq_in
-
-        # Wire the rest with the standard connect API.
-        rt.connect(nb, "iq", iq_tee, "iq_in",
-                   queue_depth_seconds=2.0,
-                   sample_rate_hz=self.sample_rate,
-                   n_samples_per_record=4096)
-        rt.connect(iq_tee, "to_chan", chan, "iq",
-                   queue_depth_seconds=2.0,
-                   sample_rate_hz=self.sample_rate,
-                   n_samples_per_record=4096)
-        rt.connect(iq_tee, "to_dec", dec, "iq",
-                   queue_depth_seconds=2.0,
-                   sample_rate_hz=self.sample_rate,
-                   n_samples_per_record=4096)
-        rt.connect(chan, "channels", det, "channels",
-                   queue_depth_seconds=2.0,
-                   sample_rate_hz=12_000,
-                   n_samples_per_record=1024)
-        rt.connect(det, "detections", dec, "detections",
-                   kind=Stream.KIND_EVENTS, capacity=64, durable=True)
-        # Fan out decode events through dec_tee → bridge + sink.
-        rt.connect(dec, "decodes", dec_tee, "in",
-                   kind=Stream.KIND_EVENTS, capacity=64, durable=True)
-        rt.connect(dec_tee, "to_bridge", bridge, "events",
-                   kind=Stream.KIND_EVENTS, capacity=64, durable=True)
-        rt.connect(dec_tee, "to_sink", sink, "events",
-                   kind=Stream.KIND_EVENTS, capacity=64, durable=True)
-
-        rt.start()
-
-        self._block_runtime = rt
-        self._block_iq_in_stream = iq_in
-        self._block_iq_sample_counter = 0
-        self._block_iq_anchor_wall = 0.0   # set lazily on first push
-
-        log.info(
-            "Engine: Block runtime started (block-primary mode); "
-            "WAVs/decodes.jsonl → %s, structured event log → %s",
-            legacy_out_dir, block_decode_jsonl,
-        )
+        """Start the block-primary graph if needed (see BlockPipeline.ensure)."""
+        self.block_pipeline.ensure(self)
 
     def _block_pump_iq(self, iq_samples: np.ndarray) -> None:
-        """Push one chunk of IQ into the shadow Block runtime.
-
-        Handles dual-pol shape (N, 2) by feeding only the H column for
-        now (the production Block path is mono per docs/TODO §6.1; full
-        dual-pol cut-over lands later via DualPolFlexSource +
-        CombinerBlock).
-
-        On first call, lazy-initialises the runtime via
-        ``_ensure_block_runtime`` and anchors the sample-clock to
-        ``time.time()`` so wall-clock-at-production stamps make sense.
-        """
-        import time
-        from .blocks.types import Record, StreamClosed
-
-        if getattr(self, "_background_stopping", False):
-            return
-
-        self._ensure_block_runtime()
-
-        # Reshape to 1-D mono.  Dual-pol splits into H/V columns; we
-        # send H here.  Pure-V testing would need a different feed point;
-        # not needed for shadow-mode bake-in.
-        data = iq_samples
-        if data.ndim == 2 and data.shape[1] >= 1:
-            data = data[:, 0]
-        data = np.ascontiguousarray(data, dtype=np.complex64)
-        if data.size == 0:
-            return
-
-        if self._block_iq_anchor_wall == 0.0:
-            self._block_iq_anchor_wall = time.time()
-
-        # R2 — both clocks come from the source stage's ChunkRecord: the
-        # wall clock is the TimeBase stamp of this chunk's first sample
-        # (re-pegged every 15-s period, so it cannot drift), read once per
-        # chunk and shared with the legacy display/detect stages.  The block
-        # stream keeps its own gap-free sample counter (§3.1: records on one
-        # connection are contiguous; the runtime is rebuilt after TX).  WAV
-        # keeps the replay-now anchor for outward stamps (TODO R1 "WAV has
-        # two time roles": its record wall is the 0-based file cursor).
-        src = getattr(self, '_last_chunk_record', None)
-        metadata = {}
-        if src is not None and not src.is_wav:
-            wall_now = float(src.wall)
-            metadata["iq_abs_sample"] = int(src.start_sample)
-        else:
-            wall_now = (
-                self._block_iq_anchor_wall
-                + self._block_iq_sample_counter / float(self.sample_rate)
-            )
-        rec = Record(
-            data=data,
-            sample_rate_hz=int(self.sample_rate),
-            start_sample=int(self._block_iq_sample_counter),
-            wall_clock_at_production=wall_now,
-            metadata=metadata,
-        )
-        self._block_iq_sample_counter += data.size
-
-        # The IQ stream uses POLICY_DROP_OLDEST so put() never blocks the
-        # legacy path; if the Block side is slow, IQ records get evicted
-        # and the Block path simply has gaps.  StreamClosed only happens
-        # if the runtime has been torn down between calls — log and
-        # continue.
-        try:
-            self._block_iq_in_stream.put(rec)
-        except StreamClosed:
-            log.warning(
-                "Engine: shadow Block runtime IQ stream closed; "
-                "skipping push (legacy unaffected)",
-            )
+        """Push one chunk of IQ into the block runtime (BlockPipeline.pump)."""
+        self.block_pipeline.pump(self, iq_samples)
 
     def _stop_block_runtime(self, timeout_s: float = 2.0) -> None:
-        """Tear down the shadow Block runtime if running.  Idempotent.
+        """Tear down the block runtime if running.  Idempotent."""
+        self.block_pipeline.stop(timeout_s=timeout_s)
 
-        Called from GUI shutdown / source switch / test cleanup.
-        """
-        rt = self._block_runtime
-        if rt is None:
-            return
-        try:
-            rt.stop(timeout_s=timeout_s)
-        except Exception:
-            log.exception("Engine: shadow Block runtime stop raised")
-        self._block_runtime = None
-        self._block_iq_in_stream = None
-        self._block_iq_sample_counter = 0
-        self._block_iq_anchor_wall = 0.0
+    def _bp_attr(name):  # noqa: N805 — class-body helper, not a method
+        def _get(self):
+            return getattr(self.block_pipeline, name)
+
+        def _set(self, value):
+            setattr(self.block_pipeline, name, value)
+        return property(_get, _set)
+
+    _block_runtime = _bp_attr("runtime")
+    _block_iq_in_stream = _bp_attr("iq_in")
+    _block_iq_sample_counter = _bp_attr("sample_counter")
+    _block_iq_anchor_wall = _bp_attr("anchor_wall")
+    _block_prev_tx_settle = _bp_attr("prev_tx_settle")
+    del _bp_attr
 
     def stop_background_workers(self, timeout_s: float = 15.0) -> None:
         """Stop starting new workers and join any that are still running.

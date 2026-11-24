@@ -5,7 +5,8 @@
 
 See ``tests/process_iq_golden.py`` for the harness.  Attributes that the
 split moves out of the Engine (state now owned by a stage) are listed in
-``RELOCATED`` so the comparison still checks their content at the new home.
+``process_iq_golden.RELOCATED`` so the comparison still checks their content
+at the new home.
 """
 from __future__ import annotations
 

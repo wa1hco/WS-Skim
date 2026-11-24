@@ -90,7 +90,8 @@ def test_block_pump_records_use_timebase_wall_clock():
     e._block_runtime = object()            # pretend the runtime is running
     e._block_iq_in_stream = _FakeStream()
     try:
-        with mock.patch.object(Engine, "_ensure_block_runtime", lambda self: None):
+        from ws_skim.block_pipeline import BlockPipeline
+        with mock.patch.object(BlockPipeline, "ensure", lambda self, eng: None):
             for k in range(3):
                 e._chunk_rx_wall = T0 + k * 1024 / 48_000.0
                 e.process_iq_data(_noise(1024, k), 0, 0)

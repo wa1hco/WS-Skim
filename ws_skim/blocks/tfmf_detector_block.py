@@ -75,6 +75,10 @@ class TFMFDetectorBlock(Block):
             raise RuntimeError(f"{self.name}: input port {in_port!r} not connected")
         try:
             rec = self.inputs[in_port].get(timeout=cfg.get_timeout_s)
+        except TimeoutError:
+            # Nothing this tick.  (Unhandled, a quiet input would stop the
+            # block — Block._run treats any other exception as fatal.)
+            return
         except StreamClosed:
             self._stopping.set()
             return
