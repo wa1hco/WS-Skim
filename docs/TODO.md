@@ -162,6 +162,94 @@ ships a standalone, testable win. **Policy:** a legacy-path bug triggers the
 matching slice instead of an in-place patch (CLAUDE.md "Refactor / migration
 policy"). Built on the ratified dual-clock contract (block-stream-design §3.5).
 
+### Audit + slice plan (2026-11-24)
+
+Paths/names after the rename: `map144_app/` → `ws_skim/`; the flag is
+`USE_BLOCKS` read through `ws_skim/env.py` (`WS_SKIM_USE_BLOCKS`, legacy
+`MAP144_USE_BLOCKS` still honoured) or `Engine.use_blocks`. **Default: off**
+(legacy owns detect + decode). Lines below cite `ws_skim/`.
+
+**What the code actually does today (audited 2026-11-24):**
+
+| Responsibility | Flag off (default) | Flag on (block-primary) |
+|---|---|---|
+| Time anchoring (TimeBase re-peg, gap zero-fill) | legacy top of `process_iq_data` | same legacy code; block Records stamped by a private `anchor_wall + n/sr` (no re-peg) |
+| Noise blanker | legacy inline | legacy inline (GUI traces) **and** `NoiseBlankerBlock` (detect/decode IQ) |
+| IQ ring + time-domain traces | legacy | legacy (ring still feeds TFMF + FT8) |
+| Channelizer | legacy | legacy (sq/sync GUI heatmaps) **and** `ChannelizerBlock` |
+| sq/sync metrics + heatmap history | legacy hop loop | legacy hop loop (display only; skip gate at the cluster/launch step) |
+| Detect + cluster gate + decode launch | legacy hop loop | `DetectorBlock` → `DecoderBlock` → `_EngineBridgeSink` |
+| Waterfall / spectrogram / realtime / Band Activity tap | legacy section 4 | legacy section 4 (`DisplayBlock` #10b exists but is not wired) |
+| TFMF display surface | legacy period worker | legacy period worker (`TFMFDetectorBlock` R4.1 exists, not wired) |
+| FT8 / FT4 | `ft8_engine.maybe_dispatch_period` off the IQ ring | same — **but the block runtime still runs an MSK144 graph in FT8/FT4 mode** (waste; fixed by R4.2 topology `none`) |
+| Sources | every source (Flex, USRP, SDRplay/SDRconnect, RTL, Airspy, SDRangel, WAV) calls `Engine.process_iq_data` | same; the block graph is fed by `_block_pump_iq` (no Source block in production; `FlexSource`/`WavSource` blocks are test-only) |
+| Dual-pol / two-tuner (N,2) | legacy H+V throughout | block graph is **mono (H only)**; V is legacy-only |
+
+**Slices (each its own commit, default behaviour unchanged, golden gate green):**
+
+- S0 ✅ **Golden characterisation gate** — `tests/test_process_iq_parity.py`
+  replays `parity_strong10.wav` through `process_iq_data` in five scenarios
+  (WAV mono, live mono, live dual-pol, flag-on skip gate, FT8) and compares
+  every Engine array/scalar + every decode/TFMF/FT8 dispatch against the
+  pre-split golden. Every R2/R3 slice must keep it bit-identical.
+- S1 R2 — `ChunkRecord` (both clocks, from TimeBase) produced once per chunk by
+  a source stage; display stage reads its time instead of recomputing; block
+  Records take their wall clock from the same TimeBase stamp.
+- S2–S6 R3 — split `process_iq_data` into `blank → ring → channelize → detect
+  → display` stage functions with typed records (`ws_skim/iq_records.py`);
+  `process_iq_data` becomes a short driver.
+- S7 SpectrogramBlock — no new block: `DisplayBlock` *is* the spectrogram
+  block. Consolidate the FFT-row kernel so legacy and `DisplayBlock` share one
+  implementation; list the remaining legacy-only display features.
+- S8 R4.2 — graph builder `(mode, gpu)` → topology (`cpu_parity` default,
+  `gpu_tfmf` opt-in shadow, `none` for FT8/FT4); block runtime state moves out
+  of Engine into a `BlockPipeline` component.
+- S9 R4.4 — GPU-vs-CPU TFMF parity shadow test (skipped without a GPU).
+- S10 Phase 5 #15 (Flex drain `_drain_t0`/`_drain_samples`), #16 (hop → stride
+  inside `ws_skim/blocks/` where contained).
+- S11 A/B bake-in tool (`tools/dev/ab_blocks.py`) + operator steps
+  (`docs/block-ab-bake-in.md`) + a default-off menu switch for the test
+  pipeline so the operator never needs an environment variable.
+
+**Gated on Jeff's live A/B bake-in (NOT done here):** flip the default to
+blocks; delete the legacy detect/decode hop loop and then `process_iq_data`
+wholesale; #13 (squared-FFT detector deletion), #14 (boundary-wipe plumbing).
+
+### Engine split plan (from the 2026-11 code review)
+
+`Engine` is assembled from ~100 free functions taking `self` (runtime.py,
+ui.py, source_windows.py, displays.py, processing.py…) with ~185 attributes
+set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
+— staged, each stage rides on a block/stage slice, no big-bang rewrite:
+
+1. **Pipeline components own their state.** As each stage/block takes over a
+   responsibility, its attributes move into the component and Engine keeps a
+   reference (plus a thin compatibility property while GUI readers migrate):
+   - `BlockPipeline` (S8, done here): `_block_runtime`, `_block_iq_in_stream`,
+     `_block_iq_sample_counter`, `_block_iq_anchor_wall`, `_block_prev_tx_settle`.
+   - `TimeBase` (done): sample↔UTC mapping (`timebase`, `_timebase_anchor_pending`).
+   - Blank stage: `blanker`, `_nb_*`, `_skip_pct25_update_*`.
+   - Ring stage: `_iq_ring`, `_iq_ring_pos`, `_iq_abs_sample`, `_td_mag_*`.
+   - Channelize stage: `_ch_state*`, `_ch_taps`, `_ch_buf*`, `_sync_buf*`, `_wsjtx_exports` tap.
+   - Detect stage (→ `DetectorBlock` after default flip): `_ch_snr_*`, `_pct25*`,
+     `_detect_cooldowns`, `_recent_launch_log`, `_jt9_*`, `_sq_det_*`.
+   - Display stage (→ `DisplayBlock`): `_sbuf*`, `spec_staging*`,
+     `spectrogram_data*`, `realtime_data*`, `_prev_*_idx`, `spec_boundary`, `_realtime_*`.
+   - TFMF: `_tfmf_*`; FT8: `_ft8_*` (already mostly in `ft8_engine`).
+   - Sources (runtime.py / source_windows.py): `_wav_*`, `_flex_*`, `_usrp_*`,
+     `_rtl_*`… → one object per source behind a `Source` protocol.
+   - Reporting / UDP / spot bus → `ReporterBlock` side.
+2. **GUI by composition, not subclassing.** `WSSkimVisualizer` holds an
+   `Engine` (`self.engine`) instead of being one; GUI windows read display
+   state through a snapshot API (`DisplayBlock.state_snapshot()` already models
+   this) instead of reaching into engine arrays. Done after the display stage
+   owns its state, so the move is mechanical.
+3. **Free functions become methods of their owner.** runtime.py source loops →
+   source objects; ui.py/source_windows.py → GUI class; processing.py → stage
+   objects/blocks. Each move is covered by the component's own unit tests.
+4. Engine ends as a thin coordinator: source → pipeline → reporter, plus
+   lifecycle (start/stop/source switch).
+
 - R1. 🔄 **`TimeBase` — dual-clock value object owned by the Source.** Captures
   the independent `(sample_counter, wall_clock)` pair per §3.5 (never derives one
   from the other, never slews either). Per-period anchoring: `mark_period_start(
