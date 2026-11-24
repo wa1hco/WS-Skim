@@ -179,3 +179,33 @@ def test_channelize_stage_skips_channelizer_in_ft8():
     rec, blk = _through_ring(e, _noise(4096))
     chan = processing._stage_channelize(e, rec, blk)
     assert chan.channels_h.shape == (processing.N_CHANNELS, 0)
+
+
+# ── R3 detect stage ──────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("use_blocks", [False, True])
+def test_detect_stage_drains_hops_and_advances_heatmap(use_blocks):
+    e = _engine()
+    e.use_blocks = use_blocks
+    e._tfmf_worker_busy = True               # keep the TFMF display worker out of it
+    rec, blk = _through_ring(e, _noise(8192))
+    chan = processing._stage_channelize(e, rec, blk)
+    n_before = e._ch_buf_end
+    hops0 = e._ch_snr_hop_count
+    with mock.patch.object(processing, "extract_and_decode") as dec:
+        processing._stage_detect(e, chan, rec.dual_pol)
+    assert e._ch_buf_end < processing.CH_DETECT_SIZE
+    n_hops = e._ch_snr_hop_count - hops0
+    assert n_hops >= 1 and n_hops == (n_before - processing.CH_DETECT_SIZE) // processing._CH_DETECT_HOP + 1
+    dec.assert_not_called()                  # noise only — no decode launch
+
+
+def test_detect_stage_ft8_hands_period_to_ft8_engine():
+    e = _engine()
+    e.mode = "FT8"
+    rec, blk = _through_ring(e, _noise(4096))
+    chan = processing._stage_channelize(e, rec, blk)
+    with mock.patch("ws_skim.ft8_engine.maybe_dispatch_period") as disp:
+        processing._stage_detect(e, chan, rec.dual_pol)
+    disp.assert_called_once_with(e)
+    assert e._ch_buf_end == 0
