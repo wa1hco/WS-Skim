@@ -43,6 +43,13 @@ LAUNCHER_NAME = "WSJT-X for WS Skim"
 LAUNCHER_FILE = "ws-skim-wsjtx.desktop"
 RECORD_FILE = "skim_wsjtx.json"
 
+#: WSJT-X settings "Accepted UDP request restores window" and "... brings
+#: window to front": WSJT-X then shows itself when WS Skim asks it to work a
+#: station (Configure / Reply), even if the operator minimised it.
+WINDOW_KEYS = {"udpWindowToFront": "true", "udpWindowRestore": "true"}
+#: Main-window title prefix (WSJT-X: "<app name>   v<version> ... by K1JT et al.").
+WINDOW_TITLE = f"{APP_ID}   v"
+
 DEFAULT_UDP_GROUP = "224.0.0.73"
 DEFAULT_UDP_PORT = 2237
 
@@ -312,6 +319,7 @@ def build_ini(template_text: str, plan: SetupPlan, data_dir: Path) -> str:
         "UDPTTL": plan.udp_ttl,
         "AcceptUDPRequests": "true",
         "AzElDir": str(data_dir),
+        **WINDOW_KEYS,
     }
     if plan.my_call and not ini_get(text, "Configuration", "MyCall"):
         conf["MyCall"] = plan.my_call
@@ -496,8 +504,12 @@ def summary(plan: SetupPlan, done: dict) -> str:
         lines.append(f"Log: shared with your other WSJT-X ({done['log']}).")
     lines += [
         "",
-        f"Start it from the \"{LAUNCHER_NAME}\" launcher in your menu"
+        "WS Skim starts it by itself (with Enable Tx off) while its own panadapter is on, "
+        "and closes it when WS Skim stops; turn that off in View → Flex Radio "
+        "(\"Start WSJT-X for WS Skim with WS Skim\").  You can also start it from the "
+        f"\"{LAUNCHER_NAME}\" launcher in your menu"
         + (" or on the desktop." if any("Desktop" in p for p in done.get("launchers", [])) else "."),
-        "Then double-click a station in the WS Skim roster to work it.",
+        "Make its window small or minimise it; double-click a station in the WS Skim "
+        "roster and it comes back to work the station.",
     ]
     return "\n".join(lines)

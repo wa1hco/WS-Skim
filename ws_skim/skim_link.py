@@ -89,6 +89,11 @@ class SkimLink:
         self.pending: dict | None = None
         self.last_event = ""
         self.sent: list[bytes] = []  # for tests / diagnostics (last few)
+        #: Set when WS Skim has just started WSJT-X for WS Skim: the first
+        #: message from it is answered with Halt Tx (Enable Tx off), then any
+        #: queued click-to-work request is sent.
+        self.halt_next = False
+        self.queued: tuple | None = None
 
     # ── socket ──────────────────────────────────────────────────────────
     def open(self) -> None:
@@ -173,6 +178,13 @@ class SkimLink:
             self.addr = (addr[0], int(addr[1]))
             self.last_seen = now
             t = msg.get("type")
+            if t != wu.MSG_CLOSE and self.halt_next:
+                if self._send(wu.build_halt_tx(self.app_id, auto_only=True)):
+                    self.halt_next = False
+                    log.info("WSJT-X for WS Skim is up; Enable Tx turned off")
+            if t != wu.MSG_CLOSE and self.queued and not self.halt_next:
+                q, self.queued = self.queued, None
+                self.work(*q)
             if t == wu.MSG_STATUS:
                 self.status = msg
             elif t == wu.MSG_CLOSE:
@@ -213,9 +225,28 @@ class SkimLink:
             self.last_event = f"Waiting for WSJT-X to decode {call}, then it calls."
             return self.last_event
 
+    def queue(self, call: str, mode: str | None, df_hz: int | None) -> str:
+        """WSJT-X for WS Skim is starting: work ``call`` once it is up."""
+        with self._lock:
+            self.queued = (call, mode, df_hz)
+            self.last_event = f"Starting WSJT-X for WS Skim; it calls {call.upper()} when it is up."
+            return self.last_event
+
+    def close_wsjtx(self) -> bool:
+        """Ask WSJT-X for WS Skim to close (it saves its settings).  Sent only
+        to the address WSJT-X for WS Skim itself sends from, so no other
+        WSJT-X can receive it (WSJT-X does not check the id on requests)."""
+        with self._lock:
+            ok = self.alive and self._send(wu.build_close(self.app_id))
+            if ok:
+                self.last_seen = None
+                self.status = {}
+            return bool(ok)
+
     def cancel(self) -> None:
         with self._lock:
             self.pending = None
+            self.queued = None
 
     def tick(self) -> None:
         with self._lock:

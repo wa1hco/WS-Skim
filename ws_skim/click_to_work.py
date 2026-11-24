@@ -13,6 +13,9 @@ Double-click a station in the roster → :func:`request`:
 * :class:`~ws_skim.skim_link.SkimLink` asks WSJT-X for WS Skim to call the
   station as soon as WSJT-X decodes it.
 
+WSJT-X for WS Skim is started for the session by :mod:`ws_skim.skim_session`
+(:func:`session_tick`), shown again for each contact, and closed with WS Skim.
+
 Nothing here sets transmit on any slice or keys the radio.
 """
 from __future__ import annotations
@@ -22,6 +25,7 @@ import sys
 import threading
 
 from . import wsjtx_udp as wu
+from . import skim_session
 from .skim_wsjtx import load_record
 
 log = logging.getLogger("ws_skim.click_to_work")
@@ -122,16 +126,58 @@ def request(app, body: dict) -> dict:
     lk = link(app)
     if lk is None:
         return {"ok": False, "message": "WS Skim could not listen for WSJT-X for WS Skim."}
-    if not lk.alive:
-        return {"ok": False, "message": lk.work(call, mode)}
     dial, df = plan_dial(freq_hz, mode)
     centre = owned.target_center_mhz
     if centre is not None and abs(dial / 1e6 - centre) * 1000.0 > owned.HOLD_MAX_OFFSET_KHZ:
         return {"ok": False, "message": f"{call} is outside WS Skim's panadapter."}
+    sess = skim_session.get(app)
+    started = sess.for_contact(lk, enabled=autostart_enabled(app))
+    if started and started != "started":
+        return {"ok": False, "message": started}
     rc.hold_slice(dial / 1e6)
+    if started == "started" or not lk.alive:
+        msg = lk.queue(call, mode, df)
+        log.info("Click-to-work %s %s: started WSJT-X for WS Skim, slice → %.6f MHz",
+                 call, mode, dial / 1e6)
+        return {"ok": True, "message": msg}
     msg = lk.work(call, mode, df)
+    note = sess.show()
+    if note:
+        msg = f"{msg}  {note}"
     log.info("Click-to-work %s %s: slice → %.6f MHz, offset %d Hz", call, mode, dial / 1e6, df)
     return {"ok": True, "message": msg}
+
+
+def autostart_enabled(app) -> bool:
+    """View → Flex Radio: "Start WSJT-X for WS Skim with WS Skim" (default on)."""
+    return bool(getattr(app, "_skim_autostart", True))
+
+
+def _ready(app) -> bool:
+    """WS Skim's own pan is up on the slice WSJT-X for WS Skim was set up for."""
+    rc = getattr(app, "radio_client", None)
+    if rc is None or not getattr(rc, "own_pan", False) or getattr(rc, "owned", None) is None:
+        return False
+    rec = load_record()
+    letter = getattr(rc, "own_slice_letter", None)
+    return bool(rec and letter and letter == rec.get("letter"))
+
+
+def session_tick(app) -> None:
+    """Every 2 s: start WSJT-X for WS Skim once for the session when ready."""
+    if not sys.platform.startswith("linux") or load_record() is None:
+        return
+    lk = link(app)
+    skim_session.get(app).tick(ready=_ready(app), enabled=autostart_enabled(app), link=lk)
+
+
+def close_session(app) -> bool:
+    """Own panadapter turned off or WS Skim stopping: close WSJT-X for WS Skim."""
+    lk = getattr(app, "_skim_link", None)
+    sess = getattr(app, "_skim_session", None)
+    if sess is None and lk is None:
+        return False
+    return (sess or skim_session.get(app)).close(lk)
 
 
 def state(app) -> dict:
@@ -152,7 +198,7 @@ def state(app) -> dict:
     return {
         "set_up": load_record() is not None,
         "text": lk.status_text() if lk is not None else "WSJT-X for WS Skim: not set up",
-        "event": st.get("event", ""),
+        "event": (getattr(getattr(app, "_skim_session", None), "note", "") or st.get("event", "")),
         "running": bool(st.get("running")),
         "transmitting": bool(st.get("transmitting")),
         "tx_on_skim_slice": tx_ours,
@@ -162,6 +208,11 @@ def state(app) -> dict:
 
 
 def stop(app) -> None:
+    """WS Skim is stopping: close WSJT-X for WS Skim, stop listening."""
+    try:
+        close_session(app)
+    except Exception as exc:
+        log.warning("Could not close WSJT-X for WS Skim: %s", exc)
     lk = getattr(app, "_skim_link", None)
     if lk is not None:
         lk.stop()

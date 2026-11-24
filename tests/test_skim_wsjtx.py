@@ -399,6 +399,35 @@ class FakeRC:
         self.held.append(mhz)
 
 
+class FakeProc:
+    def __init__(self, args, **kw):
+        self.args, self.kw, self.rc = args, kw, None
+
+    def poll(self):
+        return self.rc
+
+
+def _session(tmp_path, record=None, program=None, running=False, which=None, env=None,
+             run=None):
+    from ws_skim.skim_session import SkimSession
+    procs = []
+
+    def popen(args, **kw):
+        p = FakeProc(args, **kw)
+        procs.append(p)
+        return p
+
+    def no_run(*a, **k):
+        raise AssertionError("no window commands expected")
+
+    s = SkimSession(program_finder=lambda: program, running=lambda: running,
+                    popen=popen, run=run or no_run, which=which or (lambda n: None),
+                    env=env or {}, ini=tmp_path / "WSJT-X - Skim.ini",
+                    record_loader=lambda: record)
+    s.procs = procs
+    return s
+
+
 def _app(tmp_path, monkeypatch, record=True, alive=True):
     rec = {"letter": "B", "dax_channel": 2, "udp_group": "224.0.0.73", "udp_port": 2237}
     monkeypatch.setattr(click_to_work, "load_record", lambda: rec if record else None)
@@ -406,7 +435,8 @@ def _app(tmp_path, monkeypatch, record=True, alive=True):
     lk, clk, sock = _link()
     if alive:
         lk.feed(_status(), WSJTX)
-    app = SimpleNamespace(radio_client=FakeRC(owned), _skim_link=lk)
+    app = SimpleNamespace(radio_client=FakeRC(owned), _skim_link=lk,
+                          _skim_session=_session(tmp_path, record=rec if record else None))
     return app, lk, sock
 
 
@@ -421,6 +451,10 @@ def test_request_explains_what_is_missing(tmp_path, monkeypatch):
     app, lk, sock = _app(tmp_path, monkeypatch, record=False)
     assert "Set up WSJT-X" in click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})["message"]
     app, lk, sock = _app(tmp_path, monkeypatch, alive=False)
+    res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
+    assert not res["ok"] and "could not find the WSJT-X program" in res["message"]
+    assert app.radio_client.held == []
+    app._skim_autostart = False
     res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
     assert not res["ok"] and "not running" in res["message"] and app.radio_client.held == []
     app, lk, sock = _app(tmp_path, monkeypatch)
@@ -621,3 +655,141 @@ def test_create_without_band_memory_notices_nothing():
     o = _owned(radio)
     o.create(24.912)
     assert o.displaced_dax is None
+
+
+# ── WSJT-X for WS Skim for the whole session (Jeff, Nov 24) ─────────────────
+
+REC = {"letter": "B", "dax_channel": 2, "udp_group": "224.0.0.73", "udp_port": 2237}
+
+
+def _halts(sock):
+    return [wu.parse(d) for d, _a in sock.sent if wu.parse(d)["type"] == wu.MSG_HALT_TX]
+
+
+def test_halt_tx_message_round_trips():
+    m = wu.parse(wu.build_halt_tx("WSJT-X - Skim", auto_only=True))
+    assert m["type"] == wu.MSG_HALT_TX and m["id"] == "WSJT-X - Skim" and m["auto_only"] is True
+
+
+def test_session_starts_once_when_ready_with_the_launcher_command(tmp_path):
+    (tmp_path / "WSJT-X - Skim.ini").write_text("[Configuration]\nRig=x\n")
+    s = _session(tmp_path, record=REC, program="/usr/local/bin/wsjtx")
+    lk, clk, sock = _link()
+    s.tick(ready=False, enabled=True, link=lk)
+    assert s.procs == []                                   # pan not up yet
+    s.tick(ready=True, enabled=False, link=lk)
+    assert s.procs == []                                   # setting off
+    s.tick(ready=True, enabled=True, link=lk)
+    assert [p.args for p in s.procs] == [["/usr/local/bin/wsjtx", "--rig-name", "Skim"]]
+    assert s.procs[0].kw["start_new_session"] is True
+    ini = (tmp_path / "WSJT-X - Skim.ini").read_text()
+    assert "udpWindowToFront=true" in ini and "udpWindowRestore=true" in ini and "Rig=x" in ini
+    for _ in range(5):
+        s.tick(ready=True, enabled=True, link=lk)
+    assert len(s.procs) == 1                               # never a second copy
+    assert lk.halt_next
+
+
+def test_session_never_starts_a_second_copy():
+    import pathlib, tempfile
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    s = _session(tmp, record=REC, program="/usr/bin/wsjtx", running=True)   # process seen
+    s.tick(ready=True, enabled=True, link=None)
+    assert s.procs == [] and s.seen
+    s2 = _session(tmp, record=REC, program="/usr/bin/wsjtx")
+    lk, clk, sock = _link()
+    lk.feed(_status(), WSJTX)                                # heartbeat id seen
+    s2.tick(ready=True, enabled=True, link=lk)
+    assert s2.procs == [] and not lk.halt_next             # not ours: no Halt Tx
+
+
+def test_session_does_not_touch_the_ini_of_a_running_copy(tmp_path):
+    ini = tmp_path / "WSJT-X - Skim.ini"
+    ini.write_text("[Configuration]\n")
+    s = _session(tmp_path, record=REC, program="/usr/bin/wsjtx", running=True)
+    s.tick(ready=True, enabled=True)
+    assert ini.read_text() == "[Configuration]\n"
+
+
+def test_first_message_from_a_started_copy_gets_halt_tx_then_queued_work(tmp_path):
+    s = _session(tmp_path, record=REC, program="/usr/bin/wsjtx")
+    lk, clk, sock = _link()
+    s.tick(ready=True, enabled=True, link=lk)
+    lk.queue("K1ABC", "FT8", 1200)
+    lk.feed(_status(), WSJTX)
+    types = [wu.parse(d)["type"] for d, _a in sock.sent]
+    assert types[0] == wu.MSG_HALT_TX and _halts(sock)[0]["auto_only"] is True
+    assert wu.MSG_CONFIGURE in types[1:]
+    assert lk.pending["call"] == "K1ABC" and lk.queued is None
+    lk.feed(_status(), WSJTX)
+    assert len(_halts(sock)) == 1                          # only once
+
+
+def test_no_respawn_after_it_is_closed_until_next_double_click(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch, alive=False)
+    s = _session(tmp_path, record=REC, program="/usr/bin/wsjtx")
+    app._skim_session = s
+    s.tick(ready=True, enabled=True, link=lk)
+    assert len(s.procs) == 1
+    s.procs[0].rc = 0                                      # operator closed it / crash
+    for _ in range(10):
+        s.tick(ready=True, enabled=True, link=lk)
+    assert len(s.procs) == 1 and "starts again when you double-click" in s.note
+    assert "starts again" in click_to_work.state(app)["event"]
+    res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
+    assert res["ok"] and len(s.procs) == 2 and "Starting WSJT-X for WS Skim" in res["message"]
+    assert lk.queued == ("K1ABC", "FT8", 1000) and lk.halt_next
+    assert app.radio_client.held == [pytest.approx(24.915)]
+
+
+def test_double_click_shows_the_window_on_x11(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch)
+    ran = []
+
+    def run(cmd, **kw):
+        ran.append(cmd)
+        return SimpleNamespace(returncode=0)
+
+    app._skim_session = _session(tmp_path, record=REC, which=lambda n: "/usr/bin/" + n,
+                                 env={"XDG_SESSION_TYPE": "x11"}, run=run)
+    res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
+    assert res["ok"] and ran == [["wmctrl", "-a", "WSJT-X - Skim   v"]]
+    # The Configure WSJT-X gets also makes it restore itself (udpWindowRestore).
+    assert any(wu.parse(d)["type"] == wu.MSG_CONFIGURE for d, _a in sock.sent)
+
+
+def test_double_click_on_wayland_without_tools_leaves_a_note(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch)
+    app._skim_session = _session(tmp_path, record=REC, env={"XDG_SESSION_TYPE": "wayland"})
+    res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
+    assert res["ok"] and "click it in the dock" in res["message"]
+
+
+def test_close_goes_only_to_wsjtx_for_ws_skim(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch)
+    other = ("127.0.0.1", 50999)
+    lk.feed(wu.build_status(7_074_000, "WA1HCO", "FN42", mode="FT8", id="WSJT-X - flex"), other)
+    assert click_to_work.close_session(app)
+    closes = [(wu.parse(d), a) for d, a in sock.sent if wu.parse(d)["type"] == wu.MSG_CLOSE]
+    assert len(closes) == 1 and closes[0][0]["id"] == "WSJT-X - Skim" and closes[0][1] == WSJTX
+    assert not any(a == other for _d, a in sock.sent)
+    assert not lk.alive
+
+
+def test_stop_closes_it_and_nothing_when_not_running(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch, alive=False)
+    click_to_work.stop(app)
+    assert sock.sent == [] and app._skim_link is None
+
+
+def test_session_tick_needs_the_set_up_slice(tmp_path, monkeypatch):
+    app, lk, sock = _app(tmp_path, monkeypatch, alive=False)
+    s = _session(tmp_path, record=REC, program="/usr/bin/wsjtx")
+    app._skim_session = s
+    monkeypatch.setattr(click_to_work.sys, "platform", "linux")
+    app.radio_client.own_slice_letter = "C"
+    click_to_work.session_tick(app)
+    assert s.procs == []
+    app.radio_client.own_slice_letter = "B"
+    click_to_work.session_tick(app)
+    assert len(s.procs) == 1

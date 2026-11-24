@@ -192,6 +192,42 @@ check created was ever changed or removed.
 - Not built (by decision): halting WSJT-X for WS Skim when the operator
   keys.
 
+## WSJT-X for WS Skim as a session helper (test.28)
+
+Jeff, Nov 24: "Open during skim, op shrinks hides window but skim restores
+when contact mode"; Skim's WSJT-X is "less important".
+
+- `ws_skim/skim_session.py`: the Flex window's 2 s timer calls
+  `click_to_work.session_tick` → `SkimSession.tick`.  Once per session,
+  when the own pan is up on the slice letter Set up WSJT-X recorded and
+  the new setting **Start WSJT-X for WS Skim with WS Skim** (default on)
+  is ticked, it runs the launcher's command (`wsjtx --rig-name Skim`) —
+  unless the UDP id `WSJT-X - Skim` is heard or a `wsjtx --rig-name Skim`
+  process exists.  Its .ini is touched only while it is not running (to
+  turn on `udpWindowToFront` / `udpWindowRestore`).
+- Enable Tx off at start: WSJT-X never saves Enable Tx (`m_auto{false}`
+  in mainwindow.cpp), so a fresh start is already off; WS Skim also
+  answers the first message from a copy it started with Halt Tx
+  (type 8, auto only), before any queued click-to-work request.  Editing
+  an ini key would not help (there is none), and Halt Tx alone could miss
+  if the network were down, so both.
+- Raising: WSJT-X itself shows / un-minimises its main window on an
+  accepted Reply or Configure when `udpWindowToFront` / `udpWindowRestore`
+  are on (mainwindow.cpp `replyToCQ`, `remote_configure`); every roster
+  double-click sends a Configure (Rx DF), so this fires at once.  On X11
+  / XWayland WS Skim also runs `wmctrl -a "WSJT-X - Skim   v"` or
+  `xdotool … windowactivate`.  Native Wayland does not let a program
+  raise or un-minimise another program's window (GNOME shows "is ready"
+  instead), so the roster note says to click it in the dock.  Windows:
+  Set up WSJT-X is Linux-only for now; WSJT-X's own raise would apply.
+- Close: WSJT-X's Close (type 6) — WSJT-X does not check the id on
+  incoming requests, so WS Skim sends it unicast to the address WSJT-X
+  for WS Skim sends its own messages from, never to the group.  Sent
+  when the own-pan box is unticked and when WS Skim's main window closes.
+- No respawn: once started (or seen) in a session, a closed/crashed copy
+  is started again only by the next roster double-click, which queues
+  the call until it is up.
+
 ## Decisions for Jeff
 
 - TX hand-back: **decided Nov 23 — hand TX back** (Jeff: "Have WS Skim

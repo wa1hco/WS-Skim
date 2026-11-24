@@ -26,6 +26,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **WSJT-X for WS Skim starts and stops with WS Skim.**  Once WS
+  Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim (with
+  Enable Tx off) and leaves it running; make it small or minimise it.
+  Double-click a station in the roster and it comes back up for the
+  contact.  It is closed when WS Skim stops or the panadapter box is
+  unticked; your other WSJT-X copies are never started or closed.  If
+  you close it, it starts again on your next double-click.  Turn this
+  off with **Start WSJT-X for WS Skim with WS Skim** in View → Flex
+  Radio.
 - **Flex: work a station from the roster (WSJT-X for WS Skim).**  A new
   **Set up WSJT-X** button in View → Flex Radio makes a separate WSJT-X,
   "WSJT-X for WS Skim", that runs on WS Skim's own slice (through the

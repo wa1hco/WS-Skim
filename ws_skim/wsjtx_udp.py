@@ -47,6 +47,7 @@ MSG_DECODE = 2
 MSG_CLEAR = 3
 MSG_REPLY = 4
 MSG_CLOSE = 6
+MSG_HALT_TX = 8
 MSG_CONFIGURE = 15
 
 QUINT32_MAX = 0xFFFFFFFF
@@ -595,6 +596,12 @@ def build_clear(id: str | None = None, schema: int = SCHEMA) -> bytes:
     return header(MSG_CLEAR, id, schema)
 
 
+def build_halt_tx(id: str, auto_only: bool = True, schema: int = SCHEMA) -> bytes:
+    """Halt Tx (type 8).  ``auto_only`` turns Enable Tx off without cutting
+    a transmission short; False stops transmitting at once."""
+    return header(MSG_HALT_TX, id, schema) + struct.pack(">?", bool(auto_only))
+
+
 def build_close(id: str | None = None, schema: int = SCHEMA) -> bytes:
     """Close (type 6) — sent immediately before a graceful shutdown."""
     return header(MSG_CLOSE, id, schema)
@@ -718,6 +725,8 @@ def parse(data: bytes) -> dict | None:
             msg["dx_call"] = r.utf8()
             msg["dx_grid"] = r.utf8()
             msg["generate_messages"] = r.boolean()
+        elif mtype == MSG_HALT_TX:
+            msg["auto_only"] = r.boolean()
         elif mtype in (MSG_CLEAR, MSG_CLOSE):
             pass
         else:

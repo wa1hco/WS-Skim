@@ -52,3 +52,28 @@ def pytest_sessionfinish(session, exitstatus):
             f"\nWARNING: leftover worker threads at session end: {names}",
             flush=True,
         )
+
+
+@pytest.fixture(autouse=True)
+def _never_start_real_wsjtx(monkeypatch):
+    """No test may start (or raise) a real WSJT-X: sessions made by
+    ``skim_session.get`` get a program finder that finds nothing."""
+    try:
+        from ws_skim import skim_session
+    except Exception:
+        yield
+        return
+
+    def _fail(*a, **k):
+        raise AssertionError("a test tried to start a real program")
+
+    def _get(app):
+        s = getattr(app, "_skim_session", None)
+        if s is None:
+            s = skim_session.SkimSession(program_finder=lambda: None, popen=_fail, run=_fail,
+                                         which=lambda n: None, running=lambda: False)
+            app._skim_session = s
+        return s
+
+    monkeypatch.setattr(skim_session, "get", _get)
+    yield

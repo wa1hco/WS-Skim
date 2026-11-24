@@ -1930,6 +1930,13 @@ def closeEvent(self, event):
     print("Shutting down...")
     self.running = False
 
+    # WSJT-X for WS Skim lives for the WS Skim session; close it (only it).
+    try:
+        from . import click_to_work
+        click_to_work.stop(self)
+    except Exception as exc:
+        print(f"Could not close WSJT-X for WS Skim: {exc}", flush=True)
+
     if hasattr(self, 'update_timer'):
         self.update_timer.stop()
 

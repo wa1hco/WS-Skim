@@ -72,12 +72,34 @@ Then:
    desktop. Your own WSJT-X settings are not changed. Close WSJT-X for
    WS Skim before pressing the button again; WS Skim won't change its
    settings while it runs.
-2. Start **WSJT-X for WS Skim** from its launcher.
-3. In the roster, double-click a station (FT8 or FT4). WS Skim tunes its
-   slice to that station's frequency and, when WSJT-X for WS Skim decodes
-   the station (usually the next period), tells it to call, just as if
-   you had double-clicked the station in WSJT-X. WSJT-X for WS Skim then
-   runs the contact and logs it.
+2. WS Skim starts **WSJT-X for WS Skim** by itself once its own
+   panadapter is on the radio, with Enable Tx off, and leaves it running
+   for the whole session. Make its window small or minimise it: WSJT-X
+   remembers its own window size and place. (Untick **Start WSJT-X for
+   WS Skim with WS Skim** in View → Flex Radio if you would rather start
+   it yourself from its launcher.)
+3. In the roster, double-click a station (FT8 or FT4). WSJT-X for WS Skim
+   comes back up on the screen, WS Skim tunes its slice to that station's
+   frequency and, when WSJT-X for WS Skim decodes the station (usually
+   the next period), tells it to call, just as if you had double-clicked
+   the station in WSJT-X. WSJT-X for WS Skim then runs the contact and
+   logs it.
+
+When WS Skim stops, or you untick **WS Skim makes its own panadapter**,
+WS Skim closes WSJT-X for WS Skim (it saves its settings as usual). Your
+other WSJT-X copies are never started or closed by WS Skim. If you close
+WSJT-X for WS Skim yourself (or it stops), WS Skim does not start it
+again straight away; it starts it the next time you double-click a
+station, and the roster says so.
+
+Bringing the window back: Set up WSJT-X turns on WSJT-X's own settings
+"Accepted UDP request restores window" and "brings window to front", so
+WSJT-X shows itself when WS Skim asks it to work a station. On an X11
+desktop WS Skim also raises it with wmctrl or xdotool if one of them is
+installed (Ubuntu package "wmctrl"). On a Wayland desktop (Ubuntu's
+default) programs are not allowed to raise other programs' windows, so
+WSJT-X may only flash in the dock; the roster reminds you to click it
+there.
 
 The line under the button (and above the roster) shows what WSJT-X for
 WS Skim is doing.

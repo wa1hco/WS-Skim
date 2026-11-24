@@ -670,6 +670,12 @@ def setup_flex_window(self, view_action):
     def _on_own_pan_toggled(checked: bool):
         self._flex_own_pan = bool(checked)
         _SETTINGS.setValue(_OWN_KEY, bool(checked))
+        if not checked:
+            try:
+                from . import click_to_work as _ctw
+                _ctw.close_session(self)      # WSJT-X for WS Skim goes with the pan
+            except Exception as exc:
+                print(f"[radio] could not close WSJT-X for WS Skim: {exc}", flush=True)
         if getattr(self, 'radio_client', None) is not None:
             self._flex_restart_pending = True   # the radio thread reconnects
 
@@ -686,6 +692,30 @@ def setup_flex_window(self, view_action):
         "Needs \"WS Skim makes its own panadapter\" and nCAT + nDAX for WS Skim's slice.")
     self._skim_wsjtx_btn.clicked.connect(lambda: _on_set_up_wsjtx(self))
     radio_form.addRow(self._skim_wsjtx_btn)
+    from .skim_session import SETTING_KEY as _AUTO_KEY
+    try:
+        _auto_saved = str(_SETTINGS.value(_AUTO_KEY, 'true')).lower() in ('true', '1')
+    except Exception:
+        _auto_saved = True
+    self._skim_autostart = _auto_saved
+    self._skim_autostart_cb = QtWidgets.QCheckBox("Start WSJT-X for WS Skim with WS Skim")
+    self._skim_autostart_cb.setChecked(_auto_saved)
+    self._skim_autostart_cb.setStyleSheet(f"QCheckBox {{ font-family: {_FONT}; font-size: {_FSZ}; }}")
+    self._skim_autostart_cb.setToolTip(
+        "On: once WS Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim\n"
+        "and leaves it running (with Enable Tx off) until WS Skim stops or the\n"
+        "panadapter box is unticked, then closes it.  Make its window small or\n"
+        "minimise it; when you double-click a station in the roster it comes back.\n"
+        "If you close it, it starts again on your next double-click.\n"
+        "Your other WSJT-X copies are never started or closed.\n\n"
+        "Off: start WSJT-X for WS Skim yourself from its launcher.")
+
+    def _on_autostart_toggled(checked: bool):
+        self._skim_autostart = bool(checked)
+        _SETTINGS.setValue(_AUTO_KEY, bool(checked))
+
+    self._skim_autostart_cb.toggled.connect(_on_autostart_toggled)
+    radio_form.addRow(self._skim_autostart_cb)
     self._skim_wsjtx_val = QtWidgets.QLabel("")
     self._skim_wsjtx_val.setWordWrap(True)
     self._skim_wsjtx_val.setStyleSheet(
@@ -2333,6 +2363,7 @@ def _refresh_skim_wsjtx(self) -> None:
         from . import click_to_work
         if getattr(self, 'radio_client', None) is not None:
             click_to_work.apply_dax_audio(self)
+        click_to_work.session_tick(self)
         st = click_to_work.state(self)
         rc = getattr(self, 'radio_client', None)
         notice = str(getattr(rc, 'own_pan_notice', '') or '') if rc is not None else ''
