@@ -1230,57 +1230,14 @@ def _stage_ring(self, blk: BlankedChunk, dual_pol: bool) -> None:
             _write_td_buf(self._td_mag_buf_raw_v, '_td_mag_pos_raw_v', mag_v_disp)
 
 
-def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
-    """Process one IQ chunk: wideband FFT blanker, ring buffer, channelised
-    detection, and overlap-FFT waterfall.
+def _stage_channelize(self, rec: ChunkRecord, blk: BlankedChunk) -> ChannelChunk:
+    """Channelize stage (R3): 48 × 12 kHz channels from the cleaned IQ.
 
-    Parameters
-    ----------
-    iq_samples : array_like
-        Complex IQ at ``self.sample_rate`` (typically 48 kHz).
-    timestamp_int : int
-        Integer part of the first-sample time.  For live radio this is normally
-        Unix seconds when the source clock is valid; very small values fall back
-        to wall-clock in the waterfall path (see implementation).
-    timestamp_frac : int
-        Sub-second fraction in **picoseconds** so that
-        ``t = timestamp_int + timestamp_frac * 1e-12``.  WAV replay passes a
-        file-relative timeline (seconds since start) via ``timestamp_int``/``frac``.
-
-    Processing order
-    ----------------
-    0. **Wideband FFT noise blanker** — NB_FFT_SIZE blocks; Hann-tapered soft
-       blanking of broadband impulses; updates ``_nb_env`` / ``_nb_floor`` for display.
-    1. **Ring buffer** — append cleaned IQ to ``_iq_ring``; advance ``_iq_abs_sample``.
-    2. **Time-domain magnitude** — rolling buffer for the scope trace.
-    3. **Channeliser** — 48 × 12 kHz channels; optional TX settle gate discards
-       partial ``_ch_buf`` accumulation.
-    4. **Per-channel detection** — hop loop: squared FFT, 25th-percentile baseline,
-       coincidence / sustained gates, optional ``extract_and_decode`` threads.
-       SNR write index anchored to VITA timestamp (live) or WAV cursor (replay).
-    5. **Waterfall** — overlap Hanning FFT on ``_sbuf``; ``_sbuf_t0`` from packet
-       time.  WAV mode updates ``_wav_time_cursor`` from ``_sbuf_t0`` so the next
-       chunk stays aligned with the overlap buffer.
-
-    Both the SNR heatmap and the spectrogram use the packet timestamp so their
-    time axes stay aligned.  For live radio the timestamp comes from the VITA-49
-    sample-clock field; for WAV replay it uses the WAV cursor accumulated in
-    _sbuf_t0.  time.time() is only a fallback for pre-GPS-lock hardware.
+    Feeds the WSJT-X audio-export tap, applies the post-TX settle gate, and
+    appends to the detection accumulators (``_ch_buf`` / ``_sync_buf``).
+    Returns the channels plus ``loop_wall`` (wall time of ``_ch_buf[0]``).
     """
-    rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
-    dual_pol = rec.dual_pol
-    _pkt_time_early = rec.wall
-    # The block-primary pump (Engine._block_pump_iq) stamps its Records from
-    # this same record, so both paths share one wall-clock read per chunk.
-    self._last_chunk_record = rec
-
-
-    # ── 0. Noise blanker → BlankedChunk (R3 blank stage) ─────────────────────
-    blk = _stage_blank(self, rec)
-    cleaned, cleaned_v = blk.cleaned_h, blk.cleaned_v
-
-    # ── 1. IQ ring + time-domain traces (R3 ring stage) ──────────────────────
-    _stage_ring(self, blk, dual_pol)
+    cleaned, cleaned_v, dual_pol = blk.cleaned_h, blk.cleaned_v, rec.dual_pol
 
     # ── 2. Channelise into 48 × 12 kHz channels (H, and V if dual-pol) ─────────
     # Dual-pol: pass both H and V in one call so the NCO phase matrix (the most
@@ -1329,7 +1286,7 @@ def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
     # at the start and end of replay, leaving dark vertical gaps in the heatmap.
     _ch_buf_carry = self._ch_buf_end
     if _settle > 0:
-        self._tx_settle_remaining = max(0, _settle - len(iq_samples))
+        self._tx_settle_remaining = max(0, _settle - rec.n_input)
         self._ch_buf_end   = 0   # discard any partial accumulation
         self._ch_buf_v_end = 0
         _ch_buf_carry = 0
@@ -1386,7 +1343,64 @@ def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
         # Live radio: use the VITA-49 sample-clock timestamp so the heatmap
         # is anchored to the same GPS clock as the spectrogram.  Subtract the
         # carry-over channelised samples so the anchor is at _ch_buf[0].
-        _loop_wall = _pkt_time_early - _ch_buf_carry / CH_SAMPLE_RATE
+        _loop_wall = rec.wall - _ch_buf_carry / CH_SAMPLE_RATE
+    return ChannelChunk(channels_h=ch_out, channels_v=ch_out_v, loop_wall=_loop_wall)
+
+
+def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
+    """Process one IQ chunk: wideband FFT blanker, ring buffer, channelised
+    detection, and overlap-FFT waterfall.
+
+    Parameters
+    ----------
+    iq_samples : array_like
+        Complex IQ at ``self.sample_rate`` (typically 48 kHz).
+    timestamp_int : int
+        Integer part of the first-sample time.  For live radio this is normally
+        Unix seconds when the source clock is valid; very small values fall back
+        to wall-clock in the waterfall path (see implementation).
+    timestamp_frac : int
+        Sub-second fraction in **picoseconds** so that
+        ``t = timestamp_int + timestamp_frac * 1e-12``.  WAV replay passes a
+        file-relative timeline (seconds since start) via ``timestamp_int``/``frac``.
+
+    Processing order
+    ----------------
+    0. **Wideband FFT noise blanker** — NB_FFT_SIZE blocks; Hann-tapered soft
+       blanking of broadband impulses; updates ``_nb_env`` / ``_nb_floor`` for display.
+    1. **Ring buffer** — append cleaned IQ to ``_iq_ring``; advance ``_iq_abs_sample``.
+    2. **Time-domain magnitude** — rolling buffer for the scope trace.
+    3. **Channeliser** — 48 × 12 kHz channels; optional TX settle gate discards
+       partial ``_ch_buf`` accumulation.
+    4. **Per-channel detection** — hop loop: squared FFT, 25th-percentile baseline,
+       coincidence / sustained gates, optional ``extract_and_decode`` threads.
+       SNR write index anchored to VITA timestamp (live) or WAV cursor (replay).
+    5. **Waterfall** — overlap Hanning FFT on ``_sbuf``; ``_sbuf_t0`` from packet
+       time.  WAV mode updates ``_wav_time_cursor`` from ``_sbuf_t0`` so the next
+       chunk stays aligned with the overlap buffer.
+
+    Both the SNR heatmap and the spectrogram use the packet timestamp so their
+    time axes stay aligned.  For live radio the timestamp comes from the VITA-49
+    sample-clock field; for WAV replay it uses the WAV cursor accumulated in
+    _sbuf_t0.  time.time() is only a fallback for pre-GPS-lock hardware.
+    """
+    rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
+    dual_pol = rec.dual_pol
+    # The block-primary pump (Engine._block_pump_iq) stamps its Records from
+    # this same record, so both paths share one wall-clock read per chunk.
+    self._last_chunk_record = rec
+
+
+    # ── 0. Noise blanker → BlankedChunk (R3 blank stage) ─────────────────────
+    blk = _stage_blank(self, rec)
+    cleaned, cleaned_v = blk.cleaned_h, blk.cleaned_v
+
+    # ── 1. IQ ring + time-domain traces (R3 ring stage) ──────────────────────
+    _stage_ring(self, blk, dual_pol)
+
+    # ── 2–3. Channelise + detection accumulators (R3 channelize stage) ───────
+    chan = _stage_channelize(self, rec, blk)
+    _loop_wall = chan.loop_wall
 
     # ── Period-aligned TFMF wideband surface dispatch ──────────────────────
     # Re-displays at ~_TFMF_REDISPLAY_INTERVAL_S, with the surface anchored to

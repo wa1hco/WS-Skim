@@ -139,3 +139,43 @@ def test_ring_stage_appends_and_wraps():
     got = _read_ring(e._iq_ring, e._iq_ring_pos, e._iq_abs_sample, 10_000, 1024)
     np.testing.assert_array_equal(got[:, 0], blk.cleaned_h)
     assert not np.any(got[:, 1])               # single-pol: V column zero
+
+
+# ── R3 channelize stage ──────────────────────────────────────────────────────
+
+def _through_ring(e, iq, wall=T0):
+    e._chunk_rx_wall = wall
+    rec = processing._stage_source(e, iq, 0, 0)
+    blk = processing._stage_blank(e, rec)
+    processing._stage_ring(e, blk, rec.dual_pol)
+    return rec, blk
+
+
+def test_channelize_stage_accumulates_and_anchors_loop_wall():
+    from ws_skim.iq_records import ChannelChunk
+    e = _engine()
+    rec, blk = _through_ring(e, _noise(4096))
+    chan = processing._stage_channelize(e, rec, blk)
+    assert isinstance(chan, ChannelChunk)
+    n = chan.channels_h.shape[1]
+    assert chan.channels_h.shape[0] == processing.N_CHANNELS and n > 0
+    assert e._ch_buf_end == n
+    np.testing.assert_array_equal(e._ch_buf[:, :n], chan.channels_h)
+    assert chan.loop_wall == pytest.approx(rec.wall)      # no carry on the first call
+
+
+def test_channelize_stage_settle_gate_discards_accumulation():
+    e = _engine()
+    e._tx_settle_remaining = 5000
+    rec, blk = _through_ring(e, _noise(4096))
+    processing._stage_channelize(e, rec, blk)
+    assert e._ch_buf_end == 0
+    assert e._tx_settle_remaining == 5000 - 4096
+
+
+def test_channelize_stage_skips_channelizer_in_ft8():
+    e = _engine()
+    e.mode = "FT8"
+    rec, blk = _through_ring(e, _noise(4096))
+    chan = processing._stage_channelize(e, rec, blk)
+    assert chan.channels_h.shape == (processing.N_CHANNELS, 0)
