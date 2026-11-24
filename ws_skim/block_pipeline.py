@@ -214,3 +214,25 @@ class BlockPipeline:
             self.iq_in.put(rec)
         except StreamClosed:
             log.warning("BlockPipeline: IQ stream closed; skipping push")
+
+
+def ab_tool_path():
+    """Path of the A/B bake-in tool (ships with the app under tools/dev/)."""
+    from pathlib import Path
+    return Path(__file__).resolve().parents[1] / "tools" / "dev" / "ab_blocks.py"
+
+
+def launch_ab_tool():
+    """Start the A/B tool in its own process (file picker → report window).
+
+    Used by Diagnostics → "Compare decoder pipelines on recordings…".  A
+    separate process keeps the replay's CPU load and Qt dialogs off the live
+    GUI.  Returns the ``Popen`` (or None if the tool is missing).
+    """
+    import subprocess
+    import sys
+    tool = ab_tool_path()
+    if not tool.exists():
+        log.warning("A/B tool not found at %s", tool)
+        return None
+    return subprocess.Popen([sys.executable, str(tool)], cwd=str(tool.parents[2]))

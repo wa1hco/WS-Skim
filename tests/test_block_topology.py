@@ -141,3 +141,19 @@ def test_tfmf_block_survives_a_quiet_input():
     b.inputs["iq"] = _Quiet()
     b.tick()                                   # no exception
     assert not b._stopping.is_set()
+
+
+def test_operator_switch_off_stops_runtime_on_radio_thread(tmp_path, monkeypatch):
+    e = _engine(tmp_path, monkeypatch)
+    try:
+        e.process_iq_data(_noise(4096), 0, 0)
+        assert e._block_runtime is not None
+        e.set_block_pipeline_enabled(False)       # GUI thread: only flips the flag
+        assert e._block_runtime is not None
+        e.process_iq_data(_noise(4096), 0, 0)     # radio thread: tears it down
+        assert e._block_runtime is None
+        e.set_block_pipeline_enabled(True)
+        e.process_iq_data(_noise(4096), 0, 0)
+        assert e._block_runtime is not None
+    finally:
+        e._stop_block_runtime()

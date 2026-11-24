@@ -40,9 +40,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   logging.
 - Ruff now runs as a CI Lint job (unused imports, unused variables,
   and a few related checks) so those issues cannot grow unnoticed.
+- **Under the hood: the signal processing is split into stages.**  The
+  per-chunk receive processing (blanker, IQ buffer, channels, detection,
+  waterfall) is now six separate, separately tested steps instead of one
+  2,300-line routine. A test checks that the output is bit-for-bit
+  unchanged. This is groundwork for the new decoder pipeline, and you
+  shouldn't see any difference.
 
 ### Fixed
 
+- **New decoder pipeline: three fixes ahead of its live test.**  It no
+  longer runs an MSK144 search while WS Skim is in FT8 or FT4 mode, it
+  stops cleanly when the sample rate changes (the old one used to keep
+  running in the background), and its waterfall now reads the same level
+  as the one on screen (it was about 1.8 dB high).  None of this affects
+  the current decoder, which is still the default.
 - **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"
   made the roster treat RR73 as the station's grid (it has a grid's
   shape) and show the station as a needed grid.  Only a whole word that
@@ -59,6 +71,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **A test switch for the new MSK144 decoder pipeline.**  Diagnostics →
+  "Test the new MSK144 decoder pipeline" lets the new pipeline find and
+  decode pings for the session (it resets to off at every start, and the
+  current decoder stays the default).  Diagnostics → "Compare decoder
+  pipelines on recordings…" decodes your saved captures with both decoders
+  and shows PASS or FAIL, or sums up the live sessions run each way.  The
+  steps are in docs/block-ab-bake-in.md.
 - **Linux recordings live in your home folder.**  Captures, decode
   recordings, analysis files, state snapshots and screenshots are
   saved in ``~/WS-Skim/recordings`` (File → Captures → Browse Captures
@@ -69,7 +88,6 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   moved), the status bar says where they are, and a saved simulation
   path that pointed at the old folder is updated.  Windows still
   saves recordings in the ``MSK144`` folder next to the program.
-
 - **The main status window matches the WS Hub launcher look.**  Light
   grey page, the same typeface and a 16 point bold title, with status
   colours taken from the Hub window.  Ctrl + and Ctrl − still zoom the

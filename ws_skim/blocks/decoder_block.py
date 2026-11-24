@@ -561,7 +561,10 @@ class DecoderBlock(Block):
                     "cluster_span_ch", "pair_metric_db",
                     "sync_metric_db", "sq_metric_db",
                 }
-            } or None
+            }
+            # Tag the launch so a live A/B (tools/dev/ab_blocks.py) can tell
+            # block-pipeline launches from legacy ones in launches.jsonl.
+            launch_metrics["pipeline"] = "blocks"
 
             # Lookup via module attribute (not the local name binding) so
             # tests can monkey-patch ``decoder_block.extract_and_decode``

@@ -677,6 +677,11 @@ class Engine:
         _process_iq_data(self, iq_samples, timestamp_int, timestamp_frac)
 
         if not self.use_blocks:
+            # Switched off (Diagnostics menu, or auto-disabled after a block
+            # failure): tear the runtime down here, on the thread that feeds
+            # it, so a GUI-thread stop can never race a pump that rebuilds it.
+            if self.block_pipeline.runtime is not None:
+                self.block_pipeline.stop(timeout_s=1.0)
             return
 
         # TX→RX purge, post-TX settle gate and the IQ pump live in the
@@ -690,6 +695,18 @@ class Engine:
                 "Block-side updates this run (legacy path unaffected)",
             )
             self.use_blocks = False
+
+    def set_block_pipeline_enabled(self, enabled: bool) -> None:
+        """Operator switch for the block-pipeline A/B bake-in.
+
+        On: the next IQ chunk starts the block graph and it owns MSK144
+        detect + decode (the legacy hop loop keeps only the displays).  Off:
+        legacy detect + decode resumes on the next chunk and the radio thread
+        stops the block graph.  Not persisted — every launch starts on the
+        default (legacy) unless the environment flag is set.
+        """
+        self.use_blocks = bool(enabled)
+        log.info("Engine: block pipeline %s by operator", "ON" if enabled else "OFF")
 
     # ── BlockPipeline compatibility shims (Engine split, docs/TODO.md) ──────
     def _ensure_block_runtime(self) -> None:

@@ -383,6 +383,32 @@ def setup_ui(self):
     )
     diagnostics_menu.addAction(self.dump_state_action)
 
+    # Block-pipeline A/B bake-in switch (docs/block-ab-bake-in.md).  Off by
+    # default and not persisted, like the other diagnostics toggles.
+    diagnostics_menu.addSeparator()
+    self.block_pipeline_action = QtWidgets.QAction(
+        "Test the new MSK144 decoder pipeline", self)
+    self.block_pipeline_action.setCheckable(True)
+    self.block_pipeline_action.setChecked(bool(getattr(self, "use_blocks", False)))
+    self.block_pipeline_action.setToolTip(
+        "For the side-by-side test of WS Skim's new MSK144 decoder pipeline.\n\n"
+        "Ticked: the new pipeline finds and decodes the pings; the displays "
+        "are unchanged.  Unticked (normal): the current decoder does it.  "
+        "Takes effect within a second and resets to unticked on the next start."
+    )
+    self.block_pipeline_action.toggled.connect(self.set_block_pipeline_enabled)
+    diagnostics_menu.addAction(self.block_pipeline_action)
+    self.block_ab_action = QtWidgets.QAction(
+        "Compare decoder pipelines on recordings…", self)
+    self.block_ab_action.setToolTip(
+        "Pick one or more recordings; WS Skim decodes each one with the "
+        "current decoder and with the new pipeline and shows PASS or FAIL.  "
+        "Runs in its own window; the live display keeps going."
+    )
+    from .block_pipeline import launch_ab_tool as _launch_ab_tool
+    self.block_ab_action.triggered.connect(lambda: _launch_ab_tool())
+    diagnostics_menu.addAction(self.block_ab_action)
+
     # ── Band selector toolbar ─────────────────────────────────────────────────
     from .visualizer import _SETTINGS as _VS
     band_toolbar = self.addToolBar("Band")
