@@ -89,9 +89,20 @@ The first launch may take ~10 s while numba JIT-compiles hot paths.
 
 ## Environment variables
 
+See [env.md](env.md) for the full list, the `MAP144_*` fallback, and
+the drop date for the old names.
+
 | Variable | Used by | Purpose |
 |----------|---------|---------|
 | `WS_SKIM_JT9` | app | Full path to `jt9.exe` if it is not found automatically |
+
+The older `MAP144_` spelling still works until the first release after
+2027-03-01, or v0.2.0, whichever comes first.
+
+## Debug logging
+
+There is no GUI control for log level. Start WS Skim with
+`--log-level DEBUG` (see the option table above).
 
 ```powershell
 $env:WS_SKIM_JT9 = "C:\Path\To\jt9.exe"

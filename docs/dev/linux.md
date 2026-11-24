@@ -74,16 +74,26 @@ JIT-compiles hot paths.
 
 ## Environment variables
 
+See [env.md](env.md) for the full list, the `MAP144_*` fallback, and
+the drop date for the old names.
+
 | Variable | Used by | Purpose |
 |----------|---------|---------|
 | `WS_SKIM_PYTHON` | `install.sh` | Python interpreter to build the venv from |
 | `WS_SKIM_GPU` | `install.sh` | `1` forces GPU extras, `0` skips them |
 | `WS_SKIM_JT9` | app | Full path to `jt9` if it is not found automatically |
 
-The older `MAP144_` spelling of each variable still works; when both
-are set, `WS_SKIM_` wins. Other `WS_SKIM_*` variables in the code are
-development and test switches (for example `WS_SKIM_USE_BLOCKS`,
-`WS_SKIM_OUTPUT_DIR`).
+The older `MAP144_` spelling of each variable still works until the
+first release after 2027-03-01, or v0.2.0, whichever comes first; when
+both are set, `WS_SKIM_` wins.
+
+## Debug logging
+
+There is no GUI control for log level. Start WS Skim with
+`--log-level DEBUG` (see the Run section above). The same flag writes
+a more detailed log file in the user log directory. Swallowed errors
+in sources, reporters, and the UI are recorded at debug (warning when
+a source, reporter, or decode is at risk).
 
 ## Test signals
 

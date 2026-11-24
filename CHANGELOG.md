@@ -25,6 +25,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   CI now tests every supported version (3.10, 3.11 and 3.12) and checks
   that 3.13 is refused.
 
+### Deprecated
+
+- The old `MAP144_*` developer environment-variable names still work as
+  a fallback, but they will be removed in the first release after
+  1 March 2027, or in v0.2.0, whichever comes first.  Use the
+  `WS_SKIM_*` names.  See docs/dev/env.md.
+
 ### Fixed
 
 - **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"

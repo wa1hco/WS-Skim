@@ -16,6 +16,7 @@ Save PNGs and exit without GUI:
 
 import argparse
 import json
+import logging
 import os
 import re
 import signal
@@ -23,6 +24,8 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 import warnings
 # The .venv is created with --system-site-packages (required to reach the
@@ -42,27 +45,32 @@ from matplotlib.patches import Rectangle
 from PyQt5 import QtCore, QtWidgets
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from ws_skim import env as _ws_env
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
 # WSJT-X writes to a per-rig data dir: '<base>/WSJT-X' (default config) or
 # '<base>/WSJT-X - <rigname>' when launched with --rig-name.  The base dir is
 # OS-dependent.  find_wsjtx_all() locates the *active* rig automatically (the
 # most-recently-written ALL.TXT) so the comparison works regardless of which
 # rig name is in use, on Linux/macOS/Windows.
-_WSJTX_OVERRIDE = None      # set by --wsjtx-all / MAP144_WSJTX_ALL (pins the path)
+_WSJTX_OVERRIDE = None      # set by --wsjtx-all / WS_SKIM_WSJTX_ALL (pins the path)
 
 
 def find_wsjtx_all() -> Path:
     """Return the active WSJT-X ALL.TXT, regardless of --rig-name.
 
     Resolution order:
-      1. explicit override (--wsjtx-all or env MAP144_WSJTX_ALL),
+      1. explicit override (--wsjtx-all or env WS_SKIM_WSJTX_ALL),
       2. the most-recently-modified ALL.TXT across every 'WSJT-X[ - rig]' dir
          in the OS-standard data location(s) — i.e. the rig in use right now,
       3. the legacy Linux default path (so callers always get a Path).
     """
     if _WSJTX_OVERRIDE is not None:
         return _WSJTX_OVERRIDE
-    env = os.environ.get("MAP144_WSJTX_ALL")
+    env = _ws_env.getenv("WSJTX_ALL")
     if env:
         return Path(env).expanduser()
     home = Path.home()
@@ -1078,7 +1086,7 @@ def _make_timeline_fig(matched, wsjtx_only, map144_only,
             try:
                 ann.remove()
             except Exception:
-                pass
+                log.debug('%s: ignored error', '_update_labels', exc_info=True)
         _active_annotations.clear()
 
         if not show:

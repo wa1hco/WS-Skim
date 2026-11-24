@@ -58,6 +58,9 @@ py_ok() {  # $1 = python command; true if it exists and is in the supported rang
         "$1" -c "import sys; sys.exit(0 if (3, $PY_MIN_MINOR) <= sys.version_info[:2] <= (3, $PY_MAX_MINOR) else 1)" 2>/dev/null
 }
 PYTHON_CMD="${WS_SKIM_PYTHON:-${MAP144_PYTHON:-}}"
+if [ -n "${MAP144_PYTHON:-}" ] && [ -z "${WS_SKIM_PYTHON:-}" ]; then
+    echo "WARNING: MAP144_PYTHON is deprecated; use WS_SKIM_PYTHON. The old name will be removed in the first release after 2027-03-01, or v0.2.0, whichever comes first." >&2
+fi
 if [ -n "$PYTHON_CMD" ]; then
     if ! py_ok "$PYTHON_CMD"; then
         echo "ERROR: WS_SKIM_PYTHON='$PYTHON_CMD' is not Python 3.$PY_MIN_MINOR-3.$PY_MAX_MINOR." >&2
@@ -132,6 +135,9 @@ echo "Installing requirements ..."
 # losing it (the old "had cupy, rebuilt, lost it" trap).
 #   explicit:  ./scripts/install.sh --gpu   or   WS_SKIM_GPU=1 ./scripts/install.sh   (0 disables)
 #   auto:      an NVIDIA display GPU is present (lspci)
+if [ -n "${MAP144_GPU:-}" ] && [ -z "${WS_SKIM_GPU:-}" ]; then
+    echo "WARNING: MAP144_GPU is deprecated; use WS_SKIM_GPU. The old name will be removed in the first release after 2027-03-01, or v0.2.0, whichever comes first." >&2
+fi
 WS_SKIM_GPU="${WS_SKIM_GPU:-${MAP144_GPU:-}}"
 if [ -n "${WS_SKIM_GPU:-}" ]; then
     WANT_GPU="$WS_SKIM_GPU"
