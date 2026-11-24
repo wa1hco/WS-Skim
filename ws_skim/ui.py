@@ -920,7 +920,9 @@ def setup_ui(self):
     setup_status_zoom(self, view_menu)
 
     # Keep status bar for transient messages only (capture saves, errors, etc.)
-    self.statusBar().showMessage('Initializing...')
+    from .user_paths import take_recordings_notice
+    _rec_note = take_recordings_notice()
+    self.statusBar().showMessage(_rec_note or 'Initializing...', 12000 if _rec_note else 0)
 
     # Apply initial band state: enable/disable source menu actions for saved band.
     # The startup mode may already have swapped in its own band list
@@ -1149,7 +1151,15 @@ def on_select_source_radio(self):
 def on_select_source_wav(self):
     from pathlib import Path as _Path
     from .source_windows import show_source_window
-    _default_dir = str(_Path('MSK144/simulations').resolve()) if _Path('MSK144/simulations').exists() else ""
+    from .user_paths import simulations_dir, program_root
+    _sim = simulations_dir()
+    _legacy_sim = program_root() / "MSK144" / "simulations"
+    if _sim.is_dir():
+        _default_dir = str(_sim)
+    elif _legacy_sim.is_dir():
+        _default_dir = str(_legacy_sim)
+    else:
+        _default_dir = ""
     file_path, _ = QtWidgets.QFileDialog.getOpenFileName(
         self,
         "Select Simulation WAV File",
@@ -1308,8 +1318,8 @@ def _save_state_snapshot(self):
     tests.
     """
     from datetime import datetime
-    from pathlib import Path
-    out_dir = Path(__file__).parent.parent / "MSK144" / "diagnostics"
+    from .user_paths import diagnostics_dir
+    out_dir = diagnostics_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = out_dir / f"state_snapshot_{stamp}.npz"
@@ -1325,7 +1335,7 @@ def _save_state_snapshot(self):
 def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
     """Handle click on realtime or spectrogram image — save capture, optionally open analysis."""
     from PyQt5.QtCore import Qt
-    from .capture import collect_capture_iq, save_capture, CAPTURES_DIR
+    from .capture import collect_capture_iq, save_capture
     from pathlib import Path
 
     iq = collect_capture_iq(self, window=window)
@@ -1373,8 +1383,8 @@ def _restore_decode_history(self, n: int = 200) -> None:
 
     Without this, every restart wipes the panel and the operator loses
     right-click access to the saved-burst WAVs that were generated in
-    previous sessions (the WAVs are still on disk in
-    ``MSK144/detections/`` — only the panel state is volatile).  We
+    previous sessions (the WAVs are still on disk in the recordings
+    folder — only the panel state is volatile).  We
     reconstruct each item using the same display format as the live
     add-on path in ``displays.py``, and stash the reconstructed WAV path
     on the item so the context-menu lookup works for restored entries
@@ -1499,9 +1509,8 @@ def _on_open_capture(self):
 def _on_browse_captures(self):
     """File → Captures → Browse Captures Folder."""
     import subprocess as _sp
-    from .capture import CAPTURES_DIR
-    from pathlib import Path
-    d = Path(CAPTURES_DIR).resolve()
+    from .user_paths import captures_dir
+    d = captures_dir()
     d.mkdir(parents=True, exist_ok=True)
     try:
         _sp.Popen(['xdg-open', str(d)])

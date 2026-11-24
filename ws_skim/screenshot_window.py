@@ -15,7 +15,9 @@
 """Screenshot capture window — save any combination of MAP144 windows to PNG.
 
 Accessible via View → Screenshots.  Each window has a checkbox; pressing
-"Capture Selected" or "Capture All" writes PNG files to docs/figures/.
+"Capture Selected" or "Capture All" writes PNG files to the
+screenshots folder (``~/WS-Skim/recordings/screenshots`` on Linux;
+``docs/figures`` on Windows).
 
 Filename mode (radio buttons):
   Standard name  — overwrites the canonical name used by the slide deck,
@@ -34,9 +36,9 @@ from PyQt5 import QtCore, QtWidgets
 from .visualizer import _SETTINGS
 
 
-# Output directory: docs/figures/ at the project root (all PNGs live there).
-_DOCS_DIR = Path(__file__).parent.parent / "docs" / "figures"
-_DOCS_DIR.mkdir(parents=True, exist_ok=True)
+def _screenshots_dir() -> Path:
+    from .user_paths import screenshots_dir
+    return screenshots_dir()
 
 
 def setup_screenshot_window(self, view_action):
@@ -51,11 +53,11 @@ def setup_screenshot_window(self, view_action):
     self._screenshot_win = win
 
     # ── Title label ──────────────────────────────────────────────────────────
-    title = QtWidgets.QLabel("Capture windows to PNG files in docs/figures/")
+    title = QtWidgets.QLabel("Capture windows to PNG files")
     title.setStyleSheet("QLabel { font-weight: bold; font-size: 10pt; }")
     layout.addWidget(title)
 
-    out_lbl = QtWidgets.QLabel(f"Output: {_DOCS_DIR}")
+    out_lbl = QtWidgets.QLabel(f"Output: {_screenshots_dir()}")
     out_lbl.setStyleSheet("QLabel { font-size: 8pt; color: #555555; }")
     out_lbl.setWordWrap(True)
     layout.addWidget(out_lbl)
@@ -184,9 +186,10 @@ def setup_screenshot_window(self, view_action):
 
 
 def _do_capture(self, capture_all: bool):
-    """Capture selected (or all) windows and write PNG files to docs/figures/."""
+    """Capture selected (or all) windows and write PNG files to the screenshots folder."""
     _WINDOWS = self._screenshot_win._window_entries
-    _DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = _screenshots_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     use_standard = self._screenshot_rb_standard.isChecked()
     suffix = self._screenshot_suffix_edit.text().strip()
@@ -221,7 +224,7 @@ def _do_capture(self, capture_all: bool):
 
         # Grab and save
         filename = f"{stem}{suffix}.png"
-        out_path = _DOCS_DIR / filename
+        out_path = out_dir / filename
         pixmap = widget.grab()
         if pixmap.save(str(out_path), "PNG"):
             status_lines.append(f"  OK    {filename}")
@@ -231,7 +234,7 @@ def _do_capture(self, capture_all: bool):
             status_lines.append(f"  FAIL  {filename}  (save error)")
             print(f"[screenshot] failed to save {out_path}", flush=True)
 
-    summary = f"Captured {captured} window(s) → docs/figures/"
+    summary = f"Captured {captured} window(s) → {out_dir}"
     status_lines.insert(0, summary)
     self._screenshot_status.setPlainText("\n".join(status_lines))
     print(f"[screenshot] {summary}", flush=True)

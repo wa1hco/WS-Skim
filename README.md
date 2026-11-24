@@ -33,11 +33,15 @@ closes, updates itself and starts again. **Help → Check for Updates**
 checks on demand. You can also update by running a newer installer. No
 administrator rights are needed.
 
-Your settings and logs are kept in your user profile, not in the program
-folder, so updating or reinstalling keeps them: `~/.config/ws-skim` and
-`~/.local/state/ws-skim/logs` on Linux, `%APPDATA%\WS-Skim` and
-`%LOCALAPPDATA%\WS-Skim\logs` on Windows. When reporting a problem,
-attach the newest log from that folder.
+Your settings, logs and recordings are kept in your user profile, not in
+the program folder, so updating, reinstalling or removing the program
+keeps them. On Linux, settings are in `~/.config/ws-skim`, logs in
+`~/.local/state/ws-skim/logs`, and recordings (captures, decode WAVs and
+related files) in `~/WS-Skim/recordings`; File → Captures → Browse
+Captures Folder opens the captures folder there. On Windows, settings
+are in `%APPDATA%\WS-Skim`, logs in `%LOCALAPPDATA%\WS-Skim\logs`, and
+recordings stay in the `MSK144` folder next to the program. When
+reporting a problem, attach the newest log from the logs folder.
 
 The Releases page lists every published build; use the one marked
 Latest.

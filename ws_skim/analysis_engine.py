@@ -574,7 +574,8 @@ class AnalysisEngine(Engine):
         ring_state_fn = lambda: (self._iq_ring_pos, self._iq_abs_sample)
 
         result_q = _queue.SimpleQueue()
-        output_dir = str(Path(__file__).parent.parent / 'MSK144' / 'analysis')
+        from .user_paths import analysis_dir
+        output_dir = str(analysis_dir())
         detect_ts  = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H:%M:%S.%f')[:21]
 
         # Run synchronously in this thread (called from AnalysisWorker or test).

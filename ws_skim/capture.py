@@ -14,7 +14,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Capture I/O — save and load 15-second IQ captures with JSON metadata.
 
-A capture is a pair of files in MSK144/captures/:
+A capture is a pair of files in the captures folder
+(``~/WS-Skim/recordings/captures`` on Linux):
   YYYYMMDD_HHMMSSZ_capture_{source}_{center_kHz}kHz.wav   stereo float32, L=I R=Q
   YYYYMMDD_HHMMSSZ_capture_{source}_{center_kHz}kHz.json  metadata
 
@@ -36,8 +37,13 @@ from pathlib import Path
 import numpy as np
 
 
-CAPTURES_DIR = Path('MSK144') / 'captures'
 _SAMPLE_RATE = 48000
+
+
+def default_captures_dir() -> Path:
+    """The folder File → Captures → Browse Captures Folder opens."""
+    from .user_paths import captures_dir
+    return captures_dir()
 
 
 # ── Save ──────────────────────────────────────────────────────────────────────
@@ -71,14 +77,14 @@ def save_capture(iq: np.ndarray,
                  nb_factor: float,
                  nb_enabled: bool,
                  sample_rate: int = _SAMPLE_RATE,
-                 captures_dir: Path = CAPTURES_DIR,
+                 captures_dir: Path | None = None,
                  is_test_wav: bool = False,
                  source_wav_path: str = None) -> tuple[Path, Path]:
     """Write IQ to a stereo float32 WAV and a companion JSON metadata file.
 
     Returns (wav_path, json_path).
     """
-    captures_dir = Path(captures_dir)
+    captures_dir = Path(captures_dir) if captures_dir is not None else default_captures_dir()
     captures_dir.mkdir(parents=True, exist_ok=True)
 
     ts = datetime.now(timezone.utc)
@@ -282,9 +288,11 @@ def load_capture(wav_path: Path) -> tuple[np.ndarray, dict]:
 # ── Browse ────────────────────────────────────────────────────────────────────
 
 def browse_captures(parent_widget=None,
-                    captures_dir: Path = CAPTURES_DIR) -> Path | None:
+                    captures_dir: Path | None = None) -> Path | None:
     """Open a file dialog pointing at captures_dir.  Returns selected path or None."""
     from PyQt5 import QtWidgets
+    if captures_dir is None:
+        captures_dir = default_captures_dir()
     captures_dir = Path(captures_dir).resolve()
     captures_dir.mkdir(parents=True, exist_ok=True)
     path, _ = QtWidgets.QFileDialog.getOpenFileName(

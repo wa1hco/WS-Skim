@@ -297,8 +297,8 @@ class Reporter:
         self._dx_logged_in = False
         self._dx_connect_inflight = False  # only mutated under _dx_lock
         self._dx_dupe_cache: dict[str, tuple[float, float]] = {}  # call → (last_time, last_freq_khz)
-        self._dx_log_path = (Path(__file__).parent.parent
-                             / 'MSK144' / 'detections' / 'dx_spots.log')
+        from .detection import production_output_dir
+        self._dx_log_path = production_output_dir() / 'dx_spots.log'
 
         # Emulated WSJT-X instances: id -> {dial_hz, mode, rx_df, last_decode}
         # One per active region (source, band, mode, dial): added on its
@@ -533,7 +533,7 @@ class Reporter:
             self.stat_dx_status = 'disabled'
 
     def _dx_log(self, tag: str, detail: str):
-        """Append one line to MSK144/detections/dx_spots.log.
+        """Append one line to the recordings dx_spots.log.
 
         Best-effort: any I/O error is swallowed so logging never disrupts
         the reporting thread.

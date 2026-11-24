@@ -1145,7 +1145,7 @@ def _run_wav_comparison(wav_path: str, run_start: datetime | None,
     """Read manifest alongside wav_path, compare against decode log, write report.
 
     Runs in a daemon thread after WAV playback completes.  Writes a timestamped
-    report to MSK144/detections/ with a per-simulation-file sequence number.
+    report to the detections recordings folder with a per-simulation-file sequence number.
     """
     # Wait for all jt9 decode threads that were running when WAV finished.
     # jt9 has a 20-second timeout; cap our wait at 25 s to avoid hanging forever.
@@ -1169,7 +1169,8 @@ def _run_wav_comparison(wav_path: str, run_start: datetime | None,
     placements = manifest.get("placements", [])
 
     # Read decode log and launch log, filtered to entries since run_start
-    detections_dir = Path(__file__).parent.parent / 'MSK144' / 'detections'
+    from .detection import production_output_dir
+    detections_dir = production_output_dir()
 
     def _read_jsonl(path):
         entries = []

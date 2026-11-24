@@ -157,11 +157,13 @@ def production_output_dir() -> Path:
     """Directory where decode WAVs / ``decodes.jsonl`` / ``launches.jsonl``
     are written.
 
-    Defaults to ``<repo>/MSK144/detections/``.  Tests **MUST** override
-    this via the ``MAP144_OUTPUT_DIR`` env var so synthetic-test decodes
-    don't pollute the operator's real decode log.  The legacy hop loop
-    in ``processing.py`` and the Block runtime's ``DecoderBlock`` both
-    consult this — single source of truth for the output location.
+    Defaults to ``user_paths.detections_dir()`` (on Linux,
+    ``~/WS-Skim/recordings/detections``).  Tests **MUST** override
+    this via the ``MAP144_OUTPUT_DIR`` / ``WS_SKIM_OUTPUT_DIR`` env var
+    so synthetic-test decodes don't pollute the operator's real decode
+    log.  The legacy hop loop in ``processing.py`` and the Block
+    runtime's ``DecoderBlock`` both consult this — single source of
+    truth for the output location.
 
     Pollution-protection rule (added 2026-05-19 after test runs
     contaminated a real overnight bake):
@@ -172,8 +174,8 @@ def production_output_dir() -> Path:
     override = _ws_env.getenv('OUTPUT_DIR', '').strip()
     if override:
         return Path(override)
-    # Project root is two levels up from this file (ws_skim/detection.py).
-    return Path(__file__).resolve().parent.parent / 'MSK144' / 'detections'
+    from .user_paths import detections_dir
+    return detections_dir()
 
 
 def find_jt9() -> str | None:

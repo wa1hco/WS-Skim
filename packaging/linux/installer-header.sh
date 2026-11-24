@@ -12,9 +12,11 @@
 #   --dest DIR      install somewhere else
 #   --no-desktop    skip the menu entry and desktop icon
 #   --extract-only  unpack the files and stop (for testing)
-#   --uninstall     remove the menu entry, desktop icon and install folder
-#                   (including recordings in its MSK144 folder; settings
-#                   and logs in ~/.config and ~/.local/state are kept)
+#   --uninstall     remove the menu entry, desktop icon and install folder.
+#                   Recordings in ~/WS-Skim/recordings (and any leftover
+#                   MSK144 folder in the install folder) are kept.
+#                   Settings and logs in ~/.config and ~/.local/state
+#                   are also kept.
 set -euo pipefail
 
 VERSION="@VERSION@"
@@ -31,7 +33,7 @@ while [ $# -gt 0 ]; do
         --no-desktop) DESKTOP=0; shift ;;
         --extract-only) EXTRACT_ONLY=1; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
 done
@@ -47,8 +49,18 @@ if [ "$UNINSTALL" = 1 ]; then
         exit 1
     fi
     "$DEST/scripts/install-desktop.sh" --remove || true
-    rm -rf "$DEST"
-    echo "WS Skim removed from $DEST."
+    # Never delete the operator's recordings: leave a leftover MSK144
+    # folder in the install location, and never touch ~/WS-Skim/recordings.
+    if [ -d "$DEST/MSK144" ]; then
+        find "$DEST" -mindepth 1 -maxdepth 1 ! -name MSK144 -exec rm -rf {} +
+        echo "WS Skim removed from $DEST."
+        echo "Older recordings were left in $DEST/MSK144."
+        echo "Newer recordings in $HOME/WS-Skim/recordings were left as they are."
+    else
+        rm -rf "$DEST"
+        echo "WS Skim removed from $DEST."
+        echo "Recordings in $HOME/WS-Skim/recordings were left as they are."
+    fi
     exit 0
 fi
 
@@ -62,7 +74,8 @@ echo "Installing WS Skim $VERSION into $DEST ..."
 mkdir -p "$DEST"
 
 # Update in place: replace the program files but keep the Python
-# environment (.venv), the B210 kit env (env), and recordings/logs (MSK144).
+# environment (.venv), the B210 kit env (env), and a leftover MSK144
+# folder (older recordings, until the app moves them).
 find "$DEST" -mindepth 1 -maxdepth 1 \
     ! -name .venv ! -name env ! -name MSK144 ! -name "$MARKER" \
     -exec rm -rf {} +

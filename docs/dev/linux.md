@@ -92,7 +92,8 @@ development and test switches (for example `WS_SKIM_USE_BLOCKS`,
 .venv/bin/python tools/dev/generate_msk144.py --count 10 --callsigns
 ```
 
-Output goes under `MSK144/simulations/`. Load it with
+Output goes under `MSK144/simulations/` in a checkout (or, once the
+app has been started, `~/WS-Skim/recordings/simulations`). Load it with
 **Source → WAV File**.
 
 ## jt9 not found

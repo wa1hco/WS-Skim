@@ -43,6 +43,17 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **Linux recordings live in your home folder.**  Captures, decode
+  recordings, analysis files, state snapshots and screenshots are
+  saved in ``~/WS-Skim/recordings`` (File → Captures → Browse Captures
+  Folder opens the captures folder there).  They are no longer written
+  into the program folder, so updating or removing WS Skim leaves them
+  alone.  On first start, any older recordings still in the program
+  folder are moved to the new place (or copied, if they cannot be
+  moved), the status bar says where they are, and a saved simulation
+  path that pointed at the old folder is updated.  Windows still
+  saves recordings in the ``MSK144`` folder next to the program.
+
 - **The main status window matches the WS Hub launcher look.**  Light
   grey page, the same typeface and a 16 point bold title, with status
   colours taken from the Hub window.  Ctrl + and Ctrl − still zoom the

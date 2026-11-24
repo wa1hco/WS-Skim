@@ -180,6 +180,30 @@ def test_linux_installer_refuses_foreign_folder(tmp_path):
     assert (dest / "precious.txt").exists()
 
 
+@needs_bash
+def test_linux_uninstaller_keeps_recordings(tmp_path):
+    inst = _make_installer(tmp_path)
+    dest = tmp_path / "install"
+    home = tmp_path / "home"
+    home.mkdir()
+    env = _env(home)
+    subprocess.run(["bash", str(inst), "--dest", str(dest), "--extract-only"],
+                   env=env, check=True, capture_output=True, text=True)
+    (dest / "MSK144").mkdir()
+    (dest / "MSK144" / "old.wav").write_text("legacy")
+    rec = home / "WS-Skim" / "recordings" / "captures"
+    rec.mkdir(parents=True)
+    (rec / "new.wav").write_text("kept")
+    r = subprocess.run(["bash", str(inst), "--dest", str(dest), "--uninstall"],
+                       env=env, check=True, capture_output=True, text=True)
+    # Program files are gone; leftover program-dir recordings remain.
+    assert not (dest / "hello.txt").exists()
+    assert (dest / "MSK144" / "old.wav").read_text() == "legacy"
+    # The visible home recordings folder is never touched.
+    assert (rec / "new.wav").read_text() == "kept"
+    assert "Recordings" in r.stdout or "recordings" in r.stdout
+
+
 # ── Windows installer script sanity (no Inno compiler here) ──────────────
 
 def test_inno_script_references_existing_files():
