@@ -42,7 +42,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from PyQt5 import QtCore, QtGui, QtWidgets  # noqa: E402
+from PyQt5 import QtGui, QtWidgets  # noqa: E402
 
 
 # Single QApplication for the whole module — Qt forbids re-creating it.

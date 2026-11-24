@@ -92,21 +92,21 @@ def discover(timeout: float = 3.0) -> list[FlexRadio]:
         try:
             data, addr = sock.recvfrom(4096)
             log.debug(f"Received {len(data)} bytes from {addr[0]}")
-            
+
             # FlexRadio sends VITA-49 formatted discovery packets
             # Parse VITA header to extract payload
             if len(data) < 8:
                 log.debug(f"Packet too short: {len(data)} bytes")
                 continue
-            
+
             # Word 0: VITA header
             word0 = struct.unpack(">I", data[0:4])[0]
             has_class_id = (word0 >> 27) & 0x1
             log.debug(f"VITA header: 0x{word0:08x}, has_class_id={has_class_id}")
-            
+
             # Word 1: stream ID
             offset = 8
-            
+
             # Words 2-3: class ID (if present) - 8 bytes
             if has_class_id:
                 if len(data) < offset + 8:
@@ -115,14 +115,14 @@ def discover(timeout: float = 3.0) -> list[FlexRadio]:
                 # Check for FlexRadio discovery packet (OUI=0x001c2d, PacketClass=0xffff)
                 class_id = struct.unpack(">Q", data[offset:offset+8])[0]
                 # VITA-49 Class ID structure (64 bits):
-                # Bits 63-32: pad(8) + OUI(24) 
+                # Bits 63-32: pad(8) + OUI(24)
                 # Bits 31-16: Information Class Code
                 # Bits 15-0:  Packet Class Code
                 oui = (class_id >> 32) & 0xFFFFFF
                 packet_class = class_id & 0xFFFF
                 log.debug(f"OUI=0x{oui:06x}, PacketClass=0x{packet_class:04x}")
                 offset += 8
-                
+
                 if oui == 0x001c2d and packet_class == 0xffff:
                     # Extract payload (key=value string)
                     payload = data[offset:].decode("utf-8", errors="replace").rstrip('\x00')

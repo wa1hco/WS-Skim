@@ -1,5 +1,4 @@
 """Lifecycle tests for RouterEngine with fakes (no UHD / PipeWire)."""
-import types
 
 import numpy as np
 import pytest

@@ -12,7 +12,6 @@ keeps FT8 / FT4 as independent check marks with MSK144 on its own.
 """
 from __future__ import annotations
 
-import math
 import os
 import sys
 

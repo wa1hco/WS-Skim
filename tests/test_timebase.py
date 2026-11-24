@@ -49,7 +49,7 @@ class TestAnchoringAndUtc(unittest.TestCase):
     def test_period_index_is_wall_only(self):
         tb = TimeBase(RATE, period_secs=15.0)
         # 12:00:07 and 12:00:14 are the same 15-s period; 12:00:15 is the next.
-        base = 1_780_000_000.0  # divisible-ish; use explicit grid below
+        _base = 1_780_000_000.0  # divisible-ish; use explicit grid below
         self.assertEqual(tb.period_index(15.0 * 100 + 0.0), 100)
         self.assertEqual(tb.period_index(15.0 * 100 + 14.999), 100)
         self.assertEqual(tb.period_index(15.0 * 101 + 0.0), 101)

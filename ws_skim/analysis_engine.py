@@ -571,7 +571,8 @@ class AnalysisEngine(Engine):
         detect_sample = int(t_click_s * self.sample_rate)
 
         # Ring state is frozen — return current position.
-        ring_state_fn = lambda: (self._iq_ring_pos, self._iq_abs_sample)
+        def ring_state_fn():
+            return (self._iq_ring_pos, self._iq_abs_sample)
 
         result_q = _queue.SimpleQueue()
         from .user_paths import analysis_dir

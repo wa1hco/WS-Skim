@@ -20,7 +20,6 @@ import numpy as np
 import pytest
 
 from ws_skim.channelizer import (
-    CHANNEL_SPACING_HZ,
     N_CHANNELS,
     design_channelizer_filter,
     make_channelizer_state,

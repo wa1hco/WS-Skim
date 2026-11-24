@@ -35,13 +35,11 @@ Run as::
 from __future__ import annotations
 
 import json
-import struct
 import sys
 import tempfile
 import time
 import unittest
 import wave
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -56,7 +54,6 @@ from ws_skim.blocks import (  # noqa: E402
     JsonlSinkConfig,
     Record,
     Runtime,
-    Source,
     Stream,
     SyntheticSource,
     SyntheticSourceConfig,

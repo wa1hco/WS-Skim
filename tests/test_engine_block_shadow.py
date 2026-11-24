@@ -155,7 +155,6 @@ class TestShadowRuntimeLifecycle(unittest.TestCase):
         stream with a sentinel that always raises on put.
         """
         from ws_skim.engine import Engine
-        from ws_skim.blocks.types import StreamClosed
         e = Engine()
         try:
             chunk = _silent_iq_chunk(1024)
@@ -222,7 +221,7 @@ class TestShadowTxStateHandling(unittest.TestCase):
             # Boot the runtime by sending one normal tick.
             e.process_iq_data(_silent_iq_chunk(4096), 0, 0)
             self.assertIsNotNone(e._block_runtime)
-            iq_samples_before = e._block_iq_sample_counter
+            _iq_samples_before = e._block_iq_sample_counter
 
             # Simulate the engine being in a post-TX settle window
             # (legacy's runtime drain loop sets this on TX→RX).

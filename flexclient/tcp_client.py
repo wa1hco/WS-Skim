@@ -114,7 +114,7 @@ class FlexTCPClient:
         self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
         self._recv_thread.start()
         log.debug("TCP connected")
-    
+
     def get_local_ip(self) -> str:
         """Get the local IP address used for this connection."""
         if self._sock:
@@ -186,10 +186,10 @@ class FlexTCPClient:
         with self._lock:
             _, result = self._responses.pop(seq, (None, None))
             self._pending_cmds.pop(seq, None)
-        
+
         if result is None:
             raise RuntimeError(f"Command timeout: {cmd}")
-        
+
         status, response = result
         if status != 0:
             detail = response.strip()
@@ -198,7 +198,7 @@ class FlexTCPClient:
             if detail:
                 raise RuntimeError(f"Radio rejected command: {cmd} -> {detail} [{status_str}]")
             raise RuntimeError(f"Radio rejected command: {cmd} [{status_str}]")
-        
+
         return response
 
     def _recv_loop(self):
@@ -236,7 +236,7 @@ class FlexTCPClient:
                 except ValueError:
                     return
                 response = parts[2] if len(parts) > 2 else ""
-                
+
                 # Log errors
                 if status != 0:
                     cmd = self._pending_cmds.get(seq, "<unknown command>")
@@ -247,7 +247,7 @@ class FlexTCPClient:
                         log.warning(f"Radio rejected command: {cmd} -> {detail} [{status_str}]")
                     else:
                         log.warning(f"Radio rejected command: {cmd} [{status_str}]")
-                
+
                 with self._lock:
                     if seq in self._responses:
                         ev, _ = self._responses[seq]

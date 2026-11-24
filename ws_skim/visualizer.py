@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """WSSkimVisualizer — main window for the map144 MSK144 meteor scatter decoder."""
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtWidgets
 
 from .user_paths import SETTINGS as _SETTINGS  # user config folder, not the program folder
 
@@ -53,7 +53,6 @@ from .runtime import (setup_radio_client, _connect_radio_client, run_radio_sourc
                       _get_tuned_frequency_mhz, closeEvent,
                       _connect_sdrangel_client, _start_sdrangel_source, _stop_sdrangel_source,
                       _sdrangel_ensure_ssb_service)
-from .processing import N_SNR_HIST, CH_DETECT_SIZE, _METRIC_HIST_DEPTH
 from .displays import update_displays
 
 

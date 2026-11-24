@@ -1,0 +1,2 @@
+# Dev-only tools.  Not needed to run WS Skim.
+ruff==0.14.5

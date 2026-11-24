@@ -53,7 +53,6 @@ from ws_skim.blocks import (  # noqa: E402
     DisplayBlockConfig,
     Event,
     Runtime,
-    Stream,
     make_event_stream,
     make_sample_stream,
 )

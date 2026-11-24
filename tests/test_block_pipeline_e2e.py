@@ -69,7 +69,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -90,7 +89,6 @@ from ws_skim.blocks import (  # noqa: E402
     DecoderBlockConfig,
     DetectorBlock,
     DetectorBlockConfig,
-    Event,
     JsonlSink,
     JsonlSinkConfig,
     ReporterBlock,
@@ -99,10 +97,8 @@ from ws_skim.blocks import (  # noqa: E402
     Source,
     SourceConfig,
     Stream,
-    StreamClosed,
     TeeBlock,
     TeeBlockConfig,
-    make_event_stream,
 )
 
 

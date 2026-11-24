@@ -13,7 +13,6 @@ import re
 import sys
 import threading
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -110,7 +109,8 @@ def test_build_ini_points_at_skim_slice_and_keeps_the_rest(tmp_path):
     plan = sw.plan_setup("B", 24_915_000, cmdlines=CMDLINES, template=None)
     plan.udp_group, plan.udp_port, plan.udp_interface, plan.udp_ttl = sw.udp_from_template(FLEX_INI)
     text = sw.build_ini(FLEX_INI, plan, tmp_path / "data")
-    g = lambda k, sec="Configuration": sw.ini_get(text, sec, k)
+    def g(k, sec="Configuration"):
+        return sw.ini_get(text, sec, k)
     assert g("CATNetworkPort") == "localhost:4533"
     assert g("SoundInName") == "flex.sliceB.rx" and g("SoundOutName") == "flex.tx"
     assert g("PTTMethod") == sw.PTT_CAT and g("DataMode") == sw.DATA_MODE_DATA
@@ -501,7 +501,7 @@ def test_roster_server_work_endpoint(tmp_path):
 @linux_only
 def test_flex_window_has_set_up_button_that_explains_what_is_missing(monkeypatch, tmp_path):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     from ws_skim import source_windows
     monkeypatch.setattr(click_to_work, "load_record", lambda: None)
     host = QtWidgets.QMainWindow()
@@ -640,7 +640,7 @@ def test_create_notices_a_moved_dax_channel_and_never_reassigns_it():
     radio = PersistRadio()
     radio.streams.clear(); radio.state.streams.clear()
     o = _owned(radio)
-    pan = o.create(14.074)
+    o.create(14.074)
     assert o.displaced_dax == {"pan": OP_PAN, "channel": 1}
     o.start_stream(96000)
     assert o.dax_channel == 2                            # its own channel
@@ -691,7 +691,8 @@ def test_session_starts_once_when_ready_with_the_launcher_command(tmp_path):
 
 
 def test_session_never_starts_a_second_copy():
-    import pathlib, tempfile
+    import pathlib
+    import tempfile
     tmp = pathlib.Path(tempfile.mkdtemp())
     s = _session(tmp, record=REC, program="/usr/bin/wsjtx", running=True)   # process seen
     s.tick(ready=True, enabled=True, link=None)

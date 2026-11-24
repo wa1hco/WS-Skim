@@ -30,7 +30,6 @@ import json
 import re
 import struct
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 
 MAGIC = 0xADBCCBDA

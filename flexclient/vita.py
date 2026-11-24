@@ -196,7 +196,7 @@ class VITAReceiver:
         # Bits 19-16: packet sequence number (4-bit, wraps at 16)
         # Bits 15-0:  packet size in 32-bit words (including header)
         word0        = struct.unpack_from(">I", data, 0)[0]
-        pkt_type     = (word0 >> 28) & 0xF
+        _pkt_type    = (word0 >> 28) & 0xF
         has_class_id = (word0 >> 27) & 0x1
         has_trailer  = (word0 >> 26) & 0x1
         tsi          = (word0 >> 22) & 0x3
@@ -252,14 +252,14 @@ class VITAReceiver:
 
         # Unpack as little-endian IEEE-754 32-bit floats (DAXIQ format: payload_endian=little)
         raw = np.frombuffer(payload[:n_words * 4], dtype="<f4")
-        
+
         # FlexRadio DAXIQ float32 payload uses ±32768 ADC scale.
         # Normalisation to ±1.0 is applied by the consumer (FLEX_DAXIQ_FULL_SCALE in runtime.py).
-        
+
         # Interleaved I, Q pairs -> complex64
         # FlexRadio DAXIQ interleaves I then Q.  Standard orientation: a signal
         # at RF = LO + f produces I+jQ = exp(+j2πft), positive baseband frequency.
-        n_samples = n_words // 2
+        _n_samples = n_words // 2
         # Shape (N, 1): uniform multi-channel layout; channel 0 = primary.
         samples = (raw[0::2] + 1j * raw[1::2]).astype(np.complex64).reshape(-1, 1)
 

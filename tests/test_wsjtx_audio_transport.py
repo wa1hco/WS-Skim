@@ -3,7 +3,6 @@ import sys
 import types
 
 import numpy as np
-import pytest
 
 import ws_skim.wsjtx_audio_export as wae
 
@@ -85,7 +84,7 @@ def test_resolve_auto_match_fake_sd(monkeypatch):
     name0 = wae.resolve_output_device(index=0)
     name1 = wae.resolve_output_device(index=1)
     assert "CABLE Input" in name0 or "Cable A" in name0 or "Cable" in name0
-    assert name1 != "" 
+    assert name1 != ""
 
 
 def test_make_transport_linux_uses_pipewire(monkeypatch):

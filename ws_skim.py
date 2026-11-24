@@ -99,7 +99,6 @@ import argparse
 import faulthandler
 import logging
 import os
-import shutil
 import signal
 import sys
 from datetime import datetime

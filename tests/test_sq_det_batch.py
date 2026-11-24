@@ -27,9 +27,8 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from ws_skim.sq_det import (
-    NSPM, FS, DF, DEFAULT_FC, DEFAULT_NTOL,
-    sq_det, sq_det_batch, SqDetBatchResult,
-    to_db, to_lin,
+    NSPM, FS, DEFAULT_FC, DEFAULT_NTOL,
+    sq_det, sq_det_batch, to_lin,
     DETECT_THRESHOLD_NORM_LIN, DETECT_THRESHOLD_NORM_DB,
 )
 

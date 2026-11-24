@@ -24,3 +24,35 @@ pythonpath = [".", "tools/dev"]
 [tool.setuptools.package-data]
 "ws_skim" = ["data/*"]
 "ws_skim.roster" = ["static/*"]
+
+[tool.ruff]
+target-version = "py310"
+# tools/, docs/, and research trees are not gated.  Syntax issues there
+# do not block CI.
+extend-exclude = [
+    "vendor",
+    "experiments",
+    "docs",
+    "tools",
+    "fortran_bp_test",
+    "MSK144",
+    # TODO: block-stream rewrite in progress; remove this exclusion when that work lands
+    "ws_skim/blocks",
+    "ws_skim/processing.py",
+    "ws_skim/engine.py",
+    "ws_skim/timebase.py",
+]
+
+[tool.ruff.lint]
+# Start with E/F/W.  Bugbear (B) and isort (I) are not cheap on this
+# tree (dozens / hundreds of existing hits) and are left for later.
+select = ["E", "F", "W"]
+ignore = [
+    "E501",  # existing style uses long lines
+    "E701",  # existing style uses one-line suites
+    "E702",  # existing style uses semicolon-separated statements
+    "E402",  # late imports are intentional (optional deps, numpy thread caps)
+    "E741",  # short DSP names (l, I, O)
+    "W191",  # a few legacy files use tabs
+]
+

@@ -38,6 +38,8 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   written to the debug log (or as a warning when a source, reporter,
   or decode is at risk).  See docs/dev/linux.md for turning on debug
   logging.
+- Ruff now runs as a CI Lint job (unused imports, unused variables,
+  and a few related checks) so those issues cannot grow unnoticed.
 
 ### Fixed
 

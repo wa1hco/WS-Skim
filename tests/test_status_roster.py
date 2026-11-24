@@ -127,7 +127,7 @@ def test_status_panel_widgets(qapp, monkeypatch):
 
 def test_status_window_is_resizable(qapp, monkeypatch):
     """The status window can grow and shrink; saved geometry is restored."""
-    from PyQt5 import QtWidgets, QtCore
+    from PyQt5 import QtWidgets
     from ws_skim import ft8_engine
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
 
@@ -190,7 +190,7 @@ def _status_eng():
 
 def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     """Ctrl +/− / 0 zoom the status fonts; the size is saved and restored."""
-    from PyQt5 import QtWidgets, QtCore, QtGui
+    from PyQt5 import QtCore
     from PyQt5.QtTest import QTest
     from ws_skim import ft8_engine
     import ws_skim.visualizer as vis

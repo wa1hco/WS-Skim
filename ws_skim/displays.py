@@ -77,7 +77,7 @@ import datetime
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt5 import QtCore
 
 from . import __version__
 
@@ -721,10 +721,6 @@ def update_displays(self):
             self._stat_min  = float(np.min(_s))
             self._stat_max  = float(np.max(_s))
             self._stat_mean = float(np.mean(_s))
-        data_min  = self._stat_min
-        data_max  = self._stat_max
-        data_mean = self._stat_mean
-
         # ── Update receiver label with flow status ────────────────────────────
         _recv_lbl = getattr(self, '_receiver_label', None)
         if _recv_lbl is not None:

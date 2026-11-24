@@ -47,16 +47,13 @@ Run::
 
 from __future__ import annotations
 
-import json
 import shutil
 import sys
 import tempfile
 import time
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -352,9 +349,9 @@ class TestDriftInjectionGate(unittest.TestCase):
         block = _read_block_decode_events_jsonl(block_legacyshape)
         self.assertGreater(
             len(block), 0,
-            f"Block pipeline failed to decode under 1000 ppm drift "
-            f"injection — drift broke the sample-counter / IQ-ring path "
-            f"(should be drift-immune by design).",
+            "Block pipeline failed to decode under 1000 ppm drift "
+            "injection — drift broke the sample-counter / IQ-ring path "
+            "(should be drift-immune by design).",
         )
 
         print(

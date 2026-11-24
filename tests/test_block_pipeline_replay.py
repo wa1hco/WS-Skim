@@ -52,18 +52,15 @@ Run::
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 import time
 import unittest
-import wave
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -605,7 +602,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
                 self._gap_done = False
 
             def produce(self):
-                cfg = self.config
+                _cfg = self.config
                 # If our cursor has reached the gap window, skip the
                 # source array's gap_n samples AND advance the base
                 # ``_sample_counter`` by gap_n so subsequent records'
@@ -845,7 +842,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
         self.addCleanup(shutil.rmtree, str(tmpdir), ignore_errors=True)
         block_out = tmpdir / "block_out"
         block_out.mkdir()
-        block_results = _run_block_pipeline_on_iq(
+        _block_results = _run_block_pipeline_on_iq(
             iq, sample_rate=48_000,
             center_freq_mhz=50.260,
             output_dir=block_out,

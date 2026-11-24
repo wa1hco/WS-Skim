@@ -16,6 +16,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Ruff
+        run: python -m ruff check
+
   test:
     name: test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

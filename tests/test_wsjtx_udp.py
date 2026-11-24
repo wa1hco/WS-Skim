@@ -30,7 +30,6 @@ from ws_skim.wsjtx_udp import (
     MSG_DECODE,
     MSG_HEARTBEAT,
     MSG_STATUS,
-    QUINT32_MAX,
     SCHEMA,
     band_label,
     build_clear,
@@ -130,7 +129,7 @@ def test_decode_mode_is_wsjtx_character(name, char):
     assert msg["off_air"] is False
     # The Decode mode field is the character, not the word.  The id may
     # still contain the mode name (SKIM-FLEX-2m-FT8).
-    i = pkt.find(msg["message"].encode()) 
+    _i = pkt.find(msg["message"].encode())
     # mode is the utf8 immediately before the message: u32 len + 1 char.
     # Confirm the character itself is on the wire as a 1-byte utf8 string.
     assert bytes([0, 0, 0, 1]) + char.encode() in pkt

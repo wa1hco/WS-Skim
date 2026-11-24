@@ -47,7 +47,7 @@ if str(_REPO_ROOT) not in sys.path:
 # Engine import — no Qt subclass — fine for headless test.
 from ws_skim.engine import Engine     # noqa: E402
 from ws_skim.noise_blanker import (   # noqa: E402
-    BypassBlanker, BlankerResult,
+    BypassBlanker,
 )
 
 

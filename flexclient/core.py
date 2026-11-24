@@ -57,7 +57,6 @@ from .common import (
     _format_status_detail,
     _maybe_log_unmapped_status_code,
     _pick_udp_listen_port,
-    log,
 )
 from .models import FlexRadio, VitaPacket
 from .discovery import discover, _parse_discovery, _format_discovery_summary

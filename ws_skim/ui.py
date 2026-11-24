@@ -42,7 +42,6 @@ Each panel window:
 
 import subprocess
 
-import numpy as np
 from PyQt5 import QtWidgets, QtCore
 import pyqtgraph as pg
 
@@ -222,7 +221,6 @@ class _PanelWindow(QtWidgets.QWidget):
 
 def setup_ui(self):
     """Build the main window and all free-floating panel windows."""
-    from PyQt5 import QtGui as _QtGui
     from .processing import DETECT_THRESH_DB
     from .channelizer import N_CHANNELS
     from .visualizer import _SETTINGS
@@ -1336,7 +1334,6 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
     """Handle click on realtime or spectrogram image — save capture, optionally open analysis."""
     from PyQt5.QtCore import Qt
     from .capture import collect_capture_iq, save_capture
-    from pathlib import Path
 
     iq = collect_capture_iq(self, window=window)
     if iq.size == 0:
@@ -1397,7 +1394,6 @@ def _restore_decode_history(self, n: int = 200) -> None:
     import re
     import time as _time
     from datetime import datetime, timezone
-    from pathlib import Path
     from .detection import production_output_dir
 
     log_path = production_output_dir() / 'decodes.jsonl'

@@ -1,6 +1,5 @@
 """Offline tone test for DialAudioBank NCO + decimate path."""
 import numpy as np
-import pytest
 
 from ws_skim.router.band_plan import DialChannel
 from ws_skim.router.dial_audio import AUDIO_FS, DialAudioBank

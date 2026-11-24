@@ -31,7 +31,7 @@ with a status note.
 
 from pathlib import Path
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtWidgets
 
 from .visualizer import _SETTINGS
 

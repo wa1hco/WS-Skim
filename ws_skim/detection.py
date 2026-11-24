@@ -88,7 +88,6 @@ _TARGET_FC_HZ  : 1500 Hz  -- jt9 audio centre frequency after mixing
 
 from . import env as _ws_env
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -437,7 +436,7 @@ def scan_for_pairs(
     if not peaks:
         return []
 
-    df = float(freq_hz[1] - freq_hz[0]) if len(freq_hz) > 1 else 1.0
+    _df = float(freq_hz[1] - freq_hz[0]) if len(freq_hz) > 1 else 1.0
 
     pairs = []
     seen = set()
