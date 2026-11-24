@@ -63,6 +63,10 @@ import time
 import numpy as np
 from scipy.signal import firwin, lfilter
 
+import logging
+
+log = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # Load librtlsdr
 # ---------------------------------------------------------------------------
@@ -242,7 +246,7 @@ class NesdrSmartSource:
             try:
                 _lib.rtlsdr_cancel_async(self._dev)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
         if self._thread is not None:
             self._thread.join(timeout=3.0)
             self._thread = None
@@ -250,7 +254,7 @@ class NesdrSmartSource:
             try:
                 _lib.rtlsdr_close(self._dev)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
             self._dev = ctypes.c_void_p(None)
         self._cb_ref = None
 

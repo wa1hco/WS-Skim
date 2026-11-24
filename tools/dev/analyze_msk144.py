@@ -121,6 +121,10 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 import matplotlib
+import logging
+
+log = logging.getLogger(__name__)
+
 matplotlib.use('TkAgg')
 
 import numpy as np
@@ -1572,7 +1576,7 @@ def main() -> None:
             import matplotlib.pyplot as plt
             plt.close('all')
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'main', exc_info=True)
         sys.exit(0)
 
 

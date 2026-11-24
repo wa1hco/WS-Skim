@@ -39,6 +39,9 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from . import ft8_engine
 from .plot_style import style_plot
+import logging
+
+log = logging.getLogger(__name__)
 
 #: Score shown at the top of the colour scale (noise is ~1).
 SCORE_MAX = 6.0
@@ -452,7 +455,7 @@ def _update_rate_label(self) -> None:
                     + "\n(written to rejected.jsonl in the output folder)")
         label.setToolTip(tip)
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_update_rate_label', exc_info=True)
 
 
 # ── Window ─────────────────────────────────────────────────────────────────

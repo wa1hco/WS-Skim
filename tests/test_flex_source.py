@@ -38,11 +38,11 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from ws_skim.blocks import (  # noqa: E402
-    FLEX_DAXIQ_FULL_SCALE,
     FlexSource,
     FlexSourceConfig,
     Record,
     Runtime,
+    StreamClosed,
     make_sample_stream,
 )
 
@@ -253,7 +253,7 @@ class TestFlexSourceIngestion(unittest.TestCase):
         try:
             while True:
                 items.append(out.get(timeout=0.01))
-        except Exception:
+        except (TimeoutError, StreamClosed):
             pass
         self.assertEqual(len([x for x in items if isinstance(x, Record)]), 0)
         # Stop was prompt (well under the implicit 5 s join timeout).
@@ -334,7 +334,7 @@ class TestFlexSourceUnderLoad(unittest.TestCase):
         try:
             while True:
                 recs.append(out.get(timeout=0.05))
-        except Exception:
+        except (TimeoutError, StreamClosed):
             pass
         self.assertEqual(len(recs), n_packets,
                          f"expected {n_packets} records, got {len(recs)}")

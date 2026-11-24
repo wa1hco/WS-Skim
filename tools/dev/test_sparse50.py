@@ -20,6 +20,9 @@ from collections import defaultdict
 
 import numpy as np
 from scipy.signal import decimate
+import logging
+
+log = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -127,7 +130,7 @@ def decode_segment(iq_full: np.ndarray, fs: int, fc_hz: float,
                 msg = ' '.join(tokens[5:]) if len(tokens) >= 6 else s
                 return msg.strip(), 'jt9'
     except Exception:
-        pass
+        log.debug('%s: ignored error', 'decode_segment', exc_info=True)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 

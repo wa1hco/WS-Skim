@@ -26,6 +26,9 @@ import json
 from .roster.browser import open_roster_url, should_open_browser
 from .roster.model import RosterSession
 from .roster.server import RosterServer
+import logging
+
+log = logging.getLogger(__name__)
 
 #: Settings keys.
 GEOMETRY_KEY = "roster_geometry"
@@ -166,7 +169,7 @@ def setup_roster_window(self, view_action) -> None:
         try:
             s.setValue(CHECKLIST_KEY, json.dumps(session.rules.items))
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_persist_checklist', exc_info=True)
 
     _orig_set = session.set_checklist
 

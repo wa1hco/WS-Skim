@@ -26,7 +26,6 @@ outputs stay statistically comparable.
 from __future__ import annotations
 
 import ctypes
-import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -37,6 +36,9 @@ from .noise_blanker import (
     Blanker, BlankerResult,
     NB_FFT_SIZE, NB_SPEC_AVG_TC,
 )
+import logging
+
+log = logging.getLogger(__name__)
 
 
 # ── Parameter defaults ────────────────────────────────────────────────────────
@@ -182,7 +184,7 @@ class _ANBInstance:
                 self._lib.destroy_anb(self._anb)
                 self._anb = None
         except Exception:
-            pass
+            log.debug('%s: ignored error', '__del__', exc_info=True)
 
 
 # ── Blanker backend ───────────────────────────────────────────────────────────

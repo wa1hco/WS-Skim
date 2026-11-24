@@ -78,5 +78,5 @@ class WidebandIqBank:
             try:
                 exp.stop()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
         self.exporters.clear()

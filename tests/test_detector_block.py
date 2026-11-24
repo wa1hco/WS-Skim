@@ -53,13 +53,11 @@ from ws_skim.blocks import (  # noqa: E402
     DetectorBlock,
     DetectorBlockConfig,
     Event,
-    Record,
     Runtime,
-    Stream,
     SyntheticSource,
     SyntheticSourceConfig,
+    StreamClosed,
     make_event_stream,
-    make_sample_stream,
 )
 
 
@@ -345,7 +343,7 @@ class TestEdgeChannelSuppress(unittest.TestCase):
         try:
             while True:
                 out_events.append(events.get(timeout=0.01))
-        except Exception:
+        except (TimeoutError, StreamClosed):
             pass
         # Should have exactly one event for ch 10, none for ch 0.
         self.assertEqual(len(out_events), 1)
@@ -449,7 +447,7 @@ class TestNyquistMaskUSBConvention(unittest.TestCase):
         try:
             while True:
                 out_events.append(events.get(timeout=0.01))
-        except Exception:
+        except (TimeoutError, StreamClosed):
             pass
         self.assertEqual(
             len(out_events), 0,

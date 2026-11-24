@@ -59,6 +59,9 @@ from ws_skim.needed.callsign import (
     normalize,
 )
 from ws_skim.needed.zones import cq_zone_from_grid, itu_zone_from_grid
+import logging
+
+log = logging.getLogger(__name__)
 
 # Primary prefixes that span more than one zone even when a cty.dat file
 # records a single default number. Alaska (KL) and Hawaii (KH6) are separate
@@ -568,7 +571,7 @@ def find_cty_dat(roots: list[str | Path] | None = None) -> Path | None:
         candidates.append(data_home() / "WSJT-X" / "cty.dat")
         candidates.append(config_home() / "cty.dat")
     except Exception:
-        pass
+        log.debug('%s: ignored error', 'find_cty_dat', exc_info=True)
     for fixed in (
         "/usr/share/wsjtx/cty.dat",
         "/usr/local/share/wsjtx/cty.dat",

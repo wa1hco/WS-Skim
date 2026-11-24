@@ -16,6 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 # ── Project imports ───────────────────────────────────────────────────────────
 
@@ -560,7 +563,7 @@ def _run_wav_metrics(wav_path: str, audio_hz: float,
         result["bb_total_ms"]   = meas.bb_total_ms
         result["ab_total_ms"]   = meas.ab_total_ms
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_run_wav_metrics', exc_info=True)
 
     # Freq stability
     try:
@@ -571,7 +574,7 @@ def _run_wav_metrics(wav_path: str, audio_hz: float,
             result["f_range_hz"] = s.f_range_hz
             result["af_corr"]    = s.af_corr
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_run_wav_metrics', exc_info=True)
 
     # Freq track (drift)
     try:
@@ -582,7 +585,7 @@ def _run_wav_metrics(wav_path: str, audio_hz: float,
             result["drift_resid_hz"]  = t.resid_hz
             result["n_frames_used"]   = t.n_frames
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_run_wav_metrics', exc_info=True)
 
     # navg (requires SPD — this is slow)
     if dt_s is not None:
@@ -594,7 +597,7 @@ def _run_wav_metrics(wav_path: str, audio_hz: float,
             result["navg"]      = navg
             result["xmax_norm"] = xmax
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_run_wav_metrics', exc_info=True)
 
     # Auto-tags from computed metrics
     extra_tags: list[str] = []

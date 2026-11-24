@@ -180,7 +180,8 @@ def _snap_name_from_exe(exe: str) -> str | None:
     /snap/bin/sdrangel          → 'sdrangel'
     /snap/sdrangel/current/...  → 'sdrangel'
     """
-    import os, re
+    import os
+    import re
     # /snap/bin/<name>  wrapper script
     if exe.startswith('/snap/bin/'):
         return os.path.basename(exe)
@@ -524,7 +525,7 @@ def _terminate_sdrangel(host: str, rest_port: int) -> None:
                 urllib.request.urlopen(req, timeout=3.0)
                 logger.info("[sdrangel] REST quit sent")
             except Exception:
-                pass
+                logger.debug('%s: ignored error', '_terminate_sdrangel', exc_info=True)
 
     _sdrangel_proc = None
     if proc is None or proc.poll() is not None:
@@ -669,7 +670,7 @@ class SDRAngelSource:
             try:
                 self._sock.close()
             except Exception:
-                pass
+                logger.debug('%s: ignored error', 'stop', exc_info=True)
             self._sock = None
         if self._thread is not None:
             self._thread.join(timeout=3.0)
@@ -754,7 +755,7 @@ class SDRAngelSource:
             if already_usrp:
                 self.device_hw_type = 'USRP'
         except Exception:
-            pass
+            logger.debug('%s: ignored error', 'auto_configure_b210', exc_info=True)
 
         if not already_usrp:
             try:
@@ -905,7 +906,7 @@ class SDRAngelSource:
                                 ch_idx = c.get("index")
                                 break
                     except Exception:
-                        pass
+                        logger.debug('%s: ignored error', 'configure_udp_sink', exc_info=True)
                     if ch_idx is not None:
                         break
                 if ch_idx is None:
@@ -928,7 +929,7 @@ class SDRAngelSource:
             )
             udp_settings = existing.get("UDPSinkSettings", {})
         except Exception:
-            pass
+            logger.debug('%s: ignored error', 'configure_udp_sink', exc_info=True)
 
         # Functional signal-path settings.
         udp_settings.update({
@@ -1018,7 +1019,7 @@ class SDRAngelSource:
                                 ch_idx = c.get("index")
                                 break
                     except Exception:
-                        pass
+                        logger.debug('%s: ignored error', 'ensure_ssb_receiver', exc_info=True)
                     if ch_idx is not None:
                         break
                 if ch_idx is None:
@@ -1036,7 +1037,7 @@ class SDRAngelSource:
             )
             ssb_settings = existing.get("SSBDemodSettings", {})
         except Exception:
-            pass
+            logger.debug('%s: ignored error', 'ensure_ssb_receiver', exc_info=True)
 
         # Signal-path and filter settings.
         ssb_settings.update({
@@ -1187,7 +1188,6 @@ class SDRAngelSource:
 
     def _preset_file_path(self) -> str:
         """Return MAP144's local copy path for this stream's preset file."""
-        from pathlib import Path
         desc = _PRESET_DESC.get(self.stream_index, f"B210-S{self.stream_index}")
         cfg_dir = _ws_skim_config_dir()
         cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -1201,7 +1201,7 @@ class SDRAngelSource:
                 if p.get("group") == group and p.get("description") == description:
                     return True
         except Exception:
-            pass
+            logger.debug('%s: ignored error', 'find_preset', exc_info=True)
         return False
 
     def load_preset(self, group: str, description: str) -> bool:
@@ -1226,7 +1226,6 @@ class SDRAngelSource:
     @staticmethod
     def _layout_backup_path() -> str:
         """Path where MAP144 keeps its backup of the SDRangel Qt settings file."""
-        from pathlib import Path
         cfg_dir = _ws_skim_config_dir()
         cfg_dir.mkdir(parents=True, exist_ok=True)
         return str(cfg_dir / 'sdrangel_layout.conf')
@@ -1316,7 +1315,7 @@ class SDRAngelSource:
             if isinstance(exc, urllib.error.HTTPError):
                 return exc.read().decode(errors='replace')
         except Exception:
-            pass
+            logger.debug('%s: ignored error', '_http_error_detail', exc_info=True)
         return str(exc)
 
     def _rest_patch(self, path: str, data: dict) -> dict:
@@ -1376,7 +1375,7 @@ class SDRAngelSource:
                     actual_hz = val['centerFrequency']
                     break
         except Exception:
-            pass
+            logger.debug('%s: ignored error', '_set_device_freq_hz', exc_info=True)
         self.center_freq_mhz        = actual_hz / 1e6
         self.center_freq_mhz_actual = actual_hz / 1e6
 

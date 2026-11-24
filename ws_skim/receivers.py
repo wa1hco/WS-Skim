@@ -166,7 +166,7 @@ class SecondReceiver:
             try:
                 self.client.stop()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
         t = self._thread
         if t is not None and t.is_alive() and t is not threading.current_thread():
             t.join(timeout)
@@ -174,7 +174,7 @@ class SecondReceiver:
         try:
             self.engine.stop_background_workers(timeout_s=timeout)
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'stop', exc_info=True)
 
     @property
     def running(self) -> bool:

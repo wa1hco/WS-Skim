@@ -41,6 +41,9 @@ from .spot_bus import (
     JsonlTailer, PskrTailer, SpotStore, grid_index, load_adif_grids,
     load_qrz_cache_grids, normalize_map144,
 )
+import logging
+
+log = logging.getLogger(__name__)
 
 
 def _adif_default_globs():
@@ -321,7 +324,7 @@ def _band_map_tick(win):
         try:
             win._bm_status.setText(f"redraw error: {e}")
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_band_map_tick', exc_info=True)
 
 
 def _is_mobile(call):

@@ -31,6 +31,9 @@ Icon branding (not used as the launcher background) is the WIMS blue
 rounded square, RGB 11, 92, 173.
 """
 from __future__ import annotations
+import logging
+
+log = logging.getLogger(__name__)
 
 # Families tried in order, same as Hub's ``_ui_font``.
 FONT_FAMILIES = ("Segoe UI", "Ubuntu", "DejaVu Sans", "Helvetica")
@@ -108,7 +111,7 @@ def resolved_family() -> str:
             if family in names:
                 return family
     except Exception:
-        pass
+        log.debug('%s: ignored error', 'resolved_family', exc_info=True)
     return FONT_FAMILIES[-1]
 
 

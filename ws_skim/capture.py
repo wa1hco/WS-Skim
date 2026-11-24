@@ -30,11 +30,13 @@ Both are extracted from the 30-second IQ ring buffer in Engine.
 
 import json
 import struct
-import wave
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 
 _SAMPLE_RATE = 48000
@@ -258,7 +260,7 @@ def load_capture(wav_path: Path) -> tuple[np.ndarray, dict]:
         try:
             meta = json.loads(json_path.read_text())
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'load_capture', exc_info=True)
 
     # Fill defaults for any missing metadata keys.  ``sample_rate`` reflects
     # what the engine will see (48 kHz for both capture and resampled-burst

@@ -37,6 +37,9 @@ import sys
 from pathlib import Path
 
 from pptx import Presentation
+import logging
+
+log = logging.getLogger(__name__)
 
 PPTX     = Path("docs/map144_presentation.pptx")
 SCRIPT   = Path("docs/make_slides.py")
@@ -60,14 +63,14 @@ def extract_slides(path: Path) -> list[dict]:
                         if line:
                             texts.append(line)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'extract_slides', exc_info=True)
 
         notes_text = ""
         if slide.has_notes_slide:
             try:
                 notes_text = slide.notes_slide.notes_text_frame.text
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'extract_slides', exc_info=True)
 
         note_lines   = notes_text.splitlines()
         ai_lines     = [l[2:].strip() for l in note_lines if l.strip().startswith("AI:")]

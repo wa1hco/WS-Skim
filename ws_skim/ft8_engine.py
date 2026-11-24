@@ -647,7 +647,7 @@ def timing_snapshot(eng, tb) -> dict:
     try:
         out["backlog_s"] = time.time() - tb.utc_at(eng._iq_abs_sample)
     except Exception:
-        pass
+        log.debug('%s: ignored error', 'timing_snapshot', exc_info=True)
     rc = getattr(eng, "radio_client", None) if getattr(eng, "source_mode", "") == "radio" else None
     if rc is not None:
         q = getattr(rc, "sample_queue", None)

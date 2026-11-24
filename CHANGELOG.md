@@ -32,6 +32,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   1 March 2027, or in v0.2.0, whichever comes first.  Use the
   `WS_SKIM_*` names.  See docs/dev/env.md.
 
+### Changed
+
+- Errors that were previously swallowed with no log entry are now
+  written to the debug log (or as a warning when a source, reporter,
+  or decode is at risk).  See docs/dev/linux.md for turning on debug
+  logging.
+
 ### Fixed
 
 - **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"

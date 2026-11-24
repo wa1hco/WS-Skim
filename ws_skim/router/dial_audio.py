@@ -139,7 +139,7 @@ class DialAudioBank:
             try:
                 br.exporter.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
         self.branches.clear()
 
     @property

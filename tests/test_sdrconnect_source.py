@@ -16,12 +16,17 @@ real time, with meter events interleaved like the real program.
 from __future__ import annotations
 
 import json
+import queue
 import socket
 import threading
 import time
 
+import logging
+
 import numpy as np
 import pytest
+
+log = logging.getLogger(__name__)
 
 pytest.importorskip("websockets")
 pytest.importorskip("scipy")
@@ -89,7 +94,7 @@ class FakeSDRconnect:
             try:
                 ws.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
         if self._server is not None:
             self._server.shutdown()
             self._thread.join(5)
@@ -170,7 +175,7 @@ def _collect(src, seconds):
     while time.monotonic() < t_end:
         try:
             out.append(src.sample_queue.get(timeout=0.2).samples.ravel())
-        except Exception:
+        except queue.Empty:
             pass
     return np.concatenate(out) if out else np.zeros(0, np.complex64)
 

@@ -28,13 +28,11 @@ from . import env as _ws_env
 
 import atexit
 import logging
-import os
 import queue
 import shutil
 import subprocess
 import sys
 import threading
-from typing import Sequence
 
 import numpy as np
 
@@ -137,17 +135,17 @@ class PipeWireTransport(AudioTransport):
             try:
                 p.stdin.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
             try:
                 p.terminate()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
         mod, self._module_id = self._module_id, None
         if mod:
             try:
                 self._sh(f"pactl unload-module {mod}")
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
 
 
 class PortAudioTransport(AudioTransport):
@@ -201,11 +199,11 @@ class PortAudioTransport(AudioTransport):
             try:
                 stream.stop()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
             try:
                 stream.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)
 
 
 # ── Device resolution (PortAudio) ───────────────────────────────────────────
@@ -441,4 +439,4 @@ class WsjtxAudioExporter:
             try:
                 t.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'close', exc_info=True)

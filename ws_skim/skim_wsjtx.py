@@ -36,6 +36,9 @@ import shutil
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+import logging
+
+log = logging.getLogger(__name__)
 
 RIG_NAME = "Skim"
 APP_ID = f"WSJT-X - {RIG_NAME}"          # WSJT-X's UDP id for --rig-name Skim
@@ -396,7 +399,7 @@ def write_launchers(program: str, home: Path | None = None) -> list[Path]:
                 subprocess.run(["gio", "set", str(p), "metadata::trusted", "true"],
                                check=False, capture_output=True, timeout=5)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'write_launchers', exc_info=True)
     return written
 
 

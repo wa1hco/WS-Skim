@@ -43,6 +43,9 @@ from .plot_style import (
 
 from .user_paths import config_dir as _ws_skim_config_dir
 from . import rates
+import logging
+
+log = logging.getLogger(__name__)
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
@@ -1456,7 +1459,7 @@ def on_sdrangel_apply_clicked(self):
             try:
                 _sc.stop()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'on_sdrangel_apply_clicked', exc_info=True)
     self.sdrangel_client   = None
     self.sdrangel_client_v = None
     self._sdrangel_started = False   # force drain loop to call _start_sdrangel_source
@@ -1540,7 +1543,7 @@ def _sdrangel_save_layout(self):
             try:
                 _sc.stop()
             except Exception:
-                pass
+                log.debug('%s: ignored error', '_sdrangel_save_layout', exc_info=True)
 
     # Gracefully quit SDRangel — it writes geometry to its conf on exit.
     sc = getattr(self, 'sdrangel_client', None)
@@ -1723,7 +1726,7 @@ def on_usrp_gain_changed(self, value):
         try:
             uc._usrp.set_rx_gain(float(value), 0)
         except Exception:
-            pass
+            log.warning('failed to set USRP RX gain on channel 0', exc_info=True)
     # A gain change shifts every channel's power; the percentile baseline
     # lags ~7 s and would false-trigger the sustained-signal lockout.
     reset_detection_baseline(self)
@@ -1739,7 +1742,7 @@ def on_usrp_antenna_changed(self, text):
             uc._usrp.set_rx_antenna(text, 0)
             uc.antenna = text
         except Exception:
-            pass
+            log.warning('failed to set USRP RX antenna on channel 0', exc_info=True)
     reset_detection_baseline(self)
 
 
@@ -1753,7 +1756,7 @@ def on_usrp_antenna_ch1_changed(self, text):
         try:
             uc._usrp.set_rx_antenna(text, 1)
         except Exception:
-            pass
+            log.warning('failed to set USRP RX antenna on channel 1', exc_info=True)
     reset_detection_baseline(self)
 
 
@@ -1769,7 +1772,7 @@ def on_usrp_gain_ch1_changed(self, value):
         try:
             uc._usrp.set_rx_gain(float(value), 1)
         except Exception:
-            pass
+            log.warning('failed to set USRP RX gain on channel 1', exc_info=True)
     reset_detection_baseline(self)
 
 
@@ -1862,7 +1865,7 @@ def _sdrconnect_status_bar(self):
         try:
             self.statusBar().showMessage(sc.status_text, 15000)
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_sdrconnect_status_bar', exc_info=True)
 
 
 def _update_iq_nb_window(self):
@@ -2281,14 +2284,14 @@ def _update_usrp_window(self, sig_str, noise_str, rate_str, drops_str):
             if hasattr(self, '_usrp_gain_label'):
                 self._usrp_gain_label.setText(f"{actual0:.1f} dB")
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_rms_to_dbfs_str', exc_info=True)
         try:
             if getattr(uc, 'dual_channel', False):
                 actual1 = uc._usrp.get_rx_gain(1)
                 if hasattr(self, '_usrp_gain_label_ch1'):
                     self._usrp_gain_label_ch1.setText(f"{actual1:.1f} dB")
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_rms_to_dbfs_str', exc_info=True)
 
     # Query hardware info once after hardware opens
     if (uc is not None and getattr(uc, '_usrp', None) is not None

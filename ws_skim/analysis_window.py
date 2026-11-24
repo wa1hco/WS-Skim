@@ -34,9 +34,11 @@ import pyqtgraph as pg
 from .plot_style import style_plot
 
 from .channelizer import N_CHANNELS
-from .processing import DETECT_THRESH_DB
 from .displays import _align_msk144_message
 from .detection import BURST_WAV_MAX_DURATION_S
+import logging
+
+log = logging.getLogger(__name__)
 
 # Light-mode plot styling — must be set BEFORE any PlotWidget is constructed.
 # Heatmap colormaps below stay the same (they're explicit), only the axes,
@@ -79,7 +81,8 @@ def _find_launch_for_wav(wav_path) -> dict | None:
     detection, what metrics it computed.  detection.py format:
         {YYYY}{MM}{DD}_{HH}{MM}{SS}Z_{khz}kHz_{msg_safe}.wav
     """
-    import re as _re, json as _json
+    import re as _re
+    import json as _json
     name = str(wav_path.name)
     m = _re.match(r'^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})Z_(\d+)kHz_(.+)\.wav$', name)
     if not m:
@@ -196,7 +199,7 @@ class AnalysisWindow(QtWidgets.QWidget):
                 manifest = json.loads(manifest_path.read_text())
                 self._callsigns_wav = bool(manifest.get('callsigns', True))
             except Exception:
-                pass
+                log.debug('%s: ignored error', '__init__', exc_info=True)
         self._worker        = None
         self._decode_worker = None
         self._engine        = None   # kept alive after replay for manual_decode
@@ -758,7 +761,7 @@ class AnalysisWindow(QtWidgets.QWidget):
             return _reset
         # Fixed-Y override list: plots whose Y range is a fixed operator
         # default.  Stable across renders and View All clicks.
-        for _plot, _ymin, _ymax in (
+        for plot, ymin, ymax in (
                 (self._audio_plot,   0,    3),      # 0..3 kHz audio (kHz units)
                 (self._det_plot,     0,    6),      # 0..6 kHz squared
                 (self._det_plot_v,   0,    6),
@@ -770,7 +773,7 @@ class AnalysisWindow(QtWidgets.QWidget):
                 (self._spec_plot,   -24, 24),
                 (self._spec_plot_v, -24, 24),
         ):
-            _plot.getViewBox().autoRange = _make_reset_view(_plot, _ymin, _ymax)
+            plot.getViewBox().autoRange = _make_reset_view(plot, ymin, ymax)
 
         # env_plot / ift_plot Y range tracks the operator sliders, so their
         # "View All" reads the current slider values at click-time rather
@@ -825,7 +828,6 @@ class AnalysisWindow(QtWidgets.QWidget):
         right_col.addWidget(_decode_pane)
 
         # ── Right col pane 1: buttons + jt9 args ─────────────────────────────
-        from .detection import JT9_BASE_ARGS
 
         ctrl_pane = QtWidgets.QWidget()
         ctrl_vbox = QtWidgets.QVBoxLayout(ctrl_pane)
@@ -951,8 +953,8 @@ class AnalysisWindow(QtWidgets.QWidget):
         self._progress_bar.hide()
 
         markers = results.get('jt9_markers', [])
-        n_sup   = sum(1 for m in markers if m.get('outcome') == 'suppressed')
-        n_blank = len(results.get('blanked_times_s', []))
+        _n_sup   = sum(1 for m in markers if m.get('outcome') == 'suppressed')
+        _n_blank = len(results.get('blanked_times_s', []))
         self._update_info_bar(results['meta'],
                               detections=sum(1 for m in markers if m.get('outcome') != 'suppressed'))
         self._update_status()
@@ -1070,11 +1072,11 @@ class AnalysisWindow(QtWidgets.QWidget):
         meta      = results['meta']
         spec      = results['spectrogram_data']      # (max_history, fft_size)
         spec_v    = results.get('spectrogram_data_v')
-        hm        = results['ch_snr_history']         # (N_SNR_HIST, N_CH)
-        hm_v      = results.get('ch_snr_history_v')
+        _hm       = results['ch_snr_history']         # (N_SNR_HIST, N_CH)
+        _hm_v     = results.get('ch_snr_history_v')
         dual      = bool(results.get('dual_pol', False))
         markers   = results['jt9_markers']
-        blanked   = results['blanked_times_s']
+        _blanked  = results['blanked_times_s']
         duration  = float(results['duration_secs'])
         rate      = int(meta.get('sample_rate', 48000))
         fc_mhz    = float(meta.get('center_freq_mhz', 50.260))

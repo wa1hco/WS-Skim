@@ -269,7 +269,7 @@ def _stop_airspy_source(self):
     try:
         self.airspy_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_airspy_source', exc_info=True)
     self._airspy_started = False
 
 
@@ -316,7 +316,7 @@ def _stop_rtlsdr_source(self):
     try:
         self.rtlsdr_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_rtlsdr_source', exc_info=True)
     self._rtlsdr_started = False
 
 
@@ -433,7 +433,7 @@ def _stop_sdrconnect_source(self):
     try:
         self.sdrconnect_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_sdrconnect_source', exc_info=True)
     self._sdrconnect_started = False
 
 
@@ -564,13 +564,13 @@ def _stop_sdrangel_source(self):
     try:
         self.sdrangel_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_sdrangel_source', exc_info=True)
     sc_v = getattr(self, 'sdrangel_client_v', None)
     if sc_v is not None:
         try:
             sc_v.stop()
         except Exception:
-            pass
+            logger.debug('%s: ignored error', '_stop_sdrangel_source', exc_info=True)
     self._sdrangel_started = False
     # Close the SDRangel process so hardware is released for other sources.
     sc = getattr(self, 'sdrangel_client', None)
@@ -685,7 +685,6 @@ def _setup_wsjtx_audio_export(self, dual: bool):
     with MAP144_WSJTX_AUDIO=0.  Never raises: a failed port disables that export
     but must not block source start.
     """
-    import os
     if getattr(self, '_wsjtx_exports', None):
         return                                      # already built this session
     if _ws_env.getenv("WSJTX_AUDIO", "1") == "0":
@@ -738,7 +737,7 @@ def _teardown_wsjtx_audio_export(self):
         try:
             exp.close()
         except Exception:
-            pass
+            logger.debug('%s: ignored error', '_teardown_wsjtx_audio_export', exc_info=True)
     self._wsjtx_exports = {}
 
 
@@ -772,7 +771,7 @@ def _stop_usrp_source(self):
     try:
         self.usrp_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_usrp_source', exc_info=True)
     _teardown_wsjtx_audio_export(self)
     self._usrp_started = False
 
@@ -784,7 +783,7 @@ def _connect_radio_client(self):
     import time as _time
     t0 = _time.monotonic()
     try:
-        print(f"[radio] importing flexclient...", flush=True)
+        print("[radio] importing flexclient...", flush=True)
         flex_client_module = importlib.import_module('flexclient')
         t_import = _time.monotonic()
         print(f"[radio] import done ({t_import - t0:.2f}s); calling FlexDAXIQ(...)", flush=True)
@@ -942,7 +941,7 @@ def _start_radio_source(self) -> bool:
         try:
             self.radio_client.stop()
         except Exception:
-            pass
+            logger.debug('%s: ignored error', '_start_radio_source', exc_info=True)
         self.radio_client = None  # prevent thread from retrying with broken client
         return False
 
@@ -953,7 +952,7 @@ def _stop_radio_source(self):
     try:
         self.radio_client.stop()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', '_stop_radio_source', exc_info=True)
     self._radio_started = False
 
 
@@ -1244,7 +1243,7 @@ def _run_wav_comparison(wav_path: str, run_start: datetime | None,
         return best.get("theta_deg") if best else None
 
     lines = []
-    lines.append(f"MSK144 Comparison Report")
+    lines.append("MSK144 Comparison Report")
     lines.append(f"Simulation : {wav_p.name}")
     lines.append(f"Manifest   : {manifest_p.name}")
     lines.append(f"Generated  : {manifest.get('generated_at', 'unknown')}")
@@ -1989,14 +1988,14 @@ def closeEvent(self, event):
             if isinstance(_w, _PW) and _w.isVisible():
                 _w.close()
     except Exception:
-        pass
+        logger.debug('%s: ignored error', 'closeEvent', exc_info=True)
 
     # Close any open analysis windows (saves their settings automatically via closeEvent).
     for _w in list(getattr(self, '_analysis_windows', [])):
         try:
             _w.close()
         except Exception:
-            pass
+            logger.debug('%s: ignored error', 'closeEvent', exc_info=True)
 
     # Join TFMF / extract_and_decode / block-runtime workers so native
     # work is finished before the process exits. Leaving them running

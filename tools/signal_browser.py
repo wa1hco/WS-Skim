@@ -15,6 +15,9 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 warnings.filterwarnings("ignore", category=UserWarning, module="matplotlib")
 
@@ -130,7 +133,7 @@ class AnalysisWorker(QThread):
                 self.done.emit(data)
                 return
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'run', exc_info=True)
 
         # Compute from WAV
         if not wav_path or not Path(wav_path).exists():

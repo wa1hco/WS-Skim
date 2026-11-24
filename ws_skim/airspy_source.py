@@ -46,9 +46,11 @@ import ctypes
 import ctypes.util
 import queue
 import time
-from typing import Optional
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Load libairspyhf
@@ -265,7 +267,7 @@ class AirspyHFSource:
                 _lib.airspyhf_stop(self._dev)
                 _lib.airspyhf_close(self._dev)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
             self._dev = ctypes.c_void_p(None)
         self._cb_ref = None
 

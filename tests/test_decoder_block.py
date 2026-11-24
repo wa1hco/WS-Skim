@@ -41,6 +41,9 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -467,7 +470,7 @@ class TestDetectionDispatch(unittest.TestCase):
             try:
                 h.blk._decode_sem.release()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'test_pool_full_drops_extra_detections', exc_info=True)
             h.rt.stop(timeout_s=1.0)
 
         # No decode events reached the output.

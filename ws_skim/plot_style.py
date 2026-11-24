@@ -21,6 +21,9 @@ sizes to every plot window.
 from __future__ import annotations
 
 from PyQt5.QtGui import QFont
+import logging
+
+log = logging.getLogger(__name__)
 
 #: Axis title (the "Frequency (MHz)" text), in points.
 AXIS_LABEL_PT = 12
@@ -65,7 +68,7 @@ def _apply_axis(axis, name: str) -> None:
         try:
             update()
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_apply_axis', exc_info=True)
     if name in ("left", "right"):
         axis.setWidth(AXIS_LEFT_WIDTH)
     elif name in ("bottom", "top") and axis.isVisible():
@@ -102,7 +105,7 @@ def style_plot(plot) -> None:
             try:
                 _apply_axis(plot.getAxis(axis), axis)
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'setLabel', exc_info=True)
             return result
 
         plot.setLabel = setLabel

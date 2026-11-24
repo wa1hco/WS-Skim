@@ -34,6 +34,9 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+import logging
+
+log = logging.getLogger(__name__)
 
 # Visible name in window titles, the menu, and the taskbar.
 APP_DISPLAY_NAME = "WS Skim"
@@ -98,7 +101,7 @@ def prepare_process() -> None:
                 WINDOWS_APP_USER_MODEL_ID
             )
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'prepare_process', exc_info=True)
     # Always set: a leftover RESOURCE_NAME would otherwise keep the
     # generic dock icon.  This is process identity, not a user setting.
     os.environ["RESOURCE_NAME"] = APP_ID

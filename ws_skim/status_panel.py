@@ -35,6 +35,9 @@ from .ws_style import (
     TAGLINE_PT, TITLE_PT, VERSION_PT,
     panel_stylesheet, scroll_stylesheet, ui_font,
 )
+import logging
+
+log = logging.getLogger(__name__)
 
 OK, WARN, ERR, OFF = "ok", "warn", "err", "off"
 LEVEL_WORDS = {OK: "working", WARN: "check", ERR: "not working", OFF: "off"}
@@ -526,7 +529,7 @@ def apply_status_zoom(self, percent, *, persist: bool = True) -> int:
         try:
             _settings().setValue(ZOOM_KEY, zoom)
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'apply_status_zoom', exc_info=True)
     return zoom
 
 

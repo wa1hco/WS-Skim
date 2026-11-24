@@ -25,6 +25,9 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ws_skim.roster.model import RosterSession
+import logging
+
+log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).resolve().parent / "static"
 DEFAULT_PORTS = (8788, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799)
@@ -117,11 +120,11 @@ class RosterServer:
                 try:
                     httpd.shutdown()
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', 'stop', exc_info=True)
             try:
                 httpd.server_close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
         self._httpd = None
         self._thread = None
 

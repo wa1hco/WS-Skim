@@ -50,6 +50,9 @@ import pyqtgraph as pg
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .plot_style import style_plot
+import logging
+
+log = logging.getLogger(__name__)
 
 # ── Settings ───────────────────────────────────────────────────────────────
 
@@ -339,7 +342,7 @@ def _call_and_grid(message: str) -> tuple[str, str]:
         if p is not None and p.grid:
             grid = p.grid
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_call_and_grid', exc_info=True)
     return call, grid
 
 
@@ -852,7 +855,7 @@ def note_decode_record(win, rec: dict) -> None:
     try:
         pane._ba_store.add(detection_from_record(rec))
     except Exception:
-        pass
+        log.warning('failed to add a decode to the band-activity store', exc_info=True)
 
 
 def _latest_results(eng) -> dict:
@@ -1073,4 +1076,4 @@ def _hover(win, scene_pos) -> None:
             return
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), text, win._ba_plot)
     except Exception:
-        pass
+        log.debug('%s: ignored error', '_hover', exc_info=True)

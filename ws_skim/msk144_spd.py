@@ -65,6 +65,9 @@ from numba import njit
 from scipy.signal import hilbert
 
 from .msk144_decode import msk144decodeframe as _msk144decodeframe
+import logging
+
+log = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -620,7 +623,7 @@ def _frame_to_wav_and_decode(
                     snr = None
                 return msg, snr
     except Exception:
-        pass
+        log.warning('MSK144 jt9 fallback decode failed', exc_info=True)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -817,7 +820,7 @@ def msk144_spd_decode(
         # Pad to exactly 3*NSPM for the freq-search portion
         if len(cbase_ext) < 3 * NSPM:
             continue
-        cbase_3    = cbase_ext[:3 * NSPM]
+        _cbase_3   = cbase_ext[:3 * NSPM]
 
         for navmask in _NAV_PATTERNS:
             # Freq search uses exactly 3*NSPM; pass extended window so best_mixed
@@ -843,7 +846,7 @@ def msk144_spd_decode(
                 xcc_copy[lo:hi] = 0.0
 
             # Try each peak location and ±1 timing nudge (msk144spd is=1,2,3)
-            nframes = len(navmask)
+            _nframes = len(navmask)
             mixed_len = len(best_mixed)
             for ic0 in peak_locs:
                 for delta in (0, -1, 1):

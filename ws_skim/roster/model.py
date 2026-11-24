@@ -28,6 +28,9 @@ from ws_skim.needed.logs import (
     LogStore, discover_adif_paths, load_first, poll_changed, reload_path,
 )
 from ws_skim.needed.message import interpret
+import logging
+
+log = logging.getLogger(__name__)
 
 TTL_S = 300.0
 MAX_DECODES = 2000
@@ -294,11 +297,11 @@ class RosterSession:
                 call, grid = self._station_getter()
                 self.set_station(call or "", grid or "")
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'snapshot', exc_info=True)
         try:
             self.poll_log()
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'snapshot', exc_info=True)
         self._prune(now)
         my = _base_call(self.my_call)
         cands = []
@@ -335,7 +338,7 @@ class RosterSession:
                         dist = round(_haversine_km(de[0], de[1], dx[0], dx[1]))
                         bearing_source = "grid"
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', 'snapshot', exc_info=True)
             if az is None and self.cty is not None and self.my_grid:
                 try:
                     from ws_skim.geo import grid_to_latlon
@@ -346,7 +349,7 @@ class RosterSession:
                         dist = round(_haversine_km(de[0], de[1], mid[0], mid[1]))
                         bearing_source = "dxcc"
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', 'snapshot', exc_info=True)
             to = rec.to_call or ""
             tail = rec.message_tail or ""
             is_signoff = any(tok.upper() in {"73", "RR73", "RRR"} for tok in tail.split())

@@ -42,6 +42,9 @@ import sys
 import time
 
 import paho.mqtt.client as mqtt
+import logging
+
+log = logging.getLogger(__name__)
 
 DEFAULT_HOST = "mqtt.pskreporter.info"
 DEFAULT_PORT = 1883  # plain MQTT over TCP
@@ -137,7 +140,7 @@ class SpotLogger:
             self.fh.flush()
             self.fh.close()
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'close', exc_info=True)
 
 
 def main(argv=None):
@@ -189,7 +192,7 @@ def main(argv=None):
         try:
             client.disconnect()
         except Exception:
-            pass
+            log.debug('%s: ignored error', 'main', exc_info=True)
         logger.close()
     return 0
 

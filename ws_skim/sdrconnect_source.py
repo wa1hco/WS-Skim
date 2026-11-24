@@ -67,6 +67,9 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
+import logging
+
+log = logging.getLogger(__name__)
 
 _TARGET_RATE = 48000
 DEFAULT_HOST = "127.0.0.1"
@@ -500,7 +503,7 @@ class SDRconnectSource:
                 except subprocess.TimeoutExpired:
                     p.kill()
             except Exception:
-                pass
+                log.debug('%s: ignored error', '_stop_launched', exc_info=True)
 
     # ── Worker ────────────────────────────────────────────────────────────
 
@@ -561,7 +564,7 @@ class SDRconnectSource:
                 try:
                     self._send(ws, "iq_stream_enable", "", "false")
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', '_session', exc_info=True)
                 self._ws = None
 
     def _handshake(self, ws):

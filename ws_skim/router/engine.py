@@ -263,13 +263,13 @@ class RouterEngine:
                 try:
                     bank.close()
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', 'stop', exc_info=True)
         self._audio_rf0 = self._audio_rf1 = None
         if self._wideband is not None:
             try:
                 self._wideband.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
             self._wideband = None
         self._blanker = None
         self._nb_state = None
@@ -348,12 +348,12 @@ class RouterEngine:
             try:
                 gain0 = float(usrp.get_rx_gain(0))
             except Exception:
-                pass
+                log.debug('%s: ignored error', '_dbfs', exc_info=True)
             if dual:
                 try:
                     gain1 = float(usrp.get_rx_gain(1))
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', '_dbfs', exc_info=True)
 
         return RouterStatus(
             running=self._running,

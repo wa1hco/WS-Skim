@@ -65,18 +65,16 @@ from pathlib import Path
 # ── Constants ────────────────────────────────────────────────────────────────
 
 from .wsjtx_udp import (  # noqa: E402
-    MAGIC as WSJTX_MAGIC,
-    SCHEMA as WSJTX_SCHEMA,
-    DEFAULT_ID as WSJTX_ID,
-    MSG_HEARTBEAT, MSG_STATUS, MSG_DECODE, MSG_CLEAR, MSG_CLOSE,
     HEARTBEAT_INTERVAL_S,
     DEFAULT_HOST as WSJTX_DEFAULT_HOST,
     DEFAULT_PORT as WSJTX_DEFAULT_PORT,
     MULTICAST_TTL,
     build_heartbeat, build_status, build_decode, build_clear, build_close,
-    instance_id, choose_dial, rf_dial_audio, mode_name, mode_spec,
-    standard_dials, in_passband, is_multicast_ip, band_label, source_tag,
+    instance_id, rf_dial_audio, mode_name, in_passband, is_multicast_ip, source_tag,
 )
+import logging
+
+log = logging.getLogger(__name__)
 
 #: An emulated instance with no decode for this many T/R periods of its
 #: mode is closed: 2 min of FT8, 1 min of FT4.  MSK144 has no periods;
@@ -393,7 +391,7 @@ class Reporter:
             try:
                 self._sock.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', 'stop', exc_info=True)
             self._sock = None
         self._dx_disconnect()
         # Final PSKReporter flush
@@ -527,7 +525,7 @@ class Reporter:
                 try:
                     self._dx_sock.close()
                 except Exception:
-                    pass
+                    log.debug('%s: ignored error', '_dx_disconnect', exc_info=True)
                 self._dx_sock = None
                 self._dx_logged_in = False
             self.stat_dx_status = 'disabled'
@@ -544,7 +542,7 @@ class Reporter:
             with open(self._dx_log_path, 'a') as f:
                 f.write(f"{ts} {tag} {detail}\n")
         except Exception:
-            pass
+            log.debug('%s: ignored error', '_dx_log', exc_info=True)
 
     def _dx_send_spot(self, freq_khz: float, dx_call: str, comment: str):
         """Send one DX spot. Reconnects once if the connection has dropped."""
@@ -564,7 +562,7 @@ class Reporter:
                     try:
                         self._dx_sock.close()
                     except Exception:
-                        pass
+                        log.debug('%s: ignored error', '_dx_send_spot', exc_info=True)
                     self._dx_sock = None
                     self._dx_logged_in = False
                     self.stat_dx_status = 'reconnecting...'
@@ -581,7 +579,7 @@ class Reporter:
             try:
                 self._sock.close()
             except Exception:
-                pass
+                log.debug('%s: ignored error', '_open_udp_socket', exc_info=True)
             self._sock = None
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -852,4 +850,3 @@ class Reporter:
             with self._psk_lock:
                 self._psk_spots = spots + self._psk_spots
                 self.stat_psk_queued = len(self._psk_spots)
-

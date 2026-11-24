@@ -21,7 +21,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 import numpy as np                                              # noqa: E402
 import ws_skim.processing as proc                            # noqa: E402
-from ws_skim.blocks.stream import Stream, make_event_stream  # noqa: E402
+from ws_skim.blocks.stream import Stream, StreamClosed, make_event_stream  # noqa: E402
 from ws_skim.blocks.types import Record                      # noqa: E402
 from ws_skim.blocks.tfmf_detector_block import (             # noqa: E402
     TFMFDetectorBlock, TFMFDetectorBlockConfig,
@@ -64,7 +64,7 @@ class TestTFMFDetectorBlock(unittest.TestCase):
         try:
             while True:
                 out.append(self.out.get(timeout=0.01))
-        except Exception:
+        except (TimeoutError, StreamClosed):
             pass
         return out
 

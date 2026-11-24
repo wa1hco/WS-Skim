@@ -469,7 +469,7 @@ class USRPSource:
                 stream_cmd = _uhd.types.StreamCMD(_uhd.types.StreamMode.stop_cont)
                 self._streamer.issue_stream_cmd(stream_cmd)
             except Exception:
-                pass
+                logger.debug('%s: ignored error', 'stop', exc_info=True)
             self._streamer = None
         if self._thread is not None:
             self._thread.join(timeout=3.0)
@@ -584,7 +584,7 @@ class USRPSource:
                 try:
                     p.kill()
                 except Exception:
-                    pass
+                    logger.debug('%s: ignored error', '_kill_startup_ticker', exc_info=True)
 
     _UHD_KEEP = ('firmware', 'fpga', 'operating over usb', 'detected device',
                  'error', 'libusb', 'no device', 'overflow', 'timeout')
