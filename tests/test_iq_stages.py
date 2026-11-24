@@ -209,3 +209,30 @@ def test_detect_stage_ft8_hands_period_to_ft8_engine():
         processing._stage_detect(e, chan, rec.dual_pol)
     disp.assert_called_once_with(e)
     assert e._ch_buf_end == 0
+
+
+# ── R3 display stage ─────────────────────────────────────────────────────────
+
+def test_display_stage_writes_waterfall_rows_on_record_time():
+    e = _engine()
+    e._fast_graph_win = None                 # headless → waterfall computed
+    rec, blk = _through_ring(e, _noise(8192))
+    sentinel = -130.0
+    processing._stage_display(e, rec, blk)
+    hop = e.fft_size // 2
+    assert e._sbuf_end < e.fft_size
+    written = np.where(np.any(e.spec_staging != sentinel, axis=1))[0]
+    assert written.size >= (8192 - e.fft_size) // hop       # ≥1 row per FFT block
+    t_in_win = rec.wall % e.history_secs
+    assert written[0] == min(max(round(t_in_win * e.blocks_per_sec), 0), e.max_history - 1)
+
+
+def test_driver_is_just_the_stage_chain():
+    """process_iq_data is a short driver over the six stages (R3)."""
+    import inspect
+    src = inspect.getsource(processing.process_iq_data)
+    body = src.split('"""')[-1]
+    for stage in ("_stage_source", "_stage_blank", "_stage_ring",
+                  "_stage_channelize", "_stage_detect", "_stage_display"):
+        assert stage in body
+    assert len([ln for ln in body.splitlines() if ln.strip() and not ln.strip().startswith("#")]) <= 12
