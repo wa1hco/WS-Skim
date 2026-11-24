@@ -120,3 +120,22 @@ def test_blank_stage_returns_cleaned_chunk_and_sets_freeze_flags():
     np.testing.assert_allclose(blk.mag_h, np.abs(rec.h), rtol=1e-6)
     assert isinstance(e._skip_pct25_update_h, bool)
     assert e._skip_pct25_update_v == e._skip_pct25_update_h   # single-pol: V follows H
+
+
+# ── R3 ring stage ────────────────────────────────────────────────────────────
+
+def test_ring_stage_appends_and_wraps():
+    from ws_skim.detection import _read_ring
+    e = _engine()
+    ring_n = e._iq_ring.shape[0]
+    e._iq_ring_pos = ring_n - 100              # force a wrap on the next write
+    e._iq_abs_sample = 10_000
+    e._chunk_rx_wall = T0
+    rec = processing._stage_source(e, _noise(1024), 0, 0)
+    blk = processing._stage_blank(e, rec)
+    processing._stage_ring(e, blk, rec.dual_pol)
+    assert e._iq_abs_sample == 10_000 + 1024
+    assert e._iq_ring_pos == (ring_n - 100 + 1024) % ring_n
+    got = _read_ring(e._iq_ring, e._iq_ring_pos, e._iq_abs_sample, 10_000, 1024)
+    np.testing.assert_array_equal(got[:, 0], blk.cleaned_h)
+    assert not np.any(got[:, 1])               # single-pol: V column zero
