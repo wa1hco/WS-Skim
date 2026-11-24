@@ -486,6 +486,8 @@ class Engine:
         self._block_iq_in_stream = None  # IQ input stream for the Block path
         self._block_iq_sample_counter: int = 0
         self._block_iq_anchor_wall: float = 0.0   # set on first push
+        # R2: the source stage's ChunkRecord for the chunk being processed.
+        self._last_chunk_record = None
         if self.use_blocks:
             log.info(
                 "Engine: block-primary mode ENABLED (env WS_SKIM_%s); legacy "
@@ -1036,15 +1038,30 @@ class Engine:
         if self._block_iq_anchor_wall == 0.0:
             self._block_iq_anchor_wall = time.time()
 
-        wall_now = (
-            self._block_iq_anchor_wall
-            + self._block_iq_sample_counter / float(self.sample_rate)
-        )
+        # R2 — both clocks come from the source stage's ChunkRecord: the
+        # wall clock is the TimeBase stamp of this chunk's first sample
+        # (re-pegged every 15-s period, so it cannot drift), read once per
+        # chunk and shared with the legacy display/detect stages.  The block
+        # stream keeps its own gap-free sample counter (§3.1: records on one
+        # connection are contiguous; the runtime is rebuilt after TX).  WAV
+        # keeps the replay-now anchor for outward stamps (TODO R1 "WAV has
+        # two time roles": its record wall is the 0-based file cursor).
+        src = getattr(self, '_last_chunk_record', None)
+        metadata = {}
+        if src is not None and not src.is_wav:
+            wall_now = float(src.wall)
+            metadata["iq_abs_sample"] = int(src.start_sample)
+        else:
+            wall_now = (
+                self._block_iq_anchor_wall
+                + self._block_iq_sample_counter / float(self.sample_rate)
+            )
         rec = Record(
             data=data,
             sample_rate_hz=int(self.sample_rate),
             start_sample=int(self._block_iq_sample_counter),
             wall_clock_at_production=wall_now,
+            metadata=metadata,
         )
         self._block_iq_sample_counter += data.size
 

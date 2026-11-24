@@ -1,0 +1,104 @@
+# Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
+#
+# Licensed under GPL-3.0-or-later.
+"""Unit tests for the ``process_iq_data`` stream stages (docs/TODO.md R2/R3).
+
+Bit-level parity with the pre-split monolith is checked by
+``tests/test_process_iq_parity.py``; these tests pin each stage's contract.
+"""
+from __future__ import annotations
+
+from unittest import mock
+
+import numpy as np
+import pytest
+
+from ws_skim import processing
+from ws_skim.engine import Engine
+from ws_skim.iq_records import ChunkRecord
+
+T0 = 1_780_000_003.0
+
+
+def _engine():
+    e = Engine(center_freq_mhz=50.260, calling_freq_mhz=50.260,
+               sample_rate=48_000, fft_size=2048)
+    e.use_blocks = False
+    e.source_mode = "radio"
+    return e
+
+
+def _noise(n, seed=1):
+    r = np.random.default_rng(seed)
+    return ((r.standard_normal(n) + 1j * r.standard_normal(n)) * 1e-3).astype(np.complex64)
+
+
+# ── R2: the source stage emits a timestamped record ─────────────────────────
+
+def test_source_stage_record_carries_both_clocks():
+    e = _engine()
+    e._chunk_rx_wall = T0
+    rec = processing._stage_source(e, _noise(1024), 0, 0)
+    assert isinstance(rec, ChunkRecord)
+    assert rec.start_sample == 0 and rec.n_input == 1024 and not rec.is_wav
+    assert rec.wall == pytest.approx(T0)
+    assert rec.wall == e.timebase.utc_at(rec.start_sample)
+    assert e._chunk_rx_wall == 0.0          # arrival stamp consumed by its chunk
+
+
+def test_source_stage_wav_uses_file_cursor_not_wall_clock():
+    e = _engine()
+    e.source_mode = "wav"
+    rec = processing._stage_source(e, _noise(1024), 7, 250_000_000_000)
+    assert rec.is_wav and rec.wall == pytest.approx(7.25)
+
+
+def test_source_stage_splits_dual_pol():
+    e = _engine()
+    e.dual_pol = True
+    iq = np.stack([_noise(512, 1), _noise(512, 2)], axis=1)
+    rec = processing._stage_source(e, iq, 0, 0)
+    assert rec.dual_pol and rec.v is not None
+    np.testing.assert_array_equal(rec.h, iq[:, 0])
+    np.testing.assert_array_equal(rec.v, iq[:, 1])
+
+
+def test_waterfall_time_comes_from_the_record():
+    """R2: the display stage reads the record's wall clock (no recompute)."""
+    e = _engine()
+    with mock.patch("time.time", lambda: T0):
+        e._chunk_rx_wall = T0
+        processing.process_iq_data(e, _noise(4096), 0, 0)
+    rec = e._last_chunk_record
+    # _sbuf_t0 = record wall − buffered-before / sr, advanced by whole FFT hops.
+    hop = e.fft_size // 2
+    n_hops = (4096 - e.fft_size) // hop + 1
+    assert e._sbuf_t0 == pytest.approx(rec.wall + n_hops * hop / e.sample_rate)
+
+
+def test_block_pump_records_use_timebase_wall_clock():
+    """R2: block-primary Records are stamped from the chunk record (TimeBase,
+    re-pegged per period), not from a private free-running anchor."""
+    e = _engine()
+    pushed = []
+
+    class _FakeStream:
+        def put(self, r):
+            pushed.append(r)
+
+    e.use_blocks = True
+    e._block_runtime = object()            # pretend the runtime is running
+    e._block_iq_in_stream = _FakeStream()
+    try:
+        with mock.patch.object(Engine, "_ensure_block_runtime", lambda self: None):
+            for k in range(3):
+                e._chunk_rx_wall = T0 + k * 1024 / 48_000.0
+                e.process_iq_data(_noise(1024, k), 0, 0)
+    finally:
+        e._block_runtime = None
+    assert len(pushed) == 3
+    for k, r in enumerate(pushed):
+        assert r.start_sample == k * 1024                       # gap-free block counter
+        assert r.metadata["iq_abs_sample"] == k * 1024
+        assert r.wall_clock_at_production == pytest.approx(
+            e.timebase.utc_at(r.metadata["iq_abs_sample"]))
