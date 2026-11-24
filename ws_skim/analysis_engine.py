@@ -563,7 +563,6 @@ class AnalysisEngine(Engine):
             radio_khz : USB dial frequency in kHz
         """
         from .detection import extract_and_decode
-        from pathlib import Path
         from datetime import datetime, timezone
         import queue as _queue
 

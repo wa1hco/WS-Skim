@@ -200,8 +200,6 @@ def test_recordings_copy_when_move_fails_leaves_source(isolated_home, tmp_path, 
     (src / "ping.wav").write_text("wav\n")
     monkeypatch.setattr(user_paths, "program_root", lambda start=None: root)
 
-    real_move = __import__("shutil").move
-
     def _exdev(src_path, dest_path, *args, **kwargs):
         raise OSError(18, "Invalid cross-device link")  # errno.EXDEV
 

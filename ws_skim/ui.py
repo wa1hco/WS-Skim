@@ -1147,7 +1147,6 @@ def on_select_source_radio(self):
 
 
 def on_select_source_wav(self):
-    from pathlib import Path as _Path
     from .source_windows import show_source_window
     from .user_paths import simulations_dir, program_root
     _sim = simulations_dir()
