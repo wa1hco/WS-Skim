@@ -237,3 +237,23 @@ def test_driver_is_just_the_stage_chain():
                   "_stage_channelize", "_stage_detect", "_stage_display"):
         assert stage in body
     assert len([ln for ln in body.splitlines() if ln.strip() and not ln.strip().startswith("#")]) <= 12
+
+
+# ── Phase 5 #15 / #16 ────────────────────────────────────────────────────────
+
+def test_flex_drain_has_no_orphaned_wall_clock_accounting():
+    """#15: the Flex drain loop's _drain_t0/_drain_samples anchor was dead
+    (stamping is the source stage's job) and is deleted."""
+    import inspect
+    import re
+    from ws_skim import runtime
+    src = inspect.getsource(runtime)
+    assert not re.search(r"^\s*_drain_(t0|samples)\s*[+]?=", src, re.M)
+
+
+def test_blocks_use_stride_not_hop_internally():
+    """#16 (contained): block internals say stride; public names
+    (``sustained_hops``, ``ch_snr_hop_count``) wait for the default flip."""
+    from ws_skim.blocks import DisplayBlock
+    d = DisplayBlock("d")
+    assert hasattr(d, "_ch_snr_stride_count") and not hasattr(d, "_ch_snr_hop_count")

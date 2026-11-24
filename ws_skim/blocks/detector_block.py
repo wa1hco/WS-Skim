@@ -248,7 +248,7 @@ class DetectorBlock(Block):
         if config.stride_samples != _CH_DETECT_HOP:
             raise ValueError(
                 f"{self.name}: stride_samples={config.stride_samples} != "
-                f"_CH_DETECT_HOP={_CH_DETECT_HOP} — sustained_hops / cooldown_hops "
+                f"_CH_DETECT_HOP={_CH_DETECT_HOP} — sustained_hops / cooldown_strides "
                 "are derived from this stride"
             )
 
@@ -676,7 +676,7 @@ class DetectorBlock(Block):
         """
         cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
 
-        cooldown_hops = max(
+        cooldown_strides = max(
             1, int(cfg.detect_merge_gap_s * cfg.sample_rate_hz / cfg.stride_samples),
         )
 
@@ -705,7 +705,7 @@ class DetectorBlock(Block):
             # Broadband noise — suppress all triggered, clear FFT
             # windows so the next cycle restarts from a known state.
             for ch in triggered:
-                self._detect_cooldowns[int(ch)] = cooldown_hops
+                self._detect_cooldowns[int(ch)] = cooldown_strides
             self._ch_buf[:] = 0
             self._ch_buf_end = 0
             self._n_too_many_clusters_gates += 1
@@ -722,7 +722,7 @@ class DetectorBlock(Block):
             if cl_span > cfg.coincidence_span_ch:
                 # Wide cluster = broadband noise; suppress all its channels.
                 for ch in cl:
-                    self._detect_cooldowns[int(ch)] = cooldown_hops
+                    self._detect_cooldowns[int(ch)] = cooldown_strides
                 self._n_clusters_too_wide += 1
                 continue
 
@@ -732,7 +732,7 @@ class DetectorBlock(Block):
                 # Suppressing neighbours would block legitimate adjacent
                 # signals (Invariant 2).
                 launches.append((best, cl))
-                self._detect_cooldowns[best] = cooldown_hops
+                self._detect_cooldowns[best] = cooldown_strides
             else:
                 # Best is already cooled (decode in progress / just
                 # launched).  Refresh the cooldown for any *already-cooled*
@@ -742,7 +742,7 @@ class DetectorBlock(Block):
                 # the cluster's best on a subsequent cycle.
                 for ch in cl:
                     if int(ch) in self._detect_cooldowns:
-                        self._detect_cooldowns[int(ch)] = cooldown_hops
+                        self._detect_cooldowns[int(ch)] = cooldown_strides
 
         return launches
 

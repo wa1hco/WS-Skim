@@ -1653,13 +1653,10 @@ def run_radio_source(self):
             _FLEX_BATCH_SAMPLES = 1024
 
             try:
-                # Anchor wall clock once per drain cycle; compute per-batch
-                # wall time from cumulative sample count within the cycle.
-                # One time.time() call per ~170 ms drain instead of per 21 ms
-                # batch eliminates OS scheduling jitter in the heatmap/spectrogram
-                # write index while staying crystal-accurate within the drain.
-                _drain_t0      = time.time()
-                _drain_samples = 0   # samples dispatched to process_iq_data so far
+                # Time stamping is owned by the source stage (TimeBase, per-
+                # period re-peg) from each batch's arrival time
+                # (``_chunk_rx_wall``); the old per-drain wall-clock anchor
+                # (_drain_t0 / _drain_samples) was dead and is gone (TODO #15).
                 drained = 0
                 _batch_chunks   = []
                 _batch_ts_int   = None
@@ -1800,7 +1797,6 @@ def run_radio_source(self):
                         # sample→UTC (FT8 period alignment).
                         self._chunk_rx_wall = _batch_rx_wall
                         self.process_iq_data(np.concatenate(_batch_chunks), 0, 0)
-                        _drain_samples += _batch_n
                         _batch_chunks  = []
                         _batch_ts_int  = None
                         _batch_ts_frac = None

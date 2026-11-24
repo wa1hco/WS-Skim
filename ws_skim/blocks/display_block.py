@@ -37,7 +37,7 @@ The 15-second period boundary is **wall-clock-defined** by protocol —
 all MSK144 / WSJT-X stations use UTC seconds divisible by 15 as the
 period grid.  The legacy code at ``processing.py:628-647`` deliberately
 uses ``int(wall_clock / history_secs)`` to detect boundary cross, then
-resets the hop counter to 0 so the first frame of every period lands at
+resets the stride counter to 0 so the first frame of every period lands at
 row 0.
 
 Within a period, the heatmap row index is ``hop_count % N_SNR_HIST``,
@@ -238,14 +238,14 @@ class DisplayBlock(Block):
         self._ch_snr_history_h: np.ndarray = None  # type: ignore[assignment]
         self._ch_snr_history_v: np.ndarray = None  # type: ignore[assignment]
         self._ch_snr_write_idx: int = 0
-        self._ch_snr_hop_count: int = 0
+        self._ch_snr_stride_count: int = 0
         self._ch_snr_period_index: int = -1   # forces clear on first record
         self._jt9_markers: list[dict[str, Any]] = []
 
         # Waterfall state (#10b).  All arrays allocated in on_start.
         # _sbuf is a sliding accumulation buffer — IQ records append to
         # its tail; FFT blocks are consumed from its head, then samples
-        # drain by one hop (fft_size // 2) per block.
+        # drain by one stride (fft_size // 2) per block.
         self._sbuf: np.ndarray = None  # type: ignore[assignment]
         self._sbuf_end: int = 0          # current fill level in _sbuf
         self._sbuf_t0: float | None = None  # wall_clock for _sbuf[0]
@@ -304,7 +304,7 @@ class DisplayBlock(Block):
             (cfg.history_rows, nch), _HISTORY_SENTINEL, dtype=np.float32,
         )
         self._ch_snr_write_idx = 0
-        self._ch_snr_hop_count = 0
+        self._ch_snr_stride_count = 0
         self._ch_snr_period_index = -1
         self._jt9_markers = []
 
@@ -313,8 +313,8 @@ class DisplayBlock(Block):
         #   waterfall_rows = round(history_period_s * blocks_per_sec)
         # Default 48000 / 1024 = 46.875 blocks/s × 15 s = ~703 rows.
         fft_size = cfg.iq_fft_size
-        hop = fft_size // 2
-        blocks_per_sec = cfg.iq_sample_rate_hz / hop
+        stride = fft_size // 2
+        blocks_per_sec = cfg.iq_sample_rate_hz / stride
         wf_rows = max(1, int(round(cfg.history_period_s * blocks_per_sec)))
         self._spec_staging = np.full(
             (wf_rows, fft_size), _WATERFALL_SENTINEL, dtype=np.float32,
@@ -408,14 +408,14 @@ class DisplayBlock(Block):
             if det_stream is not None:
                 self._drain_detection_events(det_stream)
 
-            # 4. Write into the ring at the current hop position.
-            write_idx = self._ch_snr_hop_count % cfg.history_rows
+            # 4. Write into the ring at the current stride position.
+            write_idx = self._ch_snr_stride_count % cfg.history_rows
             self._ch_snr_history_h[write_idx, :] = rec.pair_metric_db_h
             self._ch_snr_history_v[write_idx, :] = rec.pair_metric_db_v
             self._ch_snr_write_idx = write_idx
 
-            # 5. Advance the hop counter.
-            self._ch_snr_hop_count += 1
+            # 5. Advance the stride counter.
+            self._ch_snr_stride_count += 1
 
         self._n_metric_records += 1
 
@@ -440,7 +440,7 @@ class DisplayBlock(Block):
         """Reset history + prune markers at the 15-s period boundary."""
         self._ch_snr_history_h[:] = _HISTORY_SENTINEL
         self._ch_snr_history_v[:] = _HISTORY_SENTINEL
-        self._ch_snr_hop_count = 0
+        self._ch_snr_stride_count = 0
         self._ch_snr_write_idx = 0
         # Drop markers that belong to the prior period.
         self._jt9_markers = [
@@ -480,7 +480,7 @@ class DisplayBlock(Block):
                 # Row index at which this detection landed — tells the
                 # renderer where to place the marker on the heatmap.
                 "row_at_event": (
-                    self._ch_snr_hop_count % self.config.history_rows
+                    self._ch_snr_stride_count % self.config.history_rows
                 ),
             }
             self._jt9_markers.append(marker)
@@ -524,7 +524,7 @@ class DisplayBlock(Block):
                 # packet gaps where the source increments wall_clock
                 # past the buffered samples) without drifting.  For a
                 # gap-free stream the result is identical to a one-shot
-                # anchor + per-hop advancement.
+                # anchor + per-stride advancement.
                 self._sbuf_t0 = (
                     rec.wall_clock_at_production
                     - self._sbuf_end / float(rec.sample_rate_hz)
@@ -566,7 +566,7 @@ class DisplayBlock(Block):
 
         Called only with ``_snap_lock`` held.  Each block consumes one
         FFT window's worth of samples from the head of _sbuf, then
-        slides the buffer left by one hop (fft_size // 2).  Power
+        slides the buffer left by one stride (fft_size // 2).  Power
         spectrum in dBFS goes into the row of ``_spec_staging``
         corresponding to the block's wall-clock time within the
         current 15-s period.
@@ -577,7 +577,7 @@ class DisplayBlock(Block):
         """
         cfg: DisplayBlockConfig = self.config  # type: ignore[assignment]
         fft_size = cfg.iq_fft_size
-        hop = fft_size // 2
+        stride = fft_size // 2       # 50 % overlap
         sr = cfg.iq_sample_rate_hz
         period_s = cfg.history_period_s
         wf_rows = self._spec_staging.shape[0]
@@ -592,7 +592,7 @@ class DisplayBlock(Block):
 
             # Sample-accurate time for this block: _sbuf_t0 is the time
             # of _sbuf[0], which is always the first sample of the
-            # current block (the buffer slides by exactly one hop after
+            # current block (the buffer slides by exactly one stride after
             # each block is processed).
             t_block = self._sbuf_t0
             new_period = int(t_block / period_s)
@@ -613,16 +613,16 @@ class DisplayBlock(Block):
             # comment about FP reconstruction biasing systematic-low.
             # Same row placement as the legacy waterfall (waterfall.row_index:
             # round, clamped to the last row).
-            row_idx = row_index(t_block, period_s, sr / hop, wf_rows)
+            row_idx = row_index(t_block, period_s, sr / stride, wf_rows)
             if 0 <= row_idx < wf_rows:
                 self._spec_staging[row_idx, :] = power_db
                 self._n_spec_blocks_written += 1
 
-            # Slide buffer left by one hop (50 % overlap).
-            tail = self._sbuf_end - hop
-            self._sbuf[:tail] = self._sbuf[hop : self._sbuf_end]
+            # Slide buffer left by one stride (50 % overlap).
+            tail = self._sbuf_end - stride
+            self._sbuf[:tail] = self._sbuf[stride : self._sbuf_end]
             self._sbuf_end = tail
-            self._sbuf_t0 = self._sbuf_t0 + hop / float(sr)
+            self._sbuf_t0 = self._sbuf_t0 + stride / float(sr)
 
     # --- Decode panel (#10c) -----------------------------------------
 
@@ -682,7 +682,7 @@ class DisplayBlock(Block):
                 ch_snr_history_h=self._ch_snr_history_h.copy(),
                 ch_snr_history_v=self._ch_snr_history_v.copy(),
                 ch_snr_write_idx=self._ch_snr_write_idx,
-                ch_snr_hop_count=self._ch_snr_hop_count,
+                ch_snr_hop_count=self._ch_snr_stride_count,
                 ch_snr_period_index=self._ch_snr_period_index,
                 jt9_markers=tuple(dict(m) for m in self._jt9_markers),
                 spectrogram_data=self._spectrogram_data.copy(),
@@ -709,7 +709,7 @@ class DisplayBlock(Block):
             "decode_panel_dropped":  self._n_decode_panel_dropped,
             "decode_panel_size":    len(self._decode_panel_entries),
             "current_period_index": self._ch_snr_period_index,
-            "current_hop_count":  self._ch_snr_hop_count,
+            "current_hop_count":  self._ch_snr_stride_count,
             "spec_filled":        self._spec_filled,
         })
         return base
