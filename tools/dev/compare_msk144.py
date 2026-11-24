@@ -34,7 +34,7 @@ Usage
                     [--freq-tol-khz F] [--time-tol-s T]
                     [--since ISO8601] [--clear-log]
 
-  --manifest      Manifest JSON (default: msk144_combined_iq_48k.json)
+  --manifest      Manifest JSON (default: tools/dev/msk144_combined_iq_48k.json)
   --log           decodes.jsonl  (default: MSK144/detections/decodes.jsonl)
   --launches      launches.jsonl (default: MSK144/detections/launches.jsonl)
   --freq-tol-khz  Frequency tolerance for launch matching (default: 1.5 kHz)
@@ -147,7 +147,8 @@ def main() -> int:
         description="Compare generated MSK144 signals with map144 decode results.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--manifest",    default="msk144_combined_iq_48k.json")
+    _default_manifest = Path(__file__).resolve().parent / "msk144_combined_iq_48k.json"
+    parser.add_argument("--manifest", default=str(_default_manifest))
     parser.add_argument("--log",         default="MSK144/detections/decodes.jsonl")
     parser.add_argument("--launches",    default="MSK144/detections/launches.jsonl")
     parser.add_argument("--freq-tol-khz", type=float, default=1.5)

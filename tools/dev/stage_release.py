@@ -33,7 +33,6 @@ ROOT = Path(__file__).resolve().parents[2]
 EXCLUDE_TOP = {
     ".github", ".vscode", ".claude", ".gitignore", ".gitattributes",
     "docs", "tests", "CLAUDE.md", "ws-skim.code-workspace",
-    "packages_map144.svg", "classes_map144.svg", "decoded.txt",
 }
 
 

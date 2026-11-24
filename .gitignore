@@ -11,6 +11,16 @@ MSK144/
 *.out
 *wisdom.dat
 
+# Leftovers that were committed before the rules above (or sit outside them).
+# The empty root decode log and old pyreverse diagrams are not used by the
+# app, tests, docs, or installers.
+/decoded.txt
+/classes_map144.svg
+/packages_map144.svg
+
+# LibreOffice workbook of the DSP corpus; tools read tests/corpus/index.csv.
+tests/corpus/index.ods
+
 # Allow committed test fixtures (sim WAV+JSON for parity tests)
 !tests/fixtures/*.wav
 !tests/fixtures/*.json

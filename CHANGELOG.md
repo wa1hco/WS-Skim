@@ -8,7 +8,22 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Removed
+
+- **Leftover clutter is no longer in the tree.**  The empty ``decoded.txt``,
+  two old class-diagram SVGs at the top of the repo, a generated FFTW
+  wisdom file under ``MSK144/``, and the unused LibreOffice workbook
+  ``tests/corpus/index.ods`` are gone (the CSV next to it is unchanged).
+  The 2.2 MB GridTracker map file ``ws_skim/data/shapes.json`` is also
+  no longer tracked — it was already listed as not for redistribution,
+  but it was still inside the installers.  The band map still uses that
+  file if you have GridTracker installed, or if you drop a copy into
+  ``ws_skim/data/`` yourself.  If you already have a clone, updating
+  will remove that file from your copy; keep a backup first if you were
+  using the one from the repo.
+
 ### Changed
+
 
 - **Python 3.12 is the newest WS Skim will use.**  It needs Python 3.10,
   3.11 or 3.12 (`requires-python` in pyproject.toml is the one source
