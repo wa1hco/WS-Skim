@@ -10,7 +10,9 @@ Linux is the primary development and station platform (tested on
 
 ## Requirements
 
-- Python **3.10+** (`python3` from your distro)
+- Python **3.10–3.12** (the range in pyproject.toml `requires-python`;
+  `scripts/install.sh` reads it and prefers 3.12).  If the computer
+  only has a newer Python, the installer stops and says how to get 3.12.
 - [WSJT-X](https://wsjt.sourceforge.io/) (provides `jt9` / `msk144sim`)
 - Git
 - Optional: `python3-uhd` (apt) for USRP/B210. `scripts/install.sh`

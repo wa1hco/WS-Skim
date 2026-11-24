@@ -5,7 +5,7 @@
 #
 # Installs (or updates) WS Skim in ~/.local/share/ws-skim, sets up its
 # Python environment, and adds WS Skim to the application menu and the
-# desktop. No administrator rights are needed. Needs Python 3.10+ and
+# desktop. No administrator rights are needed. Needs Python 3.10, 3.11 or 3.12 and
 # WSJT-X (for jt9).
 #
 # Options:

@@ -46,3 +46,15 @@ def test_readme_install_section_is_download_and_run():
     assert "WS-Skim-Setup.exe" in install
     assert "ws-skim-linux-install.sh" in install
     assert "sudo" not in install
+
+
+def test_readme_points_at_latest_release_without_naming_tags():
+    """Don't pin a 'latest' or 'first' tag in the README; those go stale."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "releases/latest" in readme
+    assert re.search(r"v0\.\d+\.\d+[\w.-]*", readme) is None, (
+        "README names a version tag; point at the Releases page / Latest "
+        "release instead, so the text does not go stale"
+    )
+    install = readme.split("## Install", 1)[1].split("\n## ", 1)[0]
+    assert "3.10, 3.11 or 3.12" in install

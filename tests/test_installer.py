@@ -197,13 +197,24 @@ def test_inno_script_references_existing_files():
 
 
 
-# ── install.sh Python choice (numpy 1.26 + Python 3.14 overwrites arrays) ──
+# ── install.sh Python choice (range from pyproject.toml requires-python) ──
+
+import python_versions  # noqa: E402
+
 
 def _python_block() -> str:
     text = (ROOT / "scripts" / "install.sh").read_text()
     a = text.index("# Find a Python WS Skim supports")
     b = text.index("# Debian/Ubuntu ship python3 without venv/ensurepip")
     return text[a:b]
+
+
+def _write_requires(repo: Path, req: str = ">=3.10,<3.13") -> None:
+    repo.mkdir(parents=True, exist_ok=True)
+    (repo / "pyproject.toml").write_text(
+        f'[project]\nname = "ws-skim"\nrequires-python = "{req}"\n',
+        encoding="utf-8",
+    )
 
 
 def _fake(path, ok: bool):
@@ -213,31 +224,156 @@ def _fake(path, ok: bool):
     path.chmod(0o755)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
-@pytest.mark.skipif(not ((3, 10) <= sys.version_info[:2] <= (3, 13)),
-                    reason="needs a supported Python to stand in for one")
-def test_install_sh_skips_unsupported_python_and_rebuilds_venv(tmp_path):
-    bin_ = tmp_path / "bin"
-    _fake(bin_ / "python3", ok=False)          # system Python: "3.14"
-    _fake(bin_ / "python3.12", ok=True)        # a supported one is installed
-    _fake(tmp_path / "repo" / ".venv" / "bin" / "python", ok=False)  # old 3.14 venv
+def _fake_at(path: Path, minor: int) -> None:
+    """A python3.* stub that reports itself as 3.<minor>."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Python 3.13+ refuses to construct sys.version_info, so rewrite the
+    # two snippets install.sh actually runs (the range check and the OK line).
+    path.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        f"FAKE = (3, {minor}, 0)\n"
+        "if len(sys.argv) >= 3 and sys.argv[1] == '-c':\n"
+        "    code = sys.argv[2]\n"
+        "    code = code.replace('sys.version_info[:3]', repr(FAKE))\n"
+        "    code = code.replace('sys.version_info[:2]', repr(FAKE[:2]))\n"
+        "    exec(code)\n"
+        "    sys.exit(0)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+
+
+def _run_python_block(tmp_path: Path, repo: Path, bin_dir: Path | None = None,
+                      extra_env: dict | None = None, echo_choice: bool = True):
     script = tmp_path / "block.sh"
-    script.write_text("set -euo pipefail\n" + _python_block() + 'echo "CHOSE=$PYTHON_CMD"\n')
-    env = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path),
-           "REPO_DIR": str(tmp_path / "repo")}
-    r = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
+    body = "set -euo pipefail\n" + _python_block()
+    if echo_choice:
+        body += 'echo "CHOSE=$PYTHON_CMD"\n'
+    script.write_text(body, encoding="utf-8")
+    env = {
+        "PATH": (f"{bin_dir}:/usr/bin:/bin" if bin_dir else "/usr/bin:/bin"),
+        "HOME": str(tmp_path),
+        "REPO_DIR": str(repo),
+    }
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
+
+
+needs_supported_standin = pytest.mark.skipif(
+    not python_versions.allows(sys.version_info[:2]),
+    reason="needs a supported Python to stand in for one",
+)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+@needs_supported_standin
+def test_install_sh_skips_unsupported_python_and_rebuilds_venv(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo)
+    bin_ = tmp_path / "bin"
+    _fake(bin_ / "python3", ok=False)          # system Python is too new
+    _fake(bin_ / "python3.12", ok=True)        # a supported one is installed
+    _fake(repo / ".venv" / "bin" / "python", ok=False)  # old unsupported venv
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_)
     assert r.returncode == 0, r.stderr
     assert "CHOSE=python3.12" in r.stdout
-    assert (tmp_path / "repo" / ".venv.old").is_dir()
-    assert not (tmp_path / "repo" / ".venv").exists()
+    assert (repo / ".venv.old").is_dir()
+    assert not (repo / ".venv").exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash script")
 def test_install_sh_rejects_unsupported_ws_skim_python(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo)
     _fake(tmp_path / "py314", ok=False)
-    script = tmp_path / "block.sh"
-    script.write_text("set -euo pipefail\n" + _python_block())
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "REPO_DIR": str(tmp_path),
-           "WS_SKIM_PYTHON": str(tmp_path / "py314")}
-    r = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
-    assert r.returncode != 0 and "not Python 3.10-3.13" in r.stderr
+    r = _run_python_block(tmp_path, repo, extra_env={"WS_SKIM_PYTHON": str(tmp_path / "py314")},
+                          echo_choice=False)
+    assert r.returncode != 0 and "not Python 3.10-3.12" in r.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_install_sh_prefers_newest_supported_python(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo)
+    bin_ = tmp_path / "bin"
+    _fake_at(bin_ / "python3.11", 11)
+    _fake_at(bin_ / "python3.12", 12)
+    _fake_at(bin_ / "python3.10", 10)
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_)
+    assert r.returncode == 0, r.stderr
+    assert "CHOSE=python3.12" in r.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_install_sh_does_not_pick_python_313(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo)
+    bin_ = tmp_path / "bin"
+    _fake_at(bin_ / "python3.13", 13)
+    _fake_at(bin_ / "python3", 13)
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_, echo_choice=False)
+    assert r.returncode != 0
+    assert "needs Python 3.12 or older" in r.stderr
+    assert "python3.12 package" in r.stderr
+    assert "deadsnakes" in r.stderr
+    assert "uv" in r.stderr
+    assert "astral.sh" not in r.stderr + r.stdout
+    assert "setting up a private Python" not in r.stderr + r.stdout
+    assert "CHOSE=python3.13" not in r.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_install_sh_stops_when_only_newer_python_exists(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo)
+    bin_ = tmp_path / "bin"
+    _fake_at(bin_ / "python3.14", 14)
+    _fake_at(bin_ / "python3", 14)
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_, echo_choice=False)
+    assert r.returncode != 0
+    assert "needs Python 3.12 or older (3.10, 3.11 or 3.12)" in r.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_install_sh_range_follows_pyproject(tmp_path):
+    repo = tmp_path / "repo"
+    _write_requires(repo, req=">=3.11,<3.12")  # only 3.11
+    bin_ = tmp_path / "bin"
+    _fake_at(bin_ / "python3.12", 12)
+    _fake_at(bin_ / "python3.11", 11)
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_)
+    assert r.returncode == 0, r.stderr
+    assert "CHOSE=python3.11" in r.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_install_sh_refuses_running_python_when_unsupported(tmp_path):
+    if python_versions.allows(sys.version_info[:2]):
+        pytest.skip("this Python is supported")
+    repo = tmp_path / "repo"
+    _write_requires(repo)
+    bin_ = tmp_path / "bin"
+    _fake(bin_ / "python3", ok=True)
+    _fake(bin_ / f"python3.{sys.version_info[1]}", ok=True)
+    r = _run_python_block(tmp_path, repo, bin_dir=bin_, echo_choice=False)
+    assert r.returncode != 0
+    assert "or older" in r.stderr
+
+
+def test_windows_installer_pins_supported_python():
+    text = (ROOT / "scripts" / "windows" / "install.ps1").read_text(encoding="utf-8")
+    assert "requires-python" in text
+    assert "PyMaxMinor" in text
+    assert "Python.Python.3.$($script:PyMaxMinor)" in text
+    cap = python_versions.max_release()[1]
+    assert f"$ver = '3.{cap}." in text
+    assert "prefers Python 3.14" not in text.lower()
+
+
+def test_inno_setup_accepts_supported_python_only():
+    iss = (ROOT / "packaging" / "windows" / "ws-skim.iss").read_text(encoding="utf-8")
+    lo, hi = python_versions.min_release()[1], python_versions.max_release()[1]
+    assert f"for Minor := {lo} to {hi} do" in iss

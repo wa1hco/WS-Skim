@@ -13,10 +13,11 @@
 #
 # Python / NumPy policy
 # --------------------
-# Prefer Python 3.14, then 3.13 -> 3.12 -> 3.11 -> 3.10.
-# requirements.txt pins numpy==1.26.4 (UHD ABI).  Official PyPI builds of
-# 1.26.4 have no cp314 wheels, so a 3.14 venv often fails at pip install.
-# In that case we tear down .venv and retry with the next older Python.
+# Supported range comes from pyproject.toml requires-python (a line like
+# >=3.10,<3.13).  Prefer the newest supported version (3.12, then 3.11,
+# then 3.10).  Newer Pythons are refused: numpy==1.26.4 (UHD ABI) has
+# official wheels only through 3.12.  If none of those is installed,
+# install official CPython 3.12 for this user.
 #
 # Also installs Ettus UHD (WinUSB + B210 FPGA/FX3 firmware images) via
 # tools\Install-UhdWindows.ps1 unless -SkipUhd is passed.  That step needs
@@ -50,6 +51,24 @@ trap {
 $RepoDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $RepoDir
 
+# Supported range from pyproject.toml requires-python (">=3.10,<3.13").
+function Get-RequiresPythonRange {
+    $toml = Join-Path $RepoDir 'pyproject.toml'
+    $hit = Select-String -Path $toml -Pattern '^requires-python\s*=\s*">=3\.(\d+),<3\.(\d+)"' | Select-Object -First 1
+    if (-not $hit) {
+        throw 'could not read requires-python from pyproject.toml'
+    }
+    $minMinor = [int]$hit.Matches[0].Groups[1].Value
+    $maxMinor = [int]$hit.Matches[0].Groups[2].Value - 1
+    if ($maxMinor -lt $minMinor) {
+        throw 'requires-python range is empty'
+    }
+    return @{ MinMinor = $minMinor; MaxMinor = $maxMinor }
+}
+$script:PyRange = Get-RequiresPythonRange
+$script:PyMinMinor = $script:PyRange.MinMinor
+$script:PyMaxMinor = $script:PyRange.MaxMinor
+
 # -- 1. Discover usable Python interpreters --------------------
 # Refuse the Microsoft Store stub.  On a fresh Win11 install ``python``
 # resolves to ``...\WindowsApps\python.exe`` which launches the Store
@@ -68,8 +87,8 @@ function Test-PythonCandidate([string] $Exe) {
         $ver = $parts[0]
         $maj, $min, $pat = $ver.Split('.')
         if ([int]$maj -ne 3) { return $null }
-        # Accept 3.10 .. 3.14 inclusive.
-        if ([int]$min -lt 10 -or [int]$min -gt 14) { return $null }
+        # Accept the inclusive range from pyproject.toml requires-python.
+        if ([int]$min -lt $script:PyMinMinor -or [int]$min -gt $script:PyMaxMinor) { return $null }
         $resolved = $Exe
         if ($parts.Count -ge 2 -and (Test-Path -LiteralPath $parts[1])) { $resolved = $parts[1] }
         if ($resolved -like '*WindowsApps*') { return $null }
@@ -85,8 +104,12 @@ function Get-PythonCandidates {
     $found = @()
     $seen = @{}
     $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
-    # Prefer newest first: 3.14 -> 3.10
-    foreach ($tag in @('-3.14', '-3.13', '-3.12', '-3.11', '-3.10')) {
+    # Prefer newest supported first (e.g. 3.12 -> 3.10).
+    $tags = @()
+    for ($m = $script:PyMaxMinor; $m -ge $script:PyMinMinor; $m--) {
+        $tags += "-3.$m"
+    }
+    foreach ($tag in $tags) {
         if (-not $pyLauncher) { break }
         try {
             $out = & py $tag -c "import sys; print(sys.executable)" 2>$null
@@ -100,7 +123,8 @@ function Get-PythonCandidates {
         } catch { }
     }
     # Per-user python.org location (where Install-PythonForUser puts it).
-    foreach ($exe in @((Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'))) {
+    $pyUserExe = Join-Path $env:LOCALAPPDATA ("Programs\Python\Python3{0}\python.exe" -f $script:PyMaxMinor)
+    foreach ($exe in @($pyUserExe)) {
         $info = Test-PythonCandidate $exe
         if ($info -and -not $seen.ContainsKey($info.Exe)) {
             $seen[$info.Exe] = $true
@@ -120,12 +144,12 @@ function Get-PythonCandidates {
     return @($found | Sort-Object -Property Minor -Descending)
 }
 
-# -- 1b. No usable Python: install official CPython 3.12 for this user ------
+# -- 1b. No usable Python: install official CPython for this user ------------
 # Adapted from PR #6.  Per-user (no admin), so it works from the per-user
 # WS-Skim-Setup.exe.  Tries winget first, then the python.org installer.
-# 3.12.10 is the last 3.12 release with Windows installers, and 3.12 has
-# numpy==1.26.4 wheels.
-$PyUserDir = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312'
+# The minor version is the requires-python ceiling (3.12).  3.12.10 is the
+# last 3.12 release with Windows installers, and 3.12 has numpy==1.26.4 wheels.
+$PyUserDir = Join-Path $env:LOCALAPPDATA ("Programs\Python\Python3{0}" -f $script:PyMaxMinor)
 
 function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -136,10 +160,10 @@ function Update-SessionPath {
 function Install-PythonForUser {
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($winget) {
-        Write-Host 'Installing Python 3.12 with winget (this user only) ...' -ForegroundColor Cyan
+        Write-Host "Installing Python 3.$($script:PyMaxMinor) with winget (this user only) ..." -ForegroundColor Cyan
         $prev = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        & winget install -e --id Python.Python.3.12 --scope user --source winget `
+        & winget install -e --id "Python.Python.3.$($script:PyMaxMinor)" --scope user --source winget `
             --accept-package-agreements --accept-source-agreements --disable-interactivity
         Write-Host "  winget exit code: $LASTEXITCODE"
         $ErrorActionPreference = $prev
@@ -177,11 +201,9 @@ if ($candidates.Count -eq 0) {
     if (Install-PythonForUser) { $candidates = @(Get-PythonCandidates) }
 }
 if ($candidates.Count -eq 0) {
-    Write-Host 'ERROR: no suitable Python 3.10-3.14 found on PATH.' -ForegroundColor Red
-    Write-Host '  Install Python 3.14 or 3.12 from https://www.python.org/downloads/' -ForegroundColor Red
+    Write-Host "ERROR: no suitable Python 3.$($script:PyMinMinor)-3.$($script:PyMaxMinor) found on PATH." -ForegroundColor Red
+    Write-Host "  Install Python 3.$($script:PyMaxMinor) from https://www.python.org/downloads/" -ForegroundColor Red
     Write-Host '  (the python.org installer, NOT the Microsoft Store one).' -ForegroundColor Red
-    Write-Host '  Note: numpy==1.26.4 has no official 3.14 wheels - if 3.14 fails,' -ForegroundColor Yellow
-    Write-Host '  install.ps1 will automatically retry with 3.13/3.12.' -ForegroundColor Yellow
     Exit-Install 1
 }
 
@@ -239,9 +261,7 @@ foreach ($pythonInfo in $candidates) {
     if ($LASTEXITCODE -ne 0) {
         $lastError = "pip install failed with Python $($pythonInfo.Version)"
         Write-Host "ERROR: $lastError" -ForegroundColor Red
-        if ($pythonInfo.Minor -ge 14) {
-            Write-Host "  numpy==1.26.4 typically has no cp314 wheels; falling back to an older Python ..." -ForegroundColor Yellow
-        }
+        Write-Host "  Falling back to an older supported Python ..." -ForegroundColor Yellow
         Remove-Item -LiteralPath $VenvDir -Recurse -Force -ErrorAction SilentlyContinue
         continue
     }
@@ -269,8 +289,7 @@ if (-not $installed) {
     Write-Host ""
     Write-Host "ERROR: could not create a working venv." -ForegroundColor Red
     if ($lastError) { Write-Host "  Last failure: $lastError" -ForegroundColor Red }
-    Write-Host "  Install Python 3.12 from https://www.python.org/downloads/ and re-run." -ForegroundColor Yellow
-    Write-Host "  (3.14 is tried first, but numpy==1.26.4 usually needs 3.10-3.13.)" -ForegroundColor Yellow
+    Write-Host "  Install Python 3.$($script:PyMaxMinor) from https://www.python.org/downloads/ and re-run." -ForegroundColor Yellow
     Exit-Install 1
 }
 

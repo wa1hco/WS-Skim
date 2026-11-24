@@ -36,7 +36,8 @@ to conserve CPU.
 
 ### All platforms
 
-- **Python 3.10 or newer** (3.14 verified working as of 2026-05-18).
+- **Python 3.10, 3.11 or 3.12** (capped at 3.12; see pyproject.toml
+  `requires-python`).
 - **WSJT-X** — provides the `jt9` decoder.  Install from [wsjt.sourceforge.io](https://wsjt.sourceforge.io/).  MAP144 auto-discovers `jt9` in the standard install locations; you do **not** need to add it to PATH.  If you have a non-standard install, set the `MAP144_JT9` environment variable to the full path of `jt9` / `jt9.exe`.
 - **Git** — to clone the repository.
 

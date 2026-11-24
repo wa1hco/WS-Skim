@@ -2,8 +2,9 @@
 # NumPy 1.26.4 (system package).  NumPy 2.x changes PyArrayObject layout
 # and causes a seg fault in usrp_source._recv_loop.  All other deps
 # (matplotlib, pyqtgraph, scipy, bottleneck) work fine with 1.26.x.
-# Pin exact: Windows scripts/windows/install.ps1 prefers Python 3.14 but falls back when
-# 1.26.4 has no cp314 wheel (official PyPI builds do not).
+# Official 1.26.4 wheels go up to Python 3.12 only (no cp313 or cp314),
+# which is why WS Skim caps Python at 3.12 (pyproject.toml requires-python).
+# Python 3.14 is also unsafe with this numpy: it can silently overwrite arrays.
 numpy==1.26.4
 bottleneck>=1.3.7
 matplotlib==3.10.6
@@ -14,8 +15,8 @@ scipy
 # numba is used by the channelizer hot path for an @njit kernel.  Constrain
 # it to versions that support NumPy 1.26.x — older numba (<0.59) breaks on
 # NumPy 1.24+ ABI changes, and very-recent numba may require NumPy 2.x.
-# 0.59–0.65 is the working range against numpy 1.26.  Verified against
-# Python 3.10–3.14 (cp314 wheels confirmed working 2026-05-18).
+# 0.59–0.65 is the working range against numpy 1.26, on the Python
+# versions in pyproject.toml requires-python (3.10–3.12).
 numba>=0.59,<0.66
 
 # flexclient is the SmartSDR / Flex-6000 client library used by the Flex

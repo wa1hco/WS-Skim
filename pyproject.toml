@@ -3,7 +3,7 @@ name = "ws-skim"
 version = "0.1.4"
 description = "Wideband weak-signal skimmer for amateur radio"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"
 license = { file = "LICENSE" }
 authors = [
     { name = "Jeff Millar, WA1HCO", email = "wa1hco@gmail.com" },

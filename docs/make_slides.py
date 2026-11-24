@@ -1301,7 +1301,7 @@ def build():
 
     content_slide(prs, "Prerequisites", [
         (0, "Linux (primary), Windows/Mac may work with minor adjustments"),
-        (0, "Python 3.11 or later"),
+        (0, "Python 3.10, 3.11 or 3.12"),
         (0, "jt9 binary from WSJT-X"),
         (1, "Ubuntu/Debian:  sudo apt install wsjtx"),
         (1, "Or build from source: physics.princeton.edu/pulsar/K1JT/wsjtx.html"),

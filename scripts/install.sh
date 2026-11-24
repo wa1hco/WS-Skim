@@ -18,53 +18,69 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
-# Find a Python WS Skim supports: 3.10 .. 3.13 (3.12 preferred).
-#
-# NOT 3.14: requirements pin numpy==1.26.4 (UHD's bindings are built against
-# it), and numpy 1.26 on Python 3.14 silently overwrites arrays in place
-# ("temporary elision" trusts a reference count that 3.14 no longer keeps
-# the same way).  Seen on a 3.14 box as FT8 audio scrambled before jt9 read
-# it: 0 decodes where the same IQ decodes 50 stations.  If the system Python
-# is 3.14 and no 3.10-3.13 is installed, fetch a private Python 3.12 with uv
-# (no root, nothing system-wide changes).
-py_ok() {  # $1 = python command; true if it exists and is 3.10..3.13
+# Find a Python WS Skim supports.  The range comes from pyproject.toml
+# requires-python (a line like requires-python = ">=3.10,<3.13"); prefer
+# the newest supported version.  3.13 and newer are refused: numpy==1.26.4
+# (pinned because UHD's bindings are built against it) has official wheels
+# only through 3.12, and Python 3.14 is also unsafe with that numpy
+# (it silently overwrites arrays in place — "temporary elision" trusts a
+# reference count that 3.14 no longer keeps the same way).  Seen on a 3.14
+# box as FT8 audio scrambled before jt9 read it: 0 decodes where the same
+# IQ decodes 50 stations.  If no supported Python is installed, stop and
+# tell the operator how to get one; do not fetch one automatically.
+_req="$(sed -n 's/^requires-python *= *"\(.*\)"/\1/p' "$REPO_DIR/pyproject.toml" | head -n 1)"
+PY_MIN_MINOR="$(printf '%s\n' "$_req" | sed -n 's/^>=3\.\([0-9][0-9]*\),<3\.[0-9][0-9]*$/\1/p')"
+PY_EXCL_MINOR="$(printf '%s\n' "$_req" | sed -n 's/^>=3\.[0-9][0-9]*,<3\.\([0-9][0-9]*\)$/\1/p')"
+if [ -z "$PY_MIN_MINOR" ] || [ -z "$PY_EXCL_MINOR" ]; then
+    echo "ERROR: could not read requires-python from pyproject.toml." >&2
+    exit 1
+fi
+PY_MAX_MINOR=$((PY_EXCL_MINOR - 1))
+if [ "$PY_MAX_MINOR" -lt "$PY_MIN_MINOR" ]; then
+    echo "ERROR: requires-python range is empty." >&2
+    exit 1
+fi
+# "3.10, 3.11 or 3.12" for messages, from the same range.
+PY_SUPPORTED_LIST=""
+_m="$PY_MIN_MINOR"
+while [ "$_m" -le "$PY_MAX_MINOR" ]; do
+    if [ -z "$PY_SUPPORTED_LIST" ]; then
+        PY_SUPPORTED_LIST="3.$_m"
+    elif [ "$_m" -eq "$PY_MAX_MINOR" ]; then
+        PY_SUPPORTED_LIST="$PY_SUPPORTED_LIST or 3.$_m"
+    else
+        PY_SUPPORTED_LIST="$PY_SUPPORTED_LIST, 3.$_m"
+    fi
+    _m=$((_m + 1))
+done
+py_ok() {  # $1 = python command; true if it exists and is in the supported range
     command -v "$1" >/dev/null 2>&1 &&
-        "$1" -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 13) else 1)' 2>/dev/null
+        "$1" -c "import sys; sys.exit(0 if (3, $PY_MIN_MINOR) <= sys.version_info[:2] <= (3, $PY_MAX_MINOR) else 1)" 2>/dev/null
 }
 PYTHON_CMD="${WS_SKIM_PYTHON:-${MAP144_PYTHON:-}}"
 if [ -n "$PYTHON_CMD" ]; then
     if ! py_ok "$PYTHON_CMD"; then
-        echo "ERROR: WS_SKIM_PYTHON='$PYTHON_CMD' is not Python 3.10-3.13." >&2
+        echo "ERROR: WS_SKIM_PYTHON='$PYTHON_CMD' is not Python 3.$PY_MIN_MINOR-3.$PY_MAX_MINOR." >&2
         exit 1
     fi
 else
-    for c in python3.12 python3.13 python3.11 python3.10 python3; do
-        if py_ok "$c"; then PYTHON_CMD="$c"; break; fi
+    _m="$PY_MAX_MINOR"
+    while [ "$_m" -ge "$PY_MIN_MINOR" ]; do
+        if py_ok "python3.$_m"; then PYTHON_CMD="python3.$_m"; break; fi
+        _m=$((_m - 1))
     done
+    if [ -z "$PYTHON_CMD" ] && py_ok python3; then PYTHON_CMD=python3; fi
 fi
 if [ -z "$PYTHON_CMD" ]; then
-    echo "This computer's Python is not one WS Skim supports; setting up a private Python 3.12 ..."
-    UV="$(command -v uv || true)"
-    [ -z "$UV" ] && [ -x "$HOME/.local/bin/uv" ] && UV="$HOME/.local/bin/uv"
-    if [ -z "$UV" ]; then
-        if command -v curl >/dev/null 2>&1; then
-            curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh >/dev/null
-        else
-            wget -qO- https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh >/dev/null
-        fi
-        UV="$HOME/.local/bin/uv"
-    fi
-    "$UV" python install 3.12 >/dev/null
-    PYTHON_CMD="$("$UV" python find 3.12)"
-    if ! py_ok "$PYTHON_CMD"; then
-        echo "ERROR: could not set up Python 3.12." >&2
-        echo "  Install Python 3.12 from your distro, then run the installer again." >&2
-        exit 1
-    fi
+    echo "ERROR: WS Skim needs Python 3.$PY_MAX_MINOR or older ($PY_SUPPORTED_LIST)." >&2
+    echo "  On Ubuntu or Debian, install the python3.$PY_MAX_MINOR package (and python3.$PY_MAX_MINOR-venv)." >&2
+    echo "  If your release does not ship Python 3.$PY_MAX_MINOR, use the deadsnakes package," >&2
+    echo "  or install Python 3.$PY_MAX_MINOR with uv.  Then run the installer again." >&2
+    exit 1
 fi
 "$PYTHON_CMD" -c 'import sys; print("Python %d.%d.%d OK" % sys.version_info[:3])'
 
-# An existing venv on an unsupported Python (e.g. 3.14 from an earlier
+# An existing venv on an unsupported Python (e.g. 3.13 or 3.14 from an earlier
 # install) is rebuilt; the old one is kept beside it until the next update.
 if [ -x "$REPO_DIR/.venv/bin/python" ] && ! py_ok "$REPO_DIR/.venv/bin/python"; then
     echo "Rebuilding the WS Skim environment on a supported Python ..."

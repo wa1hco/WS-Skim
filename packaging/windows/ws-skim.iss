@@ -111,14 +111,15 @@ begin
   Result := RegKeyExists(Root, Key);
 end;
 
-{ python.org installers register under PEP 514 keys.  Accept 3.10-3.14;
-  install.ps1 picks the best one and falls back if 3.14 lacks wheels. }
+{ python.org installers register under PEP 514 keys.  Accept the range
+  in pyproject.toml requires-python (3.10-3.12).  install.ps1 reads that
+  line and offers to install 3.12 if none of those is present. }
 function PythonRegistered: Boolean;
 var
   Minor: Integer;
 begin
   Result := False;
-  for Minor := 10 to 14 do
+  for Minor := 10 to 12 do
   begin
     if HasPythonCoreKey(HKCU, Minor) or HasPythonCoreKey(HKLM32, Minor) or
        (IsWin64 and HasPythonCoreKey(HKLM64, Minor)) then

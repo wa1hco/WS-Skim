@@ -11,12 +11,13 @@ FlexRadio and WAV playback are the best-exercised Windows paths.
 
 ## Requirements
 
-- Python **3.10–3.14** from [python.org](https://www.python.org/downloads/)
+- Python **3.10–3.12** from [python.org](https://www.python.org/downloads/)
   (not the Microsoft Store stub). Tick **Add python.exe to PATH**.
-  - `install.ps1` tries 3.14 first, then 3.13 → 3.12 → 3.11 → 3.10.
-  - `requirements.txt` pins **`numpy==1.26.4`** (UHD ABI). PyPI has no
-    cp314 wheels for 1.26.4, so a 3.14 attempt usually fails and the
-    installer falls back to 3.13/3.12 automatically.
+  The range is `requires-python` in pyproject.toml; `install.ps1`
+  reads it (3.12 first, then 3.11, then 3.10) and offers to install
+  Python 3.12 if none of those is present.  `requirements.txt` pins
+  **`numpy==1.26.4`** (UHD ABI), which has official wheels only through
+  3.12.
 - [WSJT-X](https://wsjt.sourceforge.io/) (provides `jt9.exe`)
 - Git for Windows
 - PowerShell 5.1+ (built into Windows 10/11)
@@ -112,7 +113,7 @@ Output goes under `MSK144\simulations\`. Load it with
 | Symptom | Fix |
 |---------|-----|
 | `python` opens the Microsoft Store | Install the python.org build; fix PATH so it wins over `WindowsApps` |
-| pip "Building wheel for numpy" on 3.14 | Expected. Re-run `install.ps1` (it falls back to 3.13/3.12), or install Python 3.12 and delete `.venv` first |
+| pip "Building wheel for numpy" on 3.13+ | WS Skim does not support Python newer than 3.12. Install Python 3.12, delete `.venv`, and re-run `install.ps1`. |
 | `install.ps1` "cannot be loaded" | `powershell -ExecutionPolicy Bypass -File .\scripts\windows\install.ps1` |
 | Missing `jt9` | Install WSJT-X or set `WS_SKIM_JT9` |
 | First start looks hung | Wait for numba JIT (~10 s) |

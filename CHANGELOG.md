@@ -8,6 +8,23 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Changed
+
+- **Python 3.12 is the newest WS Skim will use.**  It needs Python 3.10,
+  3.11 or 3.12 (`requires-python` in pyproject.toml is the one source
+  of truth; the installers read it, and a check keeps CI in sync).
+  The Linux installer looks for those in that order (3.12 first) and
+  stops if the computer only has a newer one, with a note on installing
+  Python 3.12 from the distribution (or uv, or the deadsnakes package
+  on Ubuntu).  The Windows installer uses 3.12, 3.11 or 3.10, and still
+  offers to install Python 3.12 if none of those is present.  The cap
+  is 3.12 because WS Skim must stay on NumPy 1.26.4 (for UHD), which has
+  official wheels only through 3.12 — on 3.13 the install has no
+  official wheel and a source build is unreliable.  Python 3.14 was
+  already refused on Linux: that NumPy silently overwrote audio.
+  CI now tests every supported version (3.10, 3.11 and 3.12) and checks
+  that 3.13 is refused.
+
 ### Fixed
 
 - **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"

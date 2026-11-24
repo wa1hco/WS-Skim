@@ -10,12 +10,14 @@ WIMS). It is part of the wa1hco WS series.
 Windows and Linux are supported. There is no macOS installer yet.
 
 Install [WSJT-X](https://wsjt.sourceforge.io/) as well; WS Skim uses its
-`jt9` decoder as a fallback. WS Skim needs Python 3.10 or newer: on
+`jt9` decoder as a fallback. WS Skim needs Python 3.10, 3.11 or 3.12: on
 Windows the installer offers to download Python 3.12 for you if it is
-missing; on Linux use your distribution's `python3`.
+missing; on Linux use Python 3.12 from your distribution (3.11 or 3.10
+is also fine).
 
 Then download the installer for your system from the
-[Releases](https://github.com/wa1hco/WS-Skim/releases) page:
+[Latest release](https://github.com/wa1hco/WS-Skim/releases/latest)
+on the [Releases](https://github.com/wa1hco/WS-Skim/releases) page:
 
 - **Windows:** download `WS-Skim-Setup.exe` and run it. Windows may warn
   that the publisher is unknown; choose **More info → Run anyway**.
@@ -37,9 +39,8 @@ folder, so updating or reinstalling keeps them: `~/.config/ws-skim` and
 `%LOCALAPPDATA%\WS-Skim\logs` on Windows. When reporting a problem,
 attach the newest log from that folder.
 
-The first WS Skim test prerelease is
-[v0.1.4-test.1](https://github.com/wa1hco/WS-Skim/releases/tag/v0.1.4-test.1).
-Prereleases are listed on the Releases page but are not "latest".
+The Releases page lists every published build; use the one marked
+Latest.
 
 Linux is the best-tested path (Ubuntu 22.04 / 24.04); Windows works but has had
 less soak testing. Radio source and sample rate are chosen in the app
@@ -94,9 +95,9 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
 - Analysis and comparison tools, including `tools/dev/compare_decoders.py` and
   other scripts under `tools/` and `tools/dev/`.
 
-The latest published tag is still the map144 prerelease
-[v0.1.3-alpha](https://github.com/wa1hco/WS-Skim/releases/tag/v0.1.3-alpha)
-(7 Sep 2026). `main` is ahead of that tag.
+Published builds are on the
+[Releases](https://github.com/wa1hco/WS-Skim/releases) page; the one
+marked Latest is the current installer.
 
 ### In progress and planned
 
