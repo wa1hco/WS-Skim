@@ -6,7 +6,7 @@ numbers are stable IDs referenced from
 under `~/.claude/projects/-home-jeff-ham-map144/memory/` — do **not**
 renumber to close gaps (e.g. the missing `#19`).
 
-Last updated: 2026-06-02 (#25a objective envelope-morphology metrics added —
+Last updated: 2026-11-24 (block/stream R2, R3 split, R4.2, R4.4, #15, A/B bake-in tool; audit + Engine split plan in the stream-refactor section). Before that 2026-06-02 (#25a objective envelope-morphology metrics added —
 ping/flutter/fade, the principled replacement for the subjective buckets;
 #43 Phase 1: documented use-after-free mechanism REFUTED, paused for
 catch-in-the-wild; #44 WSJT-X per-RF-port audio bridge landed; #43 also
@@ -133,6 +133,9 @@ ML / clustering / classifier items added as #29–#39).
        (operator-gated; needs an A/B block-vs-legacy decode-count run). Legacy
        noise blanker + spectrogram still run inline under the flag.
     3. 🔄 **Full replacement** — move noise blanker + spectrogram into blocks,
+       (2026-11-24: operator switch Diagnostics → "Test the new MSK144 decoder
+       pipeline" + A/B tool landed; default flip still gated on the bake-in —
+       see "Audit + slice plan" below),
        then replace `process_iq_data` wholesale (Phase 5 cleanup #13–#16).
        - ✅ **`NoiseBlankerBlock`** (2026-06-25) — wraps the `noise_blanker`
          backends (Linrad/Bypass/NR0V) as a Block; mono v1; passes a minimal
@@ -148,9 +151,11 @@ ML / clustering / classifier items added as #29–#39).
          un-blanked IQ (sensitivity / false-trigger regression vs legacy in
          impulsive noise). Now cleaned IQ drives both detection and the decode
          ring, matching legacy. `test_engine_block_primary` still decodes through.
-       - ⬜ **SpectrogramBlock** — the block `DisplayBlock` already owns the IQ
-         waterfall (#10b), so this is mostly consolidating the legacy inline
-         spectrogram, not net-new DSP. Check overlap with DisplayBlock first.
+       - ✅ **SpectrogramBlock** (2026-11-24) — no new block: `DisplayBlock` is
+         the spectrogram block. Legacy display stage + `DisplayBlock` share one
+         kernel (`ws_skim/waterfall.py`); fixed DisplayBlock's mean-vs-RMS window
+         gain (+1.8 dB). Parity test `tests/test_waterfall_shared.py`. Legacy-only
+         still: gap-fill, real-time spectrogram, V waterfall, Band Activity tap.
        - ⬜ Delete `process_iq_data` wholesale — **only after bake-in + default-on**
          (don't delete the still-default path).
 
@@ -192,24 +197,61 @@ Paths/names after the rename: `map144_app/` → `ws_skim/`; the flag is
   (WAV mono, live mono, live dual-pol, flag-on skip gate, FT8) and compares
   every Engine array/scalar + every decode/TFMF/FT8 dispatch against the
   pre-split golden. Every R2/R3 slice must keep it bit-identical.
-- S1 R2 — `ChunkRecord` (both clocks, from TimeBase) produced once per chunk by
+- S1 ✅ R2 — `ChunkRecord` (both clocks, from TimeBase) produced once per chunk by
   a source stage; display stage reads its time instead of recomputing; block
   Records take their wall clock from the same TimeBase stamp.
-- S2–S6 R3 — split `process_iq_data` into `blank → ring → channelize → detect
+- S2–S6 ✅ R3 — split `process_iq_data` into `blank → ring → channelize → detect
   → display` stage functions with typed records (`ws_skim/iq_records.py`);
-  `process_iq_data` becomes a short driver.
-- S7 SpectrogramBlock — no new block: `DisplayBlock` *is* the spectrogram
+  `process_iq_data` becomes a short driver. (Five commits "R3 stage N/5".)
+- S7 ✅ SpectrogramBlock — no new block: `DisplayBlock` *is* the spectrogram
   block. Consolidate the FFT-row kernel so legacy and `DisplayBlock` share one
   implementation; list the remaining legacy-only display features.
-- S8 R4.2 — graph builder `(mode, gpu)` → topology (`cpu_parity` default,
+- S8 ✅ R4.2 — graph builder `(mode, gpu)` → topology (`cpu_parity` default,
   `gpu_tfmf` opt-in shadow, `none` for FT8/FT4); block runtime state moves out
   of Engine into a `BlockPipeline` component.
-- S9 R4.4 — GPU-vs-CPU TFMF parity shadow test (skipped without a GPU).
-- S10 Phase 5 #15 (Flex drain `_drain_t0`/`_drain_samples`), #16 (hop → stride
+- S9 ✅ R4.4 — GPU-vs-CPU TFMF parity shadow test (skipped without a GPU).
+- S10 ✅ Phase 5 #15 (Flex drain `_drain_t0`/`_drain_samples`), #16 (hop → stride
   inside `ws_skim/blocks/` where contained).
-- S11 A/B bake-in tool (`tools/dev/ab_blocks.py`) + operator steps
+- S11 ✅ A/B bake-in tool (`tools/dev/ab_blocks.py`) + operator steps
   (`docs/block-ab-bake-in.md`) + a default-off menu switch for the test
   pipeline so the operator never needs an environment variable.
+
+**What is still legacy after S0–S11 (accurate as of 2026-11-24):** the six
+stages still run on the Engine (their state is still Engine attributes — see
+the Engine split plan); the block graph is mono (V / two-tuner is legacy-only);
+the waterfall's gap-fill, real-time spectrogram, V waterfall, Band Activity tap
+and noise-floor estimate are legacy-only (DisplayBlock has the shared kernel but
+not those features and is not wired into the engine graph); the sq/sync GUI
+heatmaps come from the legacy hop loop under both settings; the TFMF display
+surface is the legacy period worker; heatmap launch markers are not carried by
+block decodes. None of these block the default flip — the legacy stages keep
+feeding the displays after it — but each is a slice before `process_iq_data`
+can be deleted.
+
+**Dev A/B commands** (operator steps are in `docs/block-ab-bake-in.md`, menu
+driven):
+
+```
+# Capture replay, both paths, PASS = blocks ⊇ legacy messages and no IQ drop:
+/workspace/ws-skim-venv/bin/python tools/dev/ab_blocks.py ~/WS-Skim/recordings/captures/*.wav --json /tmp/ab.json
+# Live alternating sessions, per pipeline / UTC hour, from launches.jsonl:
+/workspace/ws-skim-venv/bin/python tools/dev/ab_blocks.py --live ~/WS-Skim/recordings/detections/launches.jsonl
+# Kill switch / forcing (dev only): WS_SKIM_USE_BLOCKS=1, WS_SKIM_BLOCKS_TOPOLOGY=gpu
+```
+
+Box check on `tests/fixtures/parity_strong10.wav` (2026-11-24): legacy 24
+launches / 3 decodes, blocks 18 launches / 3 decodes, 3 shared messages, no IQ
+dropped → PASS. (Captures saved from the Fast Graph hold *cleaned* ring IQ, so
+both paths re-blank already-blanked IQ — equal for the A/B, but not a raw-IQ
+sensitivity test.)
+
+**Default-flip checklist (after Jeff's bake-in passes):** (1) Part 1 PASS on
+≥ 20 captures incl. impulse noise; (2) ≥ 3 live sessions each way with
+comparable decode rate, TX→RX recovery, band change and FT8↔MSK144 switches
+clean; (3) flip `Engine.use_blocks` default + menu default, keep the switch as
+a one-release fallback; (4) then Phase 5 #13/#14 and deleting the legacy hop
+loop, then `process_iq_data` once the remaining legacy-only items above have
+moved.
 
 **Gated on Jeff's live A/B bake-in (NOT done here):** flip the default to
 blocks; delete the legacy detect/decode hop loop and then `process_iq_data`
@@ -225,7 +267,7 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
 1. **Pipeline components own their state.** As each stage/block takes over a
    responsibility, its attributes move into the component and Engine keeps a
    reference (plus a thin compatibility property while GUI readers migrate):
-   - `BlockPipeline` (S8, done here): `_block_runtime`, `_block_iq_in_stream`,
+   - ✅ `BlockPipeline` (S8, `ws_skim/block_pipeline.py`): `_block_runtime`, `_block_iq_in_stream`,
      `_block_iq_sample_counter`, `_block_iq_anchor_wall`, `_block_prev_tx_settle`.
    - `TimeBase` (done): sample↔UTC mapping (`timebase`, `_timebase_anchor_pending`).
    - Blank stage: `blanker`, `_nb_*`, `_skip_pct25_update_*`.
@@ -332,21 +374,31 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
     `timebase.utc_at(detect_sample)` to activate the sample-accurate PERIOD_SLIP
     epoch (currently dormant — behavior change, do under its own test); (b) WAV
     true-recording-UTC if #26/#48 geometry needs it; (c) R2 Source-emits-records.
-- R2. ⬜ **Source emits timestamped sample-records.** Every record carries both
+- R2. ✅ (2026-11-24) **Source emits timestamped sample-records.** Done as
+  `_stage_source` → `iq_records.ChunkRecord`; the display stage and the
+  block-primary Records read its clocks (`tests/test_iq_stages.py`). Every record carries both
   clocks as metadata (§3.5 "records carry both anchors"); downstream stages read
   time from the record, never re-derive. Deletes per-section time recomputation
   in `process_iq_data`.
-- R3. ⬜ **Split `process_iq_data` into stream stages** (blank → ring/buffer →
+- R3. ✅ (2026-11-24, split; default still legacy) **Split `process_iq_data` into stream stages** (blank → ring/buffer →
   channelize → detect → display), each consuming/producing typed records. This is
   the real cut-over (folds §13.7 option 2/3); lands stage-by-stage behind the
   existing shadow/parity gates (Phase 4 §10), not all at once.
+  Landed as six stage functions (`_stage_source/_blank/_ring/_channelize/
+  _detect/_display`) with typed records, gated by the bit-identical golden
+  (`tests/test_process_iq_parity.py`). Stages still keep their state on the
+  Engine; moving each into its block is the Engine split plan.
 - R4. 🔄 **TFMF as a block — block-only, never on the legacy path.**
   - R4.1 ✅ **`TFMFDetectorBlock`** (commit `3459194`): consumes wideband IQ
     Records, accumulates one period, runs `_build_tfmf_display_surface`
     (GPU/CPU), emits `tfmf_candidate` Events with §3.5 period-anchored
     dual-clock stamps. 4 unit tests (compute stubbed). Not yet wired into a
     graph.
-  - R4.2 ⬜ **Graph-builder `(mode, gpu)` topology switch.** Capability probe →
+  - R4.2 ✅ (2026-11-24) `ws_skim/blocks/topology.py`: `cpu_parity` default;
+    `gpu_tfmf` = CPU decode chain + TFMFDetectorBlock shadow candidates
+    (`blocks/tfmf_candidates.jsonl`), opt-in only; `none` for FT8/FT4. Dropping
+    the channelizer for TFMF-driven decodes waits for R4.4 numbers on a GPU
+    box + live A/B. Original spec: **Graph-builder `(mode, gpu)` topology switch.** Capability probe →
     topology: CPU-parity graph = `Channelizer → Detector(sq+sync)`; GPU-beat
     graph = `TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
     linear, no intermod, per `experiments/gpu_tfmf/README.md`). Wire R4.1's
@@ -354,7 +406,9 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
   - R4.3 ⬜ **Device-residency.** Keep IQ on the GPU across GPU blocks;
     host↔device transfer only at ingress (upload IQ) / egress (download the
     small candidate set).
-  - R4.4 ⬜ **GPU-vs-CPU parity gate** — first-class shadow test.
+  - R4.4 ✅ (2026-11-24) **GPU-vs-CPU parity gate** — first-class shadow test
+    (`tests/test_tfmf_gpu_cpu_parity.py`; skipped without CuPy, comparator
+    proven CPU-vs-CPU). Run it on the GPU desktop before using `gpu_tfmf`.
   - **Forward intent (beat-WSJTX phase):** TFMF/GPU eventually owns *frame
     selection* — finding the frames worth coherent integration, and finding
     multipath frames that can be combined (multi-Doppler). Draw the R4 block
@@ -366,10 +420,13 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
     against multi-seed ramp run on new arch)
 14. ⬜ Delete boundary-wipe state plumbing (`_ch_snr_boundary`,
     `_ch_snr_hop_count`) once Display block owns its own scrolling
-15. ⬜ Delete orphaned `_drain_t0` / `_drain_samples` wall-clock accounting
+15. ✅ (2026-11-24) Delete orphaned `_drain_t0` / `_drain_samples` wall-clock accounting
     in Flex drain loop (bypassed by `timestamp_int=0`)
-16. ⬜ Rename `hop` → `stride` / `tick` across the new architecture
-    (legacy `_CH_DETECT_HOP` migrates as consumers move into blocks)
+16. 🔄 Rename `hop` → `stride` / `tick` across the new architecture
+    (legacy `_CH_DETECT_HOP` migrates as consumers move into blocks).
+    Block internals done 2026-11-24; public names (`sustained_hops`,
+    `DisplayState.ch_snr_hop_count`, stats `current_hop_count`) wait for the
+    default flip so legacy consumers move once.
 
 ## ⬜ Detection tuning
 
