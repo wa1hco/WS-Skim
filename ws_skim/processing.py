@@ -136,6 +136,7 @@ from .channelizer import (
 from .channel_plan import NYQUIST_EDGE_CHANNEL_SKIP
 from .detection import extract_and_decode, production_output_dir, _read_ring
 from .iq_records import BlankedChunk, ChannelChunk, ChunkRecord
+from .waterfall import fft_row as _wf_fft_row, row_index as _wf_row_index
 from .msk144_spd import (
     _sync_correlate as _msk144_sync_correlate,
     _sync_correlate_batch as _msk144_sync_correlate_batch,
@@ -2230,15 +2231,12 @@ def _stage_display(self, rec: ChunkRecord, blk: BlankedChunk) -> None:
             if _compute_fft:
                 block = self._sbuf[:self.fft_size]
 
-                X         = np.fft.fftshift(np.fft.fft(block * fft_window))
-                magnitude = np.abs(X) / (self.fft_size * window_gain)
-                power_db  = 20.0 * np.log10(magnitude / full_scale + 1e-12)
+                magnitude, power_db = _wf_fft_row(block, fft_window, window_gain, full_scale)
 
                 # Sample-accurate time for this block: _sbuf_t0 is the time of _sbuf[0],
                 # which is always the first sample of the current block since the buffer
                 # slides by exactly one hop after each block is processed below.
                 current_wall_time = self._sbuf_t0
-                time_in_window = current_wall_time % self.history_secs
 
                 if _ba_wanted:
                     _ba_wf.push(magnitude, current_wall_time,
@@ -2266,11 +2264,12 @@ def _stage_display(self, rec: ChunkRecord, blk: BlankedChunk) -> None:
                             self.spec_staging_v     = np.full((self.max_history, self.fft_size), -130.0)
 
                     # Compute the row index for this block once — accumulated and realtime
-                    # spectrograms share the same time_in_window so the index is identical.
+                    # spectrograms share the same row index (waterfall.row_index).
                     # Use round() not int(): FP reconstruction of the VITA timestamp is
                     # systematically a few tens of picoseconds low, giving values like
                     # 46.99999999 that int() would floor to 46 instead of 47.
-                    row_idx = min(max(round(time_in_window * self.blocks_per_sec), 0), self.max_history - 1)
+                    row_idx = _wf_row_index(current_wall_time, self.history_secs,
+                                            self.blocks_per_sec, self.max_history)
 
                     # ── Gap fill: repeat last spectrum into any skipped rows ──────────
                     # Skipped rows arise from batched packet delivery — the VITA timestamps
@@ -2317,10 +2316,7 @@ def _stage_display(self, rec: ChunkRecord, blk: BlankedChunk) -> None:
                     # ── V-channel waterfall (dual-pol only) ───────────────────────────
                     if dual_pol and self._sbuf_v_end >= self.fft_size:
                         block_v    = self._sbuf_v[:self.fft_size]
-                        X_v        = np.fft.fftshift(np.fft.fft(block_v * fft_window))
-                        power_db_v = 20.0 * np.log10(
-                            np.abs(X_v) / (self.fft_size * window_gain) / full_scale + 1e-12
-                        )
+                        _, power_db_v = _wf_fft_row(block_v, fft_window, window_gain, full_scale)
                         if _prev_staging is not None and row_idx > _prev_staging + 1:
                             self.spec_staging_v[_prev_staging + 1:row_idx] = power_db_v
                         self.spec_staging_v[row_idx] = power_db_v

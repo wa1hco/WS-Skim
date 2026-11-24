@@ -77,6 +77,7 @@ import numpy as np
 
 from ..channelizer import N_CHANNELS
 from .block import Block
+from ..waterfall import fft_row, row_index, waterfall_window
 from .types import BlockConfig, ChannelMetricRecord, Event, Record, StreamClosed
 
 log = logging.getLogger(__name__)
@@ -334,11 +335,9 @@ class DisplayBlock(Block):
         # Decode panel reset.
         self._decode_panel_entries = []
 
-        # FFT window — Hanning, matched to legacy.  window_gain is
-        # the coherent gain (sum of window samples / N) used to
-        # normalise magnitude back to a 0-dBFS-ish absolute scale.
-        self._fft_window = np.hanning(fft_size).astype(np.float32)
-        self._fft_window_gain = float(self._fft_window.mean())
+        # FFT window — Hanning, shared with the legacy display stage (ws_skim/waterfall.py): RMS
+        # window gain, so block and legacy waterfalls read the same dB.
+        self._fft_window, self._fft_window_gain = waterfall_window(fft_size)
 
         log.info(
             "%s: heatmap=%d ch × %d rows; waterfall=%d rows × %d bins "
@@ -588,11 +587,8 @@ class DisplayBlock(Block):
 
         while self._sbuf_end >= fft_size:
             block = self._sbuf[:fft_size]
-            X = np.fft.fftshift(np.fft.fft(block * win))
-            mag = np.abs(X) / (fft_size * win_gain)
-            power_db = (
-                20.0 * np.log10(mag / full_scale + 1e-12)
-            ).astype(np.float32)
+            _mag, power_db = fft_row(block, win, win_gain, full_scale)
+            power_db = power_db.astype(np.float32)
 
             # Sample-accurate time for this block: _sbuf_t0 is the time
             # of _sbuf[0], which is always the first sample of the
@@ -615,9 +611,9 @@ class DisplayBlock(Block):
             # Row index = position within the period scaled to the
             # waterfall row count.  Use round() not int() per the legacy
             # comment about FP reconstruction biasing systematic-low.
-            t_in_period = t_block - new_period * period_s
-            blocks_per_sec = sr / hop
-            row_idx = round(t_in_period * blocks_per_sec)
+            # Same row placement as the legacy waterfall (waterfall.row_index:
+            # round, clamped to the last row).
+            row_idx = row_index(t_block, period_s, sr / hop, wf_rows)
             if 0 <= row_idx < wf_rows:
                 self._spec_staging[row_idx, :] = power_db
                 self._n_spec_blocks_written += 1
