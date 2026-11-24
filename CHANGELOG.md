@@ -21,6 +21,14 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   ``ws_skim/data/`` yourself.  If you already have a clone, updating
   will remove that file from your copy; keep a backup first if you were
   using the one from the repo.
+- **Unused documentation figures are no longer tracked.**  The corpus
+  galleries under ``docs/figures/*_corpus/`` and ``*_single/``, and
+  unused screenshots that no document or tool names, are out of the
+  tree (about 36 MB, 228 files).  The fourteen figures still named by
+  ``docs/briefing.md``, the slide script, or the analysis tools stay.
+  If you already have a clone, updating will delete the untracked
+  images from your folder.  They remain in git history; the list and
+  a restore command are in ``docs/figures/UNTRACKED.txt``.
 
 ### Changed
 

@@ -114,10 +114,31 @@ fortran_bp_test/mf_test
 
 
 # Intentional documentation figures — override the global *.png.
-# Glob the full tree so subdirectories under docs/figures/ (e.g.
-# freq_vs_time_corpus/) are tracked too.
-!docs/figures/
-!docs/figures/**/*.png
+# Only the files named by the docs, the slide script, or the tools
+# stay tracked.  Corpus galleries and unused screenshots stay local
+# (see docs/figures/UNTRACKED.txt to restore a copy from history).
+!docs/figures/afc_metric_reliability.csv
+!docs/figures/afc_metric_reliability.png
+!docs/figures/doppler_burst_stats_distributions.png
+!docs/figures/doppler_ping_vs_continuous.png
+!docs/figures/launch_patterns.png
+!docs/figures/map144_detection_heatmap.png
+!docs/figures/map144_fast_graph.png
+!docs/figures/map144_flex_radio.png
+!docs/figures/map144_iq_noise_blanker.png
+!docs/figures/map144_main.png
+!docs/figures/map144_pipeline.png
+!docs/figures/map144_spd_detail.png
+!docs/figures/map144_usrp_b210.png
+!docs/figures/rise_time_compare.png
+
+# Generated corpus galleries and one-off analysis screenshots.
+# *.png already ignores new PNGs; these cover directories, CSVs, and
+# other leftovers so they are not added back by accident.
+docs/figures/*_corpus/
+docs/figures/*_single/
+docs/figures/*.csv
+!docs/figures/afc_metric_reliability.csv
 
 # WS series icon sources — override the global *.png.
 !assets/icons/

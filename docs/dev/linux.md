@@ -28,6 +28,13 @@ cd ~/ws-skim
 ./scripts/install.sh
 ```
 
+The screenshots named by `docs/briefing.md`, `docs/make_slides.py` and a
+few analysis tools stay in `docs/figures/`. Older corpus galleries and
+unused screenshots are not tracked, so a new clone or an update of an
+existing one will not have them in your folder (they remain in git
+history). The list and a command to restore them are in
+`docs/figures/UNTRACKED.txt`.
+
 What `scripts/install.sh` does (re-runnable, so it is also the update
 step):
 

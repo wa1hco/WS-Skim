@@ -142,7 +142,7 @@ Install and launch files live under `scripts/` (Linux) and
 - `packaging/` — Windows (Inno Setup) and Linux installer builds
 - `flexclient/` — FlexRadio client
 - `tests/` — automated tests
-- `docs/` — design notes, alpha notes, and router guides
+- `docs/` — design notes, alpha notes, and router guides. Screenshots named by the notes and the slide script stay in `docs/figures/`; older corpus galleries are not tracked (see [docs/figures/UNTRACKED.txt](docs/figures/UNTRACKED.txt)).
 - `vendor/` — vendored third-party code (including WDSP)
 - `fortran_bp_test/` — WSJT-X-derived Fortran and C++ sources
 
