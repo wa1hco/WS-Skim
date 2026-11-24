@@ -56,11 +56,12 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
   menu picks what is decoded: MSK144 on its own (offered on 6 m, 2 m and
   1.25 m only), or FT8 and FT4 (check either or both; each is decoded and
   sent to WS Hub separately).
-  The main window shows program status only, like WS Hub's main page: the
-  receiver, band and modes, IQ data rate, audio to WSJT-X, decodes per
-  minute for each mode, filtered count, WSJT-X UDP / PSKReporter / DX
-  cluster output and the version, each with a coloured dot (green working,
-  amber check, red not working, grey off); hover any row for details.
+  The main window shows program status only, and uses the same light-grey
+  look as the WS Hub launcher: the receiver, band and modes, IQ data rate,
+  audio to WSJT-X, decodes per minute for each mode, filtered count,
+  WSJT-X UDP / PSKReporter / DX cluster output and the version, each with
+  a coloured dot (green working, amber check, red not working, grey off);
+  hover any row for details.
   Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
   can be resized, and long lines wrap.
   Every decode is listed in **View → Roster**, newest first; click a column

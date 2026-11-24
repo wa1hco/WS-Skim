@@ -217,16 +217,17 @@ def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     assert any(s.replace(" ", "") == "Ctrl+-" or s.endswith("+-") for s in out_seqs)
     assert any(s.replace(" ", "") == "Ctrl+0" or s.endswith("+0") for s in reset_seqs)
 
+    from ws_skim import ws_style
     body0 = eng._status_widgets["udp"][1].font().pointSize()
-    head0 = eng._status_head.text()
-    assert "17pt" in head0
+    assert eng._status_head.font().pointSize() == ws_style.TITLE_PT
+    assert eng._status_head.font().bold()
     QTest.keyClick(eng, QtCore.Qt.Key_Equal, QtCore.Qt.ControlModifier)
     qapp.processEvents()
     assert eng._status_zoom == 110
     assert settings[sp.ZOOM_KEY] == 110
     assert eng._status_widgets["udp"][1].font().pointSize() > body0
-    assert "font-size:19pt" in eng._status_head.text() or "19pt" in eng._status_head.text()
-    # 17 * 1.10 = 18.7 -> 19
+    assert eng._status_head.font().pointSize() == sp._scaled_pt(ws_style.TITLE_PT, 110)
+    # 16 * 1.10 = 17.6 -> 18
 
     eng._status_zoom_in_action.trigger()
     qapp.processEvents()
@@ -251,7 +252,7 @@ def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     apply(eng, 250)
     assert not eng._status_zoom_in_action.isEnabled()
     assert sp.zoom_in_status(eng) == 250
-    assert "font-size:43pt" in eng._status_head.text()  # 17 × 250%
+    assert eng._status_head.font().pointSize() == sp._scaled_pt(ws_style.TITLE_PT, 250)  # 16 × 250%
     eng.hide()
 
     # A new window restores the saved zoom (250).

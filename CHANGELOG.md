@@ -26,6 +26,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **The main status window matches the WS Hub launcher look.**  Light
+  grey page, the same typeface and a 16 point bold title, with status
+  colours taken from the Hub window.  Ctrl + and Ctrl − still zoom the
+  text (including the new title size).
 - **The main status window zooms and resizes.**  Ctrl + and Ctrl −
   make the status text larger or smaller (Ctrl 0 returns it to the
   usual size).  The same commands are under View → Zoom In, Zoom Out

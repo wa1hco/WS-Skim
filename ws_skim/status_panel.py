@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Main window: program status only, in the style of WS Hub's main page.
+"""Main window: program status only, in the style of the WS Hub launcher.
 
 One row per part of the program, each with a coloured dot (green working,
 amber needs a look, red not working, grey off), a title and a one-line
@@ -30,8 +30,13 @@ from dataclasses import dataclass
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
+from .ws_style import (
+    BODY_PT, DOT_PT, HINT_PT, LEVEL_COLORS, SECTION_PT,
+    TAGLINE_PT, TITLE_PT, VERSION_PT,
+    panel_stylesheet, scroll_stylesheet, ui_font,
+)
+
 OK, WARN, ERR, OFF = "ok", "warn", "err", "off"
-LEVEL_COLORS = {OK: "#1e9e3a", WARN: "#d08a00", ERR: "#c62828", OFF: "#a0a0a0"}
 LEVEL_WORDS = {OK: "working", WARN: "check", ERR: "not working", OFF: "off"}
 
 #: Order and titles of the rows.  (key, title, tooltip)
@@ -276,33 +281,46 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     ``tuned_freq_label``, ``_msk_monitor_label`` and ``utc_clock_label``."""
     w = QtWidgets.QWidget()
     w.setObjectName("statusPanel")
-    w.setStyleSheet(
-        "QWidget#statusPanel { background: #ffffff; }"
-        "QLabel { color: #1a1a1a; background: transparent; }"
-        "QLabel[role='title'] { color: #505860; font-weight: bold; }"
-        "QFrame[role='rule'] { color: #e2e5e9; }")
+    w.setStyleSheet(panel_stylesheet())
     v = QtWidgets.QVBoxLayout(w)
     v.setContentsMargins(14, 12, 14, 12)
     v.setSpacing(6)
 
     ver, build = version_text()
-    head = QtWidgets.QLabel(_head_html(ver, ZOOM_DEFAULT))
-    head.setTextFormat(QtCore.Qt.RichText)
-    head.setToolTip("Wideband FT8 / FT4 / MSK144 skimmer for one radio.\n"
-                    f"Build: {build}\n"
-                    "Decodes: View → Roster.  Band picture: View → Band Activity.")
-    v.addWidget(head)
-    sub = QtWidgets.QLabel("Program status")
-    sub.setStyleSheet("QLabel { color: #606870; }")
-    v.addWidget(sub)
+    tip = ("Wideband FT8 / FT4 / MSK144 skimmer for one radio.\n"
+           f"Build: {build}\n"
+           "Decodes: View → Roster.  Band picture: View → Band Activity.")
+    head_row = QtWidgets.QHBoxLayout()
+    head_row.setSpacing(8)
+    head_row.setContentsMargins(0, 0, 0, 0)
+    head = QtWidgets.QLabel("WS Skim")
+    head.setFont(ui_font(TITLE_PT, bold=True))
+    head.setToolTip(tip)
+    tag = QtWidgets.QLabel("Program status")
+    tag.setProperty("role", "tagline")
+    tag.setFont(ui_font(TAGLINE_PT))
+    tag.setToolTip(tip)
+    head_row.addWidget(head)
+    head_row.addWidget(tag)
+    head_row.addStretch(1)
+    v.addLayout(head_row)
+    version = QtWidgets.QLabel(ver)
+    version.setProperty("role", "version")
+    version.setFont(ui_font(VERSION_PT))
+    version.setToolTip(tip)
+    v.addWidget(version)
     self._status_ver = ver
     self._status_head = head
-    self._status_sub = sub
+    self._status_sub = tag
+    self._status_version = version
     self._status_layout = v
-    rule = QtWidgets.QFrame()
-    rule.setFrameShape(QtWidgets.QFrame.HLine)
-    rule.setProperty("role", "rule")
-    v.addWidget(rule)
+
+    group = QtWidgets.QGroupBox("Status")
+    group.setObjectName("statusGroup")
+    group.setFont(ui_font(SECTION_PT))
+    group_layout = QtWidgets.QVBoxLayout(group)
+    group_layout.setContentsMargins(6, 10, 6, 6)
+    group_layout.setSpacing(4)
 
     grid = QtWidgets.QGridLayout()
     grid.setHorizontalSpacing(10)
@@ -310,8 +328,7 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     grid.setColumnStretch(2, 1)
     external = {"receiver": self._receiver_label, "centre": self.tuned_freq_label,
                 "channels": self._msk_monitor_label, "utc": self.utc_clock_label}
-    font = QtGui.QFont()
-    font.setPointSize(11)
+    font = ui_font(BODY_PT)
     self._status_widgets = {}
     for r, (key, title, tip) in enumerate(ROWS):
         dot = QtWidgets.QLabel(_dot(OFF))
@@ -334,14 +351,16 @@ def build_status_panel(self) -> QtWidgets.QWidget:
         grid.addWidget(name, r, 1, QtCore.Qt.AlignVCenter)
         grid.addWidget(value, r, 2, QtCore.Qt.AlignVCenter)
         self._status_widgets[key] = (dot, name, value, tip)
-    v.addLayout(grid)
-    v.addStretch(1)
+    group_layout.addLayout(grid)
+    v.addWidget(group)
     hint = QtWidgets.QLabel("Decodes: View → Roster  ·  Band picture: View → Band Activity")
-    hint.setStyleSheet("QLabel { color: #707880; }")
+    hint.setProperty("role", "hint")
+    hint.setFont(ui_font(HINT_PT))
     hint.setWordWrap(True)
     v.addWidget(hint)
     self._status_hint = hint
     self._status_grid = grid
+    self._status_group = group
     self._status_panel = w
     return w
 
@@ -404,8 +423,7 @@ def attach_status_panel(self) -> QtWidgets.QWidget:
     scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
     scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
     scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
-    scroll.setStyleSheet(
-        "QScrollArea#statusScroll { background: #ffffff; border: none; }")
+    scroll.setStyleSheet(scroll_stylesheet())
     scroll.setWidget(panel)
     self.setCentralWidget(scroll)
     self.setMinimumSize(_STATUS_MIN_SIZE)
@@ -419,10 +437,10 @@ ZOOM_STEPS = (70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250)
 ZOOM_DEFAULT = 100
 ZOOM_KEY = "status_zoom_percent"
 
-_HEAD_PT = 17
-_BODY_PT = 11
-_SUB_PT = 11
-_DOT_PT = 15
+_HEAD_PT = TITLE_PT
+_BODY_PT = BODY_PT
+_SUB_PT = TAGLINE_PT
+_DOT_PT = DOT_PT
 
 
 def clamp_zoom(percent) -> int:
@@ -451,13 +469,6 @@ def _scaled_px(base: int, percent) -> int:
     return max(1, int(base * clamp_zoom(percent) / 100.0 + 0.5))
 
 
-def _head_html(ver: str, percent) -> str:
-    h = _scaled_pt(_HEAD_PT, percent)
-    v = _scaled_pt(_BODY_PT, percent)
-    return (f"<span style='font-size:{h}pt; font-weight:bold;'>WS Skim</span>"
-            f"&nbsp;&nbsp;<span style='color:#606870; font-size:{v}pt;'>{ver}</span>")
-
-
 def _settings():
     from .visualizer import _SETTINGS
     return _SETTINGS
@@ -469,17 +480,23 @@ def apply_status_zoom(self, percent, *, persist: bool = True) -> int:
     self._status_zoom = zoom
     head = getattr(self, "_status_head", None)
     if head is not None:
-        head.setText(_head_html(getattr(self, "_status_ver", ""), zoom))
-    body = QtGui.QFont()
-    body.setPointSize(_scaled_pt(_BODY_PT, zoom))
-    sub_font = QtGui.QFont()
-    sub_font.setPointSize(_scaled_pt(_SUB_PT, zoom))
+        head.setFont(ui_font(_scaled_pt(TITLE_PT, zoom), bold=True))
+    body = ui_font(_scaled_pt(BODY_PT, zoom))
+    sub_font = ui_font(_scaled_pt(TAGLINE_PT, zoom))
+    ver_font = ui_font(_scaled_pt(VERSION_PT, zoom))
     sub = getattr(self, "_status_sub", None)
     if sub is not None:
         sub.setFont(sub_font)
+    version = getattr(self, "_status_version", None)
+    if version is not None:
+        version.setFont(ver_font)
+        version.setText(getattr(self, "_status_ver", version.text()))
     hint = getattr(self, "_status_hint", None)
     if hint is not None:
-        hint.setFont(sub_font)
+        hint.setFont(ui_font(_scaled_pt(HINT_PT, zoom)))
+    group = getattr(self, "_status_group", None)
+    if group is not None:
+        group.setFont(ui_font(_scaled_pt(SECTION_PT, zoom)))
     widgets = getattr(self, "_status_widgets", None) or {}
     for _key, (dot, name, value, _tip) in widgets.items():
         # Keep the current colour; only the size changes.

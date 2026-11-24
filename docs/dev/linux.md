@@ -108,3 +108,19 @@ sudo apt install python3-uhd
 ```
 
 See also [windows.md](windows.md) and [../router.md](../router.md).
+
+## Shared look with WS Hub
+
+The main status window follows the WS Hub launcher (colours, type and
+sizes live in ``ws_skim/ws_style.py``). The roster page keeps a copy of
+Hub's console stylesheet in ``ws_skim/roster/static/wims.css``. To check
+those against a Hub checkout, or to refresh the stylesheet copy (the
+Skim-only appendix is kept):
+
+```bash
+.venv/bin/python tools/dev/sync_ws_style.py --hub /path/to/WS-Hub
+.venv/bin/python tools/dev/sync_ws_style.py --hub /path/to/WS-Hub --write
+```
+
+A neighbour of this tree named ``WS-Hub``, ``ws-hub-ro`` or ``wims`` is
+used if ``--hub`` is omitted.
