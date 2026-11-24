@@ -124,7 +124,6 @@ except Exception as _cupy_err:   # ImportError, RuntimeError, AttributeError, �
                 type(_cupy_err).__name__ + ": " + str(_cupy_err))
 
 import numpy as np
-from scipy.ndimage import convolve1d as _nd_convolve1d
 
 from .rates import BASE_RATE
 from .channelizer import (
@@ -138,17 +137,14 @@ from .detection import extract_and_decode, production_output_dir, _read_ring
 from .iq_records import BlankedChunk, ChannelChunk, ChunkRecord
 from .waterfall import fft_row as _wf_fft_row, row_index as _wf_row_index
 from .msk144_spd import (
-    _sync_correlate as _msk144_sync_correlate,
     _sync_correlate_batch as _msk144_sync_correlate_batch,
     _sync_phase_features as _msk144_sync_phase_features,
-    NSPM as _SYNC_NSPM,
 )
 
 # WSJT-X-faithful sq_det port (2026-05-15).  Used for SHADOW logging at launch
 # time only — does NOT affect triggering.  Per-launch enrichment so we can
 # compare the new metric against the legacy `sq_metric_db_h` field after a run.
-# Disable via env: MAP144_SHADOW_SQDET=0
-import os as _os
+# Disable via env: WS_SKIM_SHADOW_SQDET=0
 from .sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
@@ -645,10 +641,7 @@ def _tfmf_candidate_coherence(wb_iq: np.ndarray, c, template_length: int = 1536,
     except Exception as _exc:
         # Logged at debug level only — these are expected for some
         # corner-case candidates (very early in a period, malformed cand).
-        try:
-            logger.debug("tfmf coherence: %s", _exc)
-        except Exception:
-            pass
+        logger.debug("tfmf coherence: %s", _exc)
         return None
 
 
@@ -687,11 +680,10 @@ def _tfmf_log_candidates(cands, period_idx: int, side: str,
     # not to raise, but any leak would blank the TFMF display window since
     # this function is called from the period worker BEFORE the display
     # setattr lines in _publish.
-    # Kill-switch: set ``MAP144_TFMF_COHERENCE=0`` in the env to skip
+    # Kill-switch: set ``WS_SKIM_TFMF_COHERENCE=0`` in the env to skip
     # coherence entirely (live runtime stays safe from any native-code
     # bug in scipy.signal.decimate or numba sync_correlate that might
     # surface only on certain inputs).  Default ON.
-    import os as _os
     _coh_enabled = _ws_env.getenv('TFMF_COHERENCE', '1') != '0'
     coherences = []
     if wb_iq is not None and _coh_enabled:
@@ -709,8 +701,8 @@ def _tfmf_log_candidates(cands, period_idx: int, side: str,
     for _c, _coh in zip(cands, coherences):
         try:
             _c.sync_phase_coherence = _coh
-        except Exception:
-            pass
+        except Exception as _exc:   # e.g. a slotted / frozen candidate type
+            logger.debug("tfmf: cannot attach coherence to candidate: %s", _exc)
     with _TFMF_LOG_LOCK:
         try:
             if _TFMF_LOG_FH is None:
@@ -1470,7 +1462,7 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
         # Computed every hop (free — lo_peak/hi_peak already available).
         # Maintained so launch-time shadow can compute detmet_norm (the WSJT-X
         # primary metric).  Per-channel buffer, same shape and update rule as
-        # the legacy _metric_hist_buf.  Disable: env MAP144_SHADOW_SQDET=0.
+        # the legacy _metric_hist_buf.  Disable: env WS_SKIM_SHADOW_SQDET=0.
         new_raw_lin = np.maximum(lo_peak, hi_peak)              # (48,) WSJT-X max-combine
         if _SHADOW_SQDET_ENABLED:
             if not hasattr(self, '_metric_hist_buf_new'):
@@ -1919,7 +1911,9 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
             fc_hz      = ch_signed * CHANNEL_SPACING_HZ + self._ch_state.channel_offset_hz + fc_offset
 
             abs_snap      = self._iq_abs_sample
-            ring_state_fn = lambda: (self._iq_ring_pos, self._iq_abs_sample)
+
+            def ring_state_fn():
+                return (self._iq_ring_pos, self._iq_abs_sample)
             # Resolved via the env-var-aware helper so tests can redirect
             # writes to a TempDir and not contaminate the operator's real
             # decode log.  See detection.py:production_output_dir().
@@ -1931,7 +1925,9 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
             if hasattr(self, '_jt9_marker_next_id'):
                 self._jt9_marker_next_id += 1
             ring_gen     = getattr(self, '_iq_ring_gen', 0)
-            ring_gen_fn  = lambda: getattr(self, '_iq_ring_gen', 0)
+
+            def ring_gen_fn():
+                return getattr(self, '_iq_ring_gen', 0)
 
             # Prune finished threads and enforce a hard cap before spawning.
             # Without this, false detections accumulate unbounded threads that
@@ -2041,7 +2037,7 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
             # cost, not per-hop) so we can compare against the legacy fields
             # (`sq_metric_db_h`) without affecting triggering.  Rolls out the
             # 2026-05-15 dB-scale-mismatch and fc-from-strong-band fixes for
-            # operator-side analysis.  Disable: env MAP144_SHADOW_SQDET=0.
+            # operator-side analysis.  Disable: env WS_SKIM_SHADOW_SQDET=0.
             if _SHADOW_SQDET_ENABLED:
                 try:
                     _new_h = _sq_det_new(

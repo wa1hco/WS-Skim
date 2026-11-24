@@ -114,7 +114,7 @@ ML / clustering / classifier items added as #29–#39).
     Block graph.  Three-stage rollout per
     [project_phase3_progress](../README.md) memory:
 
-    1. ✅ **Behind a feature flag** (`MAP144_USE_BLOCKS=1` env var or
+    1. ✅ **Behind a feature flag** (`WS_SKIM_USE_BLOCKS=1` env var or
        `Engine.use_blocks=True`).  Lowest risk; legacy still authoritative
        for GUI/decode reporting; Block path runs in parallel and writes
        shadow JSONL to `MSK144/detections/blocks/decode_events.jsonl` for

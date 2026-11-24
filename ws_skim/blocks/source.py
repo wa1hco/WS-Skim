@@ -37,7 +37,6 @@ from __future__ import annotations
 from .. import env as _ws_env
 
 import logging
-import os
 import time
 from dataclasses import dataclass
 
@@ -87,7 +86,7 @@ class SourceConfig(BlockConfig):
 
     # Test-injection hook (§3.5).  Non-zero injects synthetic drift into
     # ``wall_clock_at_production`` at ``ppm`` relative to the sample clock.
-    # Falls back to the ``MAP144_TEST_CLOCK_DRIFT_PPM`` env var when unset
+    # Falls back to the ``WS_SKIM_TEST_CLOCK_DRIFT_PPM`` env var when unset
     # by the caller.
     test_clock_drift_ppm: float | None = None
 

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .block import Block
-from .types import BlockConfig, Event, StreamClosed
+from .types import BlockConfig, Event
 
 log = logging.getLogger(__name__)
 

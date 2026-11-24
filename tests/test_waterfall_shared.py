@@ -39,7 +39,6 @@ class _ListStream:
 
 
 def test_display_block_matches_legacy_display_stage():
-    from ws_skim import processing
     from ws_skim.engine import Engine
 
     rng = np.random.default_rng(3)

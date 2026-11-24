@@ -99,7 +99,7 @@ def _pace(eng, max_depth: int = 4, timeout_s: float = 5.0) -> None:
 def replay(wav: Path, use_blocks: bool, out_dir: Path,
            center_freq_mhz: float = 50.260, calling_freq_mhz: float = 50.260) -> dict:
     """Replay ``wav`` through one path; return its counts."""
-    os.environ["MAP144_OUTPUT_DIR"] = str(out_dir)
+    os.environ["WS_SKIM_OUTPUT_DIR"] = str(out_dir)
     os.environ["WS_SKIM_OUTPUT_DIR"] = str(out_dir)
     import numpy as np
     from ws_skim.engine import Engine

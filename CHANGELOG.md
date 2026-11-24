@@ -39,7 +39,9 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   or decode is at risk).  See docs/dev/linux.md for turning on debug
   logging.
 - Ruff now runs as a CI Lint job (unused imports, unused variables,
-  and a few related checks) so those issues cannot grow unnoticed.
+  and a few related checks) so those issues cannot grow unnoticed. It
+  covers the whole program, including the signal-processing and
+  decoder-pipeline code.
 - **Under the hood: the signal processing is split into stages.**  The
   per-chunk receive processing (blanker, IQ buffer, channels, detection,
   waterfall) is now six separate, separately tested steps instead of one

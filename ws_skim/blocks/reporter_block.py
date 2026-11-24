@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .block import Block
-from .types import BlockConfig, Event, StreamClosed
+from .types import BlockConfig, Event
 
 log = logging.getLogger(__name__)
 

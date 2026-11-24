@@ -36,11 +36,6 @@ extend-exclude = [
     "tools",
     "fortran_bp_test",
     "MSK144",
-    # TODO: block-stream rewrite in progress; remove this exclusion when that work lands
-    "ws_skim/blocks",
-    "ws_skim/processing.py",
-    "ws_skim/engine.py",
-    "ws_skim/timebase.py",
 ]
 
 [tool.ruff.lint]

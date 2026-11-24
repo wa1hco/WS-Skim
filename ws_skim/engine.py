@@ -17,16 +17,14 @@
 from . import env as _ws_env
 import datetime
 import logging
-import os
 import queue
 import threading
 import time
 import weakref
-from pathlib import Path
 
 import numpy as np
 
-from .channelizer import design_channelizer_filter, make_channelizer_state, N_CHANNELS, CH_SAMPLE_RATE
+from .channelizer import design_channelizer_filter, make_channelizer_state, N_CHANNELS
 from .timebase import TimeBase
 # The block runtime (incl. the engine-bridge sink) is its own component now.
 from .block_pipeline import BlockPipeline, _make_engine_bridge_sink_class  # noqa: F401
@@ -45,7 +43,7 @@ _LIVE_ENGINES: weakref.WeakSet = weakref.WeakSet()
 
 # Phase 4 cut-over feature flag.  Semantics changed 2026-05-17:
 #
-#   ``MAP144_USE_BLOCKS=1``  → **block-primary mode** (Option 2).
+#   ``WS_SKIM_USE_BLOCKS=1``  → **block-primary mode** (Option 2).
 #       Legacy ``_process_iq_data`` runs only its noise blanker +
 #       channelizer + waterfall sections; the detect+decode hop loop
 #       is bypassed (see processing.py around the
@@ -56,7 +54,7 @@ _LIVE_ENGINES: weakref.WeakSet = weakref.WeakSet()
 #       ``engine._decode_queue`` so the existing GUI decode panel +
 #       PSKReporter + WSJT-X UDP + DXcluster reporting keep working.
 #
-#   ``MAP144_USE_BLOCKS=0`` (default) → legacy detect+decode owns the
+#   ``WS_SKIM_USE_BLOCKS=0`` (default) → legacy detect+decode owns the
 #       run, no Block runtime is started.  Used as a kill-switch
 #       during the cut-over debug window: flip back to 0 if the Block
 #       path misbehaves and the engine reverts to the historical path
@@ -89,7 +87,7 @@ class Engine:
 
     Phase 4 cut-over (option 1, shadow mode)
     ----------------------------------------
-    When ``self.use_blocks`` is True (set via ``MAP144_USE_BLOCKS=1`` env var
+    When ``self.use_blocks`` is True (set via ``WS_SKIM_USE_BLOCKS=1`` env var
     or directly by callers / tests), an internal Block runtime is started
     on first IQ tick and runs *alongside* the legacy DSP path.  Both
     consume the same IQ; the legacy path remains authoritative for GUI
@@ -101,7 +99,7 @@ class Engine:
     """
 
     # Class-level default.  ``__init__`` overrides from the env var so a
-    # process started with ``MAP144_USE_BLOCKS=1`` automatically enables
+    # process started with ``WS_SKIM_USE_BLOCKS=1`` automatically enables
     # shadow mode without any code change.
     use_blocks: bool = False
 
@@ -500,7 +498,9 @@ class Engine:
         try:
             self.blanker.reset(self)
         except Exception:
-            pass
+            # The blanker keeps its old state at the new rate — worth seeing.
+            log.warning("Engine: noise blanker reset failed after a rate change",
+                        exc_info=True)
         self._reset_period_state()
 
         self.fft_bin_axis_mhz = np.fft.fftshift(

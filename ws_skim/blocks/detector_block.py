@@ -82,7 +82,6 @@ from ..processing import (
     DETECT_THRESH_DB,
     _COINCIDENCE_MAX_CLUSTERS,
     _COINCIDENCE_SPAN_CH,
-    _DC_CH_SKIP,
     _DETECT_WINDOW,
     _EDGE_CH_SKIP,
     _HI_MASK,
@@ -99,8 +98,7 @@ from .types import BlockConfig, ChannelMetricRecord, Event, Record, StreamClosed
 # WSJT-X-faithful sq_det shadow logging (2026-05-16) — mirrors the same
 # additive observation layer in processing.py.  Computes the new sq_det
 # metric on the same channel window without affecting triggering.
-# Disable: MAP144_SHADOW_SQDET=0
-import os as _os
+# Disable: WS_SKIM_SHADOW_SQDET=0
 from ..sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
@@ -309,7 +307,6 @@ class DetectorBlock(Block):
     def tick(self) -> None:
         cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
         in_port = cfg.input_port_name
-        out_port = cfg.detection_port_name
         if in_port not in self.inputs:
             raise RuntimeError(
                 f"{self.name}: input port {in_port!r} not connected"
@@ -385,8 +382,6 @@ class DetectorBlock(Block):
     # --- Helpers: buffer maintenance ---------------------------------
 
     def _reset_after_gap(self, new_start_sample: int) -> None:
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
-        nch = cfg.n_channels
         self._ch_buf[:] = 0
         self._ch_buf_end = 0
         self._sync_buf[:] = 0
@@ -908,7 +903,7 @@ class DetectorBlock(Block):
 
         # ── SHADOW: WSJT-X-faithful sq_det metrics on the same window ────
         # Mirrors processing.py's per-launch shadow logging so both pipelines
-        # generate the same comparison data.  Disable: MAP144_SHADOW_SQDET=0.
+        # generate the same comparison data.  Disable: WS_SKIM_SHADOW_SQDET=0.
         # The sync window for the new sq_det() is the most recent NSPM samples
         # of the channel buffer.  detector_block keeps its own _sync_buf via
         # the parent class — same shape and update rule as legacy.

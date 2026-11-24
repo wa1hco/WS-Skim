@@ -82,12 +82,12 @@ from __future__ import annotations
 
 import logging
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-from ..detection import extract_and_decode
+from ..detection import extract_and_decode  # noqa: F401 — patch target; resolved via the module at call time
 from .block import Block
 from .types import BlockConfig, Event, Record, StreamClosed
 
@@ -624,7 +624,8 @@ class DecoderBlock(Block):
                     payload_extra={},
                 )
             except Exception:
-                pass
+                log.warning("%s: could not emit the error event for sample %d",
+                            self.name, det_evt.occurred_at_sample, exc_info=True)
         finally:
             self._decode_sem.release()
             with self._workers_lock:

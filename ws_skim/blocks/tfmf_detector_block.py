@@ -121,7 +121,6 @@ class TFMFDetectorBlock(Block):
 
         start_sample = int(self._buf_start_sample or 0)
         start_wall = float(self._buf_start_wall or 0.0)
-        rate = int(self._sample_rate or cfg.period_secs)  # rate already known
         now = time.time()
         out = self.outputs[out_port]
         for c in candidates:
