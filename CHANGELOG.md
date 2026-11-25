@@ -16,11 +16,9 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   ``tests/corpus/index.ods`` are gone (the CSV next to it is unchanged).
   The 2.2 MB GridTracker map file ``ws_skim/data/shapes.json`` is also
   no longer tracked — it was already listed as not for redistribution,
-  but it was still inside the installers.  The band map still uses that
-  file if you have GridTracker installed, or if you drop a copy into
-  ``ws_skim/data/`` yourself.  If you already have a clone, updating
-  will remove that file from your copy; keep a backup first if you were
-  using the one from the repo.
+  but it was still inside the installers.  If you already have a clone,
+  updating will remove that file from your copy.  Country outlines now
+  come from a public-domain file shipped with WS Skim (see Fixed).
 - **Unused documentation figures are no longer tracked.**  The corpus
   galleries under ``docs/figures/*_corpus/`` and ``*_single/``, and
   unused screenshots that no document or tool names, are out of the
@@ -87,6 +85,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   shouldn't see any difference.
 
 ### Fixed
+
+- **The band map draws country outlines on a fresh install.**  It now
+  ships a public-domain world outline (Natural Earth 1:110m countries),
+  so you no longer need GridTracker or a local copy of ``shapes.json``.
+  If you have GridTracker installed, or drop a copy of ``shapes.json``
+  into the data folder, that more detailed (state and province) map is
+  still used.
 
 - **New decoder pipeline: three fixes ahead of its live test.**  It no
   longer runs an MSK144 search while WS Skim is in FT8 or FT4 mode, it

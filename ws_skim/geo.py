@@ -22,8 +22,10 @@ engine.  Conventions:
 """
 from __future__ import annotations
 
+import gzip
 import json
 import math
+import os
 
 import numpy as np
 
@@ -241,12 +243,26 @@ def polylines_from_geojson(obj):
     return np.asarray(lons, dtype=float), np.asarray(lats, dtype=float)
 
 
+def bundled_basemap_path() -> str:
+    """Path to the Natural Earth 1:110m country outlines shipped with WS Skim."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "data", "world_110m.geojson")
+
+
 def load_basemap(path: str):
     """Load a coastline/border basemap GeoJSON -> (lons, lats); empty if the
-    file is missing or unparseable (the map just falls back to a graticule)."""
+    file is missing or unparseable (the map just falls back to a graticule).
+
+    ``.gz`` paths are accepted so a compressed override can be dropped in
+    without renaming it to ``.geojson``.
+    """
     try:
-        with open(path, encoding="utf-8") as f:
-            obj = json.load(f)
+        if path.endswith(".gz"):
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                obj = json.load(f)
+        else:
+            with open(path, encoding="utf-8") as f:
+                obj = json.load(f)
     except (OSError, ValueError):
         return np.asarray([], dtype=float), np.asarray([], dtype=float)
     return polylines_from_geojson(obj)

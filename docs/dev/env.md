@@ -26,7 +26,7 @@ warning stay in one place.
 | `JT9` | `ws_skim/detection.py` | Full path to `jt9` if it is not found automatically |
 | `OUTPUT_DIR` | `ws_skim/detection.py` | Override the output / captures directory (tests use this) |
 | `ADIF_GLOBS` | `ws_skim/band_map_window.py` | Local ADIF file globs for call-to-grid lookup |
-| `BASEMAP` | `ws_skim/band_map_window.py` | Path to a coastline / state-border GeoJSON basemap |
+| `BASEMAP` | `ws_skim/band_map_window.py` | Optional override path to a coastline / state-border GeoJSON basemap (default: the bundled Natural Earth file) |
 | `WSJTX_AUDIO` | `ws_skim/runtime.py` | Set to `0` to disable the WSJT-X audio export |
 | `WSJTX_DEVICE` | `ws_skim/wsjtx_audio_export.py` | PortAudio output device name (substring OK); comma-list for multiple ports |
 | `WSJTX_DEVICE_RF0` / `WSJTX_DEVICE_RF1` | `ws_skim/wsjtx_audio_export.py` | Per-port override of `WSJTX_DEVICE` |

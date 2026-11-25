@@ -194,6 +194,32 @@ grid plausibility. It is bundled for offline use and not refreshed
 automatically.
 
 
+## World outlines (Natural Earth)
+
+**Verified against upstream.** `ws_skim/data/world_110m.geojson` is the
+country-border geometry from Natural Earth 1:110m Cultural Vectors,
+Admin 0 – Countries, version 5.1.2. The upstream GeoJSON was retrieved
+2026-11-24 from
+<https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_110m_admin_0_countries.geojson>
+(838726 bytes, SHA-256
+`6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f`).
+The shipped file keeps those 177 country geometries unmodified and
+drops the attribute table except for each feature's `NAME`, so the
+file is about 252 KB. A short credit note is in
+`ws_skim/data/world_110m-CREDIT.txt`.
+
+**Verified against upstream.** Natural Earth's terms of use
+(<https://www.naturalearthdata.com/about/terms-of-use/>, and
+`LICENSE.md` in the v5.1.2 tree) state that the data is in the public
+domain, that no permission is needed, and that a credit is optional.
+The suggested credit is: "Made with Natural Earth. Free vector and
+raster map data @ naturalearthdata.com."
+
+The Band Map uses this file so country outlines appear on a fresh
+install. A local `shapes.json` or a GridTracker copy, if present, is
+still used instead. Those GridTracker files are not redistributed.
+
+
 ## WS Hub roster (needed-station logic and browser look)
 
 **Verified in this repository.** The browser roster in WS Skim copies

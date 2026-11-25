@@ -1,5 +1,6 @@
 """Unit tests for ws_skim/geo.py — pure geographic helpers."""
 import math
+import os
 
 import numpy as np
 import pytest
@@ -151,6 +152,38 @@ def test_polylines_from_geojson_nan_separated():
 def test_load_basemap_missing_file_is_empty():
     lons, lats = geo.load_basemap("/nonexistent/shapes.json")
     assert lons.size == 0 and lats.size == 0
+
+
+def test_bundled_basemap_loads_outlines():
+    """Shipped Natural Earth file yields country outlines with no extras."""
+    path = geo.bundled_basemap_path()
+    assert os.path.isfile(path)
+    lons, lats = geo.load_basemap(path)
+    finite_lon = lons[np.isfinite(lons)]
+    finite_lat = lats[np.isfinite(lats)]
+    assert finite_lon.size > 100
+    assert finite_lat.size == finite_lon.size
+    # World coverage: the Americas through Eurasia, both hemispheres.
+    assert finite_lon.min() < -50
+    assert finite_lon.max() > 50
+    assert finite_lat.min() < 0
+    assert finite_lat.max() > 40
+    # One NaN separator per ring; at least one ring per country.
+    assert int(np.isnan(lons).sum()) >= 177
+
+
+def test_load_basemap_gzip(tmp_path):
+    import gzip
+    import json
+    obj = {"type": "FeatureCollection",
+           "features": [{"geometry": {"type": "LineString",
+                                      "coordinates": [[0, 0], [1, 1]]}}]}
+    path = tmp_path / "mini.geojson.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        json.dump(obj, f)
+    lons, lats = geo.load_basemap(str(path))
+    assert lons[0] == 0 and lats[0] == 0
+    assert lons[1] == 1 and lats[1] == 1
 
 
 # --- simultaneity clustering ----------------------------------------------

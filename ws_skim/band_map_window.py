@@ -95,14 +95,29 @@ _PSKR_PATH = os.path.join(_DET_DIR, "pskr_spots.jsonl")
 _DECODES_PATH = os.path.join(_DET_DIR, "decodes.jsonl")
 _QRZ_CACHE_PATH = os.path.join(_DET_DIR, "qrz_grid_cache.json")
 
-# Coastline / state-border basemap GeoJSON.  Resolution order: MAP144_BASEMAP env
-# > repo-local ws_skim/data/shapes.json (drop the file here for zero-config on
-# any box — gitignored) > first existing OS-default GridTracker location > else
-# graticule-only.  GridTracker need NOT be installed; only the data file matters.
-_REPO_BASEMAP = os.path.join(_PROJ_ROOT, "ws_skim", "data", "shapes.json")
-_BASEMAP_PATH = _ws_env.getenv("BASEMAP") or next(
-    (p for p in [_REPO_BASEMAP] + _basemap_default_candidates() if os.path.exists(p)),
-    _basemap_default_candidates()[0])
+# Coastline / country-border basemap.  Resolution order: BASEMAP env
+# (developer override) > local ws_skim/data/shapes.json drop-in (gitignored) >
+# GridTracker shapes.json if installed (optional, more detailed state borders) >
+# the Natural Earth 1:110m file shipped in ws_skim/data/world_110m.geojson.
+# A fresh install therefore always has country outlines, with no extra files.
+_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+_LOCAL_BASEMAP = os.path.join(_DATA_DIR, "shapes.json")
+_BUNDLED_BASEMAP = os.path.join(_DATA_DIR, "world_110m.geojson")
+
+
+def basemap_path() -> str:
+    """Return the first usable basemap path (see the comment above)."""
+    env = _ws_env.getenv("BASEMAP")
+    if env:
+        return env
+    for candidate in (
+        _LOCAL_BASEMAP,
+        *_basemap_default_candidates(),
+        _BUNDLED_BASEMAP,
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return _BUNDLED_BASEMAP
 
 _MAX_AGE_S = 900.0          # 15-minute trailing window
 _RECENT_DAYS = 730          # ADIF grid newer than this is trusted; older = guess
@@ -133,7 +148,7 @@ def _project(latlons, lat0):
 def setup_band_map_window(self, view_action):
     """Build the Band Map panel window and start its update timer."""
     from .ui import _PanelWindow
-    from .visualizer import _SETTINGS
+    from .user_paths import SETTINGS as _SETTINGS
 
     win = _PanelWindow("WS Skim — Band Map", view_action, self, "band_map_geometry")
     win.setMinimumSize(640, 480)
@@ -207,7 +222,7 @@ def setup_band_map_window(self, view_action):
 
     # drawn items (created once; updated via setData each tick)
     # basemap first so it sits behind arcs; reprojected only when lat0 changes
-    win._bm_base_lon, win._bm_base_lat = geo.load_basemap(_BASEMAP_PATH)
+    win._bm_base_lon, win._bm_base_lat = geo.load_basemap(basemap_path())
     win._bm_basemap = plot.plot([], [], pen=pg.mkPen("#8a96a6", width=1),
                                 connect="finite")
     win._bm_base_drawn = False
