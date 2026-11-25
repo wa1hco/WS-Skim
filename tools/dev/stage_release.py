@@ -33,8 +33,13 @@ ROOT = Path(__file__).resolve().parents[2]
 EXCLUDE_TOP = {
     ".github", ".vscode", ".claude", ".gitignore", ".gitattributes",
     "docs", "tests", "CLAUDE.md", "ws-skim.code-workspace",
-    "experiments",
 }
+
+# Developer research trees under tools/ (tools/ itself still ships so
+# the Diagnostics A/B comparison tool is in an installed copy).
+EXCLUDE_PREFIXES = (
+    "tools/dev/experiments",
+)
 
 
 def app_version(root: Path = ROOT) -> str:
@@ -73,6 +78,10 @@ def stage(out: Path, root: Path = ROOT, tag: str = "") -> list[str]:
         members = [
             m for m in tar.getmembers()
             if m.name.split("/", 1)[0] not in EXCLUDE_TOP
+            and not any(
+                m.name == p or m.name.startswith(p + "/")
+                for p in EXCLUDE_PREFIXES
+            )
         ]
         try:
             tar.extractall(out, members=members, filter="data")

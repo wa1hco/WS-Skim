@@ -11,7 +11,7 @@ fallback — see ``_build_tfmf_display_surface``), and emits one
 
 Why a block, and block-only (never bolted onto the legacy path): the matched
 filter is *linear*, so unlike sq_det it needs no channelizer (squaring is what
-forced the channelizer; see ``ws_skim/gpu_tfmf`` and ``experiments/gpu_tfmf/README.md``).  In GPU mode
+forced the channelizer; see ``ws_skim/gpu_tfmf`` and ``tools/dev/experiments/gpu_tfmf/README.md``).  In GPU mode
 this block *replaces* ``Channelizer → Detector(sq+sync)`` rather than running
 beside it — the graph-builder topology switch is the next R4 slice.
 

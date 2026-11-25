@@ -84,6 +84,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / 'tools' / 'dev'))
 sys.path.insert(0, str(REPO))
 
 from experiments.detection_compare._filters import is_test_message  # noqa: E402

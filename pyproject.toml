@@ -27,11 +27,10 @@ pythonpath = [".", "tools/dev"]
 
 [tool.ruff]
 target-version = "py310"
-# tools/, docs/, and research trees are not gated.  Syntax issues there
-# do not block CI.
+# tools/ (including tools/dev/experiments/), docs/, and other research
+# trees are not gated.  Syntax issues there do not block CI.
 extend-exclude = [
     "vendor",
-    "experiments",
     "docs",
     "tools",
     "fortran_bp_test",

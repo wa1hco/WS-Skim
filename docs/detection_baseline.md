@@ -320,7 +320,7 @@ See §7 for sourcing.
     before quoting a TFMF detection floor as fact.
 - **FA model:** Rayleigh on the per-cell magnitude (verified
   empirically on AWGN to ~10% accuracy — see [TFMF README "False
-  alarm rate vs threshold"](../experiments/gpu_tfmf/README.md)).
+  alarm rate vs threshold"](../tools/dev/experiments/gpu_tfmf/README.md)).
   Per-cell `P_FA = exp(−ln(2)·10^(T_dB/10))`; total expected FAs =
   P_FA × N_cells.
 - **SNR estimate accuracy:** at signals well above threshold, the

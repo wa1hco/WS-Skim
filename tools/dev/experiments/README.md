@@ -1,0 +1,23 @@
+# Archived experiments
+
+These folders are research and measurement trees that are not part of
+the shipped program.  They used to live at the repository root under
+`experiments/`.
+
+The MSK144 time-frequency matched-filter library that the application
+imports is now in `ws_skim/gpu_tfmf/`.  `gpu_tfmf/` here keeps only
+the measurement, proof and sensitivity scripts, plus `synthetic.py`.
+
+The other trees are left as they were:
+
+- `detection_compare/` — decoder/detection curve measurements
+- `gpu_wideband_sync/` — wideband GPU sync experiments
+- `greedy_integration/` — greedy coherent-integration trials
+
+To run a script, from the repository root:
+
+    PYTHONPATH=tools/dev .venv/bin/python tools/dev/experiments/gpu_tfmf/benchmark.py
+
+`from experiments.…` imports work when `tools/dev` is on `PYTHONPATH`.
+pytest already adds that path.  None of these tests are in the default
+CI suite.

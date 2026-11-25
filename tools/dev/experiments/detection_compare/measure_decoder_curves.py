@@ -11,7 +11,7 @@ Methodology:
     4. Parse jt9 output; compare decoded message to truth.
     5. Count Pc = (correct decodes) / trials per (SNR, depth) bucket.
 
-Output: experiments/detection_compare/decoder_curves.csv
+Output: tools/dev/experiments/detection_compare/decoder_curves.csv
 """
 from __future__ import annotations
 

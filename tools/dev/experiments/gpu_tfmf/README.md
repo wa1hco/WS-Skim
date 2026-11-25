@@ -294,7 +294,7 @@ nvidia-smi   # confirm driver + CUDA version
 .venv/bin/python -c "import cupy as cp; print(cp.cuda.runtime.getDeviceCount(), 'GPU(s) visible')"
 
 # Run the (currently stub) sanity test:
-.venv/bin/pytest experiments/gpu_tfmf/test_tfmf.py -v
+.venv/bin/pytest tools/dev/experiments/gpu_tfmf/test_tfmf.py -v
 ```
 
 ## Suggested work sequence on the road

@@ -401,7 +401,7 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
     box + live A/B. Original spec: **Graph-builder `(mode, gpu)` topology switch.** Capability probe →
     topology: CPU-parity graph = `Channelizer → Detector(sq+sync)`; GPU-beat
     graph = `TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
-    linear, no intermod, per `experiments/gpu_tfmf/README.md`). Wire R4.1's
+    linear, no intermod, per `tools/dev/experiments/gpu_tfmf/README.md`). Wire R4.1's
     block into the graph here.
   - R4.3 ⬜ **Device-residency.** Keep IQ on the GPU across GPU blocks;
     host↔device transfer only at ingress (upload IQ) / egress (download the

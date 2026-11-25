@@ -16,7 +16,7 @@ Methodology (per docs/detection_test_protocol.md §4-§6):
        record whether it caught the ping within tolerance.
     3. Output CSV with per-trial detection results.
 
-Output: experiments/detection_compare/detection_curves.csv
+Output: tools/dev/experiments/detection_compare/detection_curves.csv
 
 Plot via plot_detection_curves.py.
 """

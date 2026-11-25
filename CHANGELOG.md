@@ -33,6 +33,11 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 ### Changed
 
 
+- **Research experiments moved out of the top level.**  The remaining
+  measurement and trial folders now live under
+  ``tools/dev/experiments/`` and are not included in the installers.
+  See the short README there.
+
 - **The GPU matched-filter detector is part of the program.**  The
   library used for MSK144 detection now lives in ``ws_skim/gpu_tfmf/``
   instead of ``experiments/``.  Installers no longer ship the

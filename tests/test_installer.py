@@ -79,6 +79,9 @@ def test_stage_excludes_developer_paths(tmp_path):
     for kept in ("ws_skim.py", "ws_skim", "scripts", "LICENSE",
                  "NOTICE", "requirements.txt"):
         assert kept in names, kept
+    assert not (out / "experiments").exists()
+    assert not (out / "tools" / "dev" / "experiments").exists()
+    assert (out / "tools" / "dev" / "ab_blocks.py").is_file()
     head = subprocess.check_output(
         ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
     assert (out / "BUILD").read_text().strip() == head
