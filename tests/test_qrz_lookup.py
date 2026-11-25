@@ -1,4 +1,4 @@
-"""Offline tests for tools/qrz_lookup.py — pure helpers, XML parsing, cache,
+"""Offline tests for tools/dev/qrz_lookup.py — pure helpers, XML parsing, cache,
 and the client path with the network mocked (real QRZ needs a subscription)."""
 import json
 import os
@@ -10,7 +10,7 @@ import pytest
 # which is not part of the application requirements.
 pytest.importorskip("requests")
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "tools", "dev"))
 import qrz_lookup as q  # noqa: E402
 
 NS = 'xmlns="http://xmldata.qrz.com"'

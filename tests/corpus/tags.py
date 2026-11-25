@@ -3,9 +3,9 @@
 """Controlled-vocabulary tags for the DSP-regression corpus.
 
 A *case* in the corpus is a 15-s period.  Each case carries zero or more
-tags from this module.  ``tools/select_stress_corpus.py`` applies these
+tags from this module.  ``tools/dev/select_stress_corpus.py`` applies these
 predicates while building ``tests/corpus/index.csv``; the audit tool
-``tools/audit_taxonomy.py`` reads the index and reports per-tag counts
+``tools/dev/audit_taxonomy.py`` reads the index and reports per-tag counts
 plus tag co-occurrence so the taxonomy can be refined without moving
 files.
 
@@ -42,7 +42,7 @@ from typing import Callable
 class Period:
     """A single 15-s window's worth of corpus inputs.
 
-    Built by ``tools/select_stress_corpus.py``.  Fields:
+    Built by ``tools/dev/select_stress_corpus.py``.  Fields:
 
     * ``period_ts``       — UTC datetime, floored to 15-s boundary
     * ``wsjtx_wav``       — path to ``yymmdd_HHMMSS.wav`` if present, else None

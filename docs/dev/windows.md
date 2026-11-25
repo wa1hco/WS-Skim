@@ -54,7 +54,7 @@ What `install.ps1` does (re-runnable, so it is also the update step):
 B210 **Python** bindings (`import uhd`) are not installed into `.venv`
 (there are no Windows pip wheels). For `run-router.bat` or a USRP
 source, also use either the offline B210 kit `env\`
-(`tools\install-b210.bat`) or `conda install -c conda-forge uhd`. The
+(`scripts\windows\install-b210.bat`) or `conda install -c conda-forge uhd`. The
 firmware and driver from `install.ps1` are required either way.
 
 ## Update

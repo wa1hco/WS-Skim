@@ -155,7 +155,7 @@ def parse_wsjtx(path: Path, on_progress=None, date_str=None):
             # decodes with non-boundary timestamps (e.g. 092914 dt=14.0)
             # to the NEXT period (09:29:15 instead of 09:29:00).
             # Diagnosed 2026-05-11 against WAV 260511_092900 via the
-            # corpus-regression tool (tools/wav_corpus_test.py).
+            # corpus-regression tool (tools/dev/wav_corpus_test.py).
             window_start = period_start(ts_period)
             ts = period_start(window_start + timedelta(seconds=float(dt_s)))
             results.append({

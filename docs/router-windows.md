@@ -53,13 +53,13 @@ This will:
 Standalone UHD/firmware only:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\Install-UhdWindows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\windows\Install-UhdWindows.ps1
 ```
 
 ### Option B — B210 install kit (offline / contest PC)
 
 Same kit used for MAP144. Details: `docs/ALPHA_NOTES.md` and
-`tools/kit-README.txt`.
+`scripts/windows/kit-README.txt`.
 
 1. Plug the B210 into a USB 3.0 port.
 2. Copy the kit folder to the PC (or leave it on a USB stick).
@@ -228,4 +228,4 @@ messages also print in the console window behind `scripts/windows/run-router.bat
 
 - Overview / Linux / architecture: [`router.md`](router.md)
 - B210 kit & UHD: [`ALPHA_NOTES.md`](ALPHA_NOTES.md)
-- Kit quick card: `tools/kit-README.txt`
+- Kit quick card: `scripts/windows/kit-README.txt`

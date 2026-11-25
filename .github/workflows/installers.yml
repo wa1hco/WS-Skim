@@ -20,7 +20,7 @@ on:
       - "scripts/**"
       - "packaging/**"
       - "tools/dev/stage_release.py"
-      - "tools/Install-UhdWindows.ps1"
+      - "scripts/windows/Install-UhdWindows.ps1"
       - "requirements.txt"
       - "ws_skim.py"
       - "ws_skim/__init__.py"

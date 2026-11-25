@@ -85,7 +85,7 @@ Total kit size: ~1.5 GB.  Fits on any USB stick.
 On a home machine with Miniconda + git installed, from the map144 repo root:
 
 ```powershell
-.\tools\build-b210-kit.ps1
+.\scripts\windows\build-b210-kit.ps1
 ```
 
 Output: `dist\map144-b210-kit-<gitSha>\` — copy this whole directory to a USB stick (or zip + upload as a GitHub release).

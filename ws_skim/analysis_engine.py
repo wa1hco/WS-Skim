@@ -203,7 +203,7 @@ def _analysis_freq_vs_time(iq: np.ndarray, sample_rate_hz: int,
                             ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Squared-FFT instantaneous carrier estimator on complex IQ.
 
-    Same algorithm as ``tools/measure_ping_freq_vs_time.py::_instantaneous_freq``
+    Same algorithm as ``tools/dev/measure_ping_freq_vs_time.py::_instantaneous_freq``
     but operates on the 48 kHz wideband IQ directly.  For each sliding
     window: square the IQ (multiplies all freqs by 2), FFT, find the two
     MSK tone images at 2·(f_calling ± 500 Hz), parabolic-interpolate each

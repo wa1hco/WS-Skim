@@ -83,7 +83,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{#PyW}"; Parameters: """{app}\ws_sk
 ; pause on failure; silent installs (CI) run hidden.
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\install.ps1"" -SkipUhd -PauseOnError"; WorkingDir: "{app}"; StatusMsg: "Setting up Python packages (this can take a few minutes)..."; Flags: waituntilterminated; Check: not WizardSilent
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\install.ps1"" -SkipUhd"; WorkingDir: "{app}"; StatusMsg: "Setting up Python packages..."; Flags: runhidden waituntilterminated; Check: WizardSilent
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\Install-UhdWindows.ps1"""; WorkingDir: "{app}"; StatusMsg: "Installing the Ettus UHD driver..."; Flags: waituntilterminated; Tasks: uhd
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows\Install-UhdWindows.ps1"""; WorkingDir: "{app}"; StatusMsg: "Installing the Ettus UHD driver..."; Flags: waituntilterminated; Tasks: uhd
 Filename: "{#PyW}"; Parameters: """{app}\ws_skim.py"""; WorkingDir: "{app}"; Description: "Start WS Skim"; Flags: postinstall nowait skipifsilent; Check: VenvReady
 
 [UninstallDelete]

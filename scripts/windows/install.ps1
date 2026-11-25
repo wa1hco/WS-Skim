@@ -20,7 +20,7 @@
 # install official CPython 3.12 for this user.
 #
 # Also installs Ettus UHD (WinUSB + B210 FPGA/FX3 firmware images) via
-# tools\Install-UhdWindows.ps1 unless -SkipUhd is passed.  That step needs
+# scripts\windows\Install-UhdWindows.ps1 unless -SkipUhd is passed.  That step needs
 # admin + internet the first time (~233 MB).  Python `import uhd` still
 # requires the B210 kit env\ or conda-forge uhd (no Windows pip wheels).
 
@@ -297,7 +297,7 @@ if (-not $installed) {
 if (-not $SkipUhd) {
     Write-Host ""
     Write-Host "Installing / verifying Ettus UHD + B210 firmware ..." -ForegroundColor Cyan
-    $uhdHelper = Join-Path $RepoDir 'tools\Install-UhdWindows.ps1'
+    $uhdHelper = Join-Path $RepoDir 'scripts\windows\Install-UhdWindows.ps1'
     if (-not (Test-Path -LiteralPath $uhdHelper)) {
         Write-Host "WARNING: $uhdHelper missing; skipping UHD install." -ForegroundColor Yellow
     } else {
@@ -307,8 +307,8 @@ if (-not $SkipUhd) {
         if ($uhdProc.ExitCode -ne 0) {
             Write-Host "WARNING: UHD / B210 firmware install failed (exit $($uhdProc.ExitCode))." -ForegroundColor Yellow
             Write-Host "  Router/B210 will not work until UHD is installed." -ForegroundColor Yellow
-            Write-Host "  Retry: powershell -ExecutionPolicy Bypass -File tools\Install-UhdWindows.ps1" -ForegroundColor Yellow
-            Write-Host "  Or use the offline kit: tools\install-b210.bat" -ForegroundColor Yellow
+            Write-Host "  Retry: powershell -ExecutionPolicy Bypass -File scripts\windows\Install-UhdWindows.ps1" -ForegroundColor Yellow
+            Write-Host "  Or use the offline kit: scripts\windows\install-b210.bat" -ForegroundColor Yellow
         }
     }
 } else {

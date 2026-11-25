@@ -212,7 +212,7 @@ def test_linux_uninstaller_keeps_recordings(tmp_path):
 def test_inno_script_references_existing_files():
     iss = (ROOT / "packaging/windows/ws-skim.iss").read_text(encoding="utf-8")
     for rel in ("scripts\\windows\\assets\\ws-skim.ico",
-                "scripts\\windows\\install.ps1", "tools\\Install-UhdWindows.ps1"):
+                "scripts\\windows\\install.ps1", "scripts\\windows\\Install-UhdWindows.ps1"):
         assert rel in iss, rel
         assert (ROOT / rel.replace("\\", "/")).is_file(), rel
     assert "OutputBaseFilename=WS-Skim-Setup" in iss

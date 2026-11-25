@@ -2447,7 +2447,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
     content_slide(prs, "Measuring Frequency vs Time", [
         (0, "Standard MS decoders (WSJT-X, jt9) report one frequency per decode"),
         (1, "No information about how the frequency changes during the burst"),
-        (0, "MAP144 tool:  tools/measure_ping_freq_vs_time.py"),
+        (0, "MAP144 tool:  tools/dev/measure_ping_freq_vs_time.py"),
         (1, "For each WSJT-X-saved WAV in a session corpus:"),
         (2, "Bandpass 600-2400 Hz — covers both MSK144 tones at 1000 and 2000 Hz"),
         (2, "Square the signal — tone pair becomes CW lines at 2000 Hz and 4000 Hz"),

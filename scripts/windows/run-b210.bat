@@ -6,7 +6,7 @@ REM   1. <repo>\env\python.exe   <- kit-installed portable env (preferred)
 REM   2. %USERPROFILE%\miniconda3\envs\map144\python.exe   <- dev-machine conda env
 REM Set UHD_IMAGES_DIR by looking for the Ettus install dir.
 REM
-REM See docs/ALPHA_NOTES.md for setup; tools/install-b210.ps1 for kit installer.
+REM See docs/ALPHA_NOTES.md for setup; scripts/windows/install-b210.ps1 for kit installer.
 
 setlocal
 cd /d "%~dp0..\.."
@@ -28,7 +28,7 @@ echo ERROR: no B210-capable Python env found. 1>&2
 echo   Looked for: 1>&2
 echo     %REPO%\env\python.exe 1>&2
 echo     %USERPROFILE%\miniconda3\envs\map144\python.exe 1>&2
-echo   Install via tools\install-b210.ps1 or follow docs\ALPHA_NOTES.md. 1>&2
+echo   Install via scripts\windows\install-b210.ps1 or follow docs\ALPHA_NOTES.md. 1>&2
 exit /b 1
 
 :env_found

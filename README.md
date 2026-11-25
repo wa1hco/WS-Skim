@@ -97,7 +97,7 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
   (**View → MAP65 Export**); see [CHANGELOG.md](CHANGELOG.md)
   (Unreleased).
 - Analysis and comparison tools, including `tools/dev/compare_decoders.py` and
-  other scripts under `tools/` and `tools/dev/`.
+  other scripts under `tools/dev/`.
 
 Published builds are on the
 [Releases](https://github.com/wa1hco/WS-Skim/releases) page; the one
@@ -148,7 +148,7 @@ Install and launch files live under `scripts/` (Linux) and
 
 Developer and analysis scripts live under `tools/dev/`
 (`analyze_*.py`, `compare_decoders.py`, `generate_msk144.py`, and
-others). B210/UHD install helpers stay under `tools/`.
+others). B210/UHD install helpers live under `scripts/windows/`.
 
 FlexRadio setup is in [docs/flexradio-setup.md](docs/flexradio-setup.md);
 SDRplay setup is in [docs/sdrplay-setup.md](docs/sdrplay-setup.md).

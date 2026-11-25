@@ -1,6 +1,6 @@
 # Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Single-letter shortcuts for fast annotation in tools/review_corpus.py.
+"""Single-letter shortcuts for fast annotation in tools/dev/review_corpus.py.
 
 Edit freely.  The review UI displays this mapping on screen and listens
 for the corresponding keypresses.  Case-sensitive: 'M' is distinct from
@@ -8,7 +8,7 @@ for the corresponding keypresses.  Case-sensitive: 'M' is distinct from
 
 A tag named here does NOT need to exist in :mod:`tests.corpus.tags`.  If
 absent there, the annotation creates an "undeclared" tag — visible in
-the gallery and surfaced by ``tools/audit_taxonomy.py`` as a promotion
+the gallery and surfaced by ``tools/dev/audit_taxonomy.py`` as a promotion
 candidate for the vocabulary.
 
 The starter set below maps to the description axes laid out for the

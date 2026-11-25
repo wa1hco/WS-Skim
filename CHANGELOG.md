@@ -32,6 +32,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Changed
 
+- **Developer scripts all live under** ``tools/dev/``.  Analysis and
+  measurement scripts that were at the top of ``tools/`` have moved
+  there.  The Windows B210 and UHD install helpers now live under
+  ``scripts/windows/`` with the other operator install scripts.
 
 - **Research experiments moved out of the top level.**  The remaining
   measurement and trial folders now live under

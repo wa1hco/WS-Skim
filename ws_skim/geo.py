@@ -61,7 +61,7 @@ def grid_to_latlon(grid: str) -> tuple:
 
 
 def latlon_to_grid(lat: float, lon: float, precision: int = 6) -> str:
-    """Decimal lat/lon -> Maidenhead locator (mirror of tools/qrz_lookup)."""
+    """Decimal lat/lon -> Maidenhead locator (mirror of tools/dev/qrz_lookup)."""
     lon = float(lon) + 180.0
     lat = float(lat) + 90.0
     A = ord("A")

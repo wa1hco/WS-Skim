@@ -911,7 +911,7 @@ footprint, Es/tropo = broad simultaneous regional footprint, aircraft = narrow
 moving footprint). Capture raw now, join offline later — consume the shared
 feeds exactly once.
 
-46. ✅ **PSKReporter MQTT spot logger** (landed 2026-06-03, `tools/pskr_logger.py`).
+46. ✅ **PSKReporter MQTT spot logger** (landed 2026-06-03, `tools/dev/pskr_logger.py`).
     Passive subscriber to the live feed (`mqtt.pskreporter.info:1883`, hosted by
     Tom M0LTE, data from N1DQ). Topic `pskr/filter/v2/{band}/{mode}/#`; defaults
     to 2 m + 6 m MSK144. Appends raw spot JSON (+ `_rx` local epoch, `_topic`) to
@@ -1019,7 +1019,7 @@ feeds exactly once.
     - **49d ⬜ Terminator-drift time-lapse** — activity longitude vs UTC should
       show the dawn band as a diagonal streak (operator prediction, in the data).
     - **49e ⬜ QRZ cache pre-warmer** (optional) — walk `decodes.jsonl`, look up
-      calls via `tools/qrz_lookup.py`, fill `qrz_grid_cache.json` for never-worked
+      calls via `tools/dev/qrz_lookup.py`, fill `qrz_grid_cache.json` for never-worked
       stations the ADIF index misses.
 
 ---

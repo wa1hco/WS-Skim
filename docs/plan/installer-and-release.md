@@ -51,7 +51,7 @@ Verified from the repo root:
 - The install scripts and the window title / About box say WS Skim.
   The Python package is `ws_skim` and the entry point `ws_skim.py`;
   `WS_SKIM_*` variables are read first, with `MAP144_*` as a fallback.
-- B210/UHD installers live under `tools/`.
+- B210/UHD installers live under `scripts/windows/`.
 - CI runs pytest on Python 3.10 and 3.12 (added in PR 1).
 
 ## Push policy
