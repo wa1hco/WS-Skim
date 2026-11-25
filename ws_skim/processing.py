@@ -377,7 +377,7 @@ def _build_tfmf_display_surface(iq_samples: np.ndarray):
         _repo = Path(__file__).resolve().parent.parent
         if str(_repo) not in _sys.path:
             _sys.path.insert(0, str(_repo))
-        from experiments.gpu_tfmf.sync_template import build_dual_sync_template
+        from ws_skim.gpu_tfmf.sync_template import build_dual_sync_template
         _TFMF_TEMPLATE_48K = build_dual_sync_template(_TFMF_DISP_FS_HZ)
 
     h = _TFMF_TEMPLATE_48K
@@ -391,7 +391,7 @@ def _build_tfmf_display_surface(iq_samples: np.ndarray):
 
     if _HAS_CUPY:
         # ── GPU path ──────────────────────────────────────────────────────
-        from experiments.gpu_tfmf.tfmf import (
+        from ws_skim.gpu_tfmf.tfmf import (
             compute_tf_surface_gpu, extract_candidates, TFMFConfig,
         )
         if _TFMF_TEMPLATE_48K_CP is None:
@@ -524,14 +524,14 @@ def _peak_pick_from_snr_db(snr_db_unshifted: np.ndarray,
                             threshold_db: float) -> list:
     """2-D local-max peak-pick on a precomputed SNR-dB surface.
 
-    Equivalent to ``experiments.gpu_tfmf.tfmf.extract_candidates_cpu`` but
+    Equivalent to ``ws_skim.gpu_tfmf.tfmf.extract_candidates_cpu`` but
     skips the duplicate magnitude / median computation by accepting them as
     inputs.  Saves ~1.9 s on the wideband 48 kHz surface.
 
     Inputs are un-shifted (fftfreq ordering) — same as extract_candidates_cpu.
     """
     from scipy.ndimage import maximum_filter as _mf
-    from experiments.gpu_tfmf.tfmf import (
+    from ws_skim.gpu_tfmf.tfmf import (
         Candidate, _parabolic_subpixel, _parabolic_freq_offset,
     )
 

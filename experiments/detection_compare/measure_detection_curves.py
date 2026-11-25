@@ -34,7 +34,8 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 from scipy.signal import decimate
 
-from experiments.gpu_tfmf import tfmf, sync_template, synthetic
+from ws_skim.gpu_tfmf import tfmf, sync_template
+from experiments.gpu_tfmf import synthetic
 from ws_skim.sq_det import sq_det, NSPM
 
 # Configuration

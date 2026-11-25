@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from experiments.gpu_tfmf import sync_template as _sync_template
+from ws_skim.gpu_tfmf import sync_template as _sync_template
 
 try:
     import cupy as cp                                 # type: ignore[import-not-found]

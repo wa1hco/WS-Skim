@@ -5,7 +5,7 @@
 Verifies the block mechanics — accumulate one period of wideband IQ, run the
 matched-filter compute, emit one Event per candidate with §3.5 period-anchored
 dual-clock stamps.  The TFMF compute itself is stubbed (its sensitivity is
-covered by experiments/gpu_tfmf); these tests own the block wiring.
+covered by ws_skim/gpu_tfmf); these tests own the block wiring.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from ws_skim.blocks.types import Record                      # noqa: E402
 from ws_skim.blocks.tfmf_detector_block import (             # noqa: E402
     TFMFDetectorBlock, TFMFDetectorBlockConfig,
 )
-from experiments.gpu_tfmf.tfmf import Candidate                 # noqa: E402
+from ws_skim.gpu_tfmf.tfmf import Candidate                 # noqa: E402
 
 RATE = 48000
 PERIOD_S = 0.1                       # tiny period so tests stay fast

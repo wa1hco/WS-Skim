@@ -74,9 +74,9 @@ def test_buildinfo_without_hash_is_plain_version(tmp_path):
 def test_stage_excludes_developer_paths(tmp_path):
     out = tmp_path / "stage"
     names = stage_release.stage(out)
-    for gone in ("docs", "tests", ".github", ".claude", "CLAUDE.md"):
+    for gone in ("docs", "tests", ".github", ".claude", "CLAUDE.md", "experiments"):
         assert gone not in names
-    for kept in ("ws_skim.py", "ws_skim", "experiments", "scripts", "LICENSE",
+    for kept in ("ws_skim.py", "ws_skim", "scripts", "LICENSE",
                  "NOTICE", "requirements.txt"):
         assert kept in names, kept
     head = subprocess.check_output(

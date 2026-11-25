@@ -1,3 +1,5 @@
+> The detector library (`tfmf.py`, `sync_template.py`) now lives in `ws_skim/gpu_tfmf/`. This folder keeps the measurement and proof scripts.
+
 # GPU TFMF matched-filter detector
 
 **Status:** scaffold — first concrete CuPy implementation is the TODO.

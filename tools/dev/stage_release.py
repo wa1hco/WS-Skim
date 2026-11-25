@@ -28,11 +28,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Top-level paths users never need.  experiments/ stays: processing.py
-# imports experiments.gpu_tfmf at runtime.
+# Top-level paths users never need.  The TFMF library now lives in
+# ws_skim/gpu_tfmf/, so experiments/ is developer-only.
 EXCLUDE_TOP = {
     ".github", ".vscode", ".claude", ".gitignore", ".gitattributes",
     "docs", "tests", "CLAUDE.md", "ws-skim.code-workspace",
+    "experiments",
 }
 
 

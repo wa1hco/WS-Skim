@@ -33,6 +33,11 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 ### Changed
 
 
+- **The GPU matched-filter detector is part of the program.**  The
+  library used for MSK144 detection now lives in ``ws_skim/gpu_tfmf/``
+  instead of ``experiments/``.  Installers no longer ship the
+  ``experiments/`` folder.
+
 - **Python 3.12 is the newest WS Skim will use.**  It needs Python 3.10,
   3.11 or 3.12 (`requires-python` in pyproject.toml is the one source
   of truth; the installers read it, and a check keeps CI in sync).
