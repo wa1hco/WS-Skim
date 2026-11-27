@@ -60,6 +60,7 @@ import numpy as np
 from scipy.signal import firwin, lfilter, resample_poly
 
 from . import costas_search as cs
+from . import modes as _modes
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ AUDIO_CENTER_HZ = 2500.0
 AUDIO_HALF_BW_HZ = 2400.0
 #: Real audio RMS in int16 counts (about -30 dBFS; strong signals still fit).
 WAV_RMS = 1000.0
-JT9_MODE_FLAG = {"FT8": "-8", "FT4": "-5"}
+JT9_MODE_FLAG = {m: _modes.jt9_flag(m) for m in _modes.PERIOD_MODES}
 JT9_DEPTH = 3
 #: jt9 searches this audio range in every section, not just around the
 #: candidates: jt9 fits its SNR baseline over -L..-H, so a narrow range around

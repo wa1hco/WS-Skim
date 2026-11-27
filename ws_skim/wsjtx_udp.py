@@ -32,6 +32,8 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import modes as _modes
+
 MAGIC = 0xADBCCBDA
 SCHEMA = 3
 # Schema 2 and 3 encode the field types we use identically.  WSJT-X starts
@@ -78,14 +80,17 @@ class ModeSpec:
     frequency_tolerance: int | None
 
 
+# Characters for modes in the shared mode table come from it.
+_CHAR = _modes.FAMILY_UDP_CHAR
+
 MODES: dict[str, ModeSpec] = {
-    "FT8":    ModeSpec("FT8",    "~", False, None, None),
-    "FT4":    ModeSpec("FT4",    "+", False, None, None),
-    "MSK144": ModeSpec("MSK144", "&", True,  15,   100),
-    "Q65":    ModeSpec("Q65",    ":", False, None, None),
-    "JT65":   ModeSpec("JT65",   "#", False, None, None),
+    "FT8":    ModeSpec("FT8",    _CHAR["FT8"], False, None, None),
+    "FT4":    ModeSpec("FT4",    _CHAR["FT4"], False, None, None),
+    "MSK144": ModeSpec("MSK144", _CHAR["MSK144"], True,  15,   100),
+    "Q65":    ModeSpec("Q65",    _CHAR["Q65"], False, None, None),
+    "JT65":   ModeSpec("JT65",   _CHAR["JT65"], False, None, None),
     "JT9":    ModeSpec("JT9",    "@", False, None, None),
-    "JT4":    ModeSpec("JT4",    "$", False, None, None),
+    "JT4":    ModeSpec("JT4",    _CHAR["JT4"], False, None, None),
     "FST4":   ModeSpec("FST4",   "`", False, None, None),
     "FST4W":  ModeSpec("FST4W",  "`", False, None, None),
 }

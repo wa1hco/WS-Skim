@@ -65,6 +65,8 @@ from typing import Sequence
 
 import numpy as np
 
+from . import modes as _modes
+
 # Spectrogram oversampling, as in WSJT-X sync8: 2 bins per tone, 4 hops per
 # symbol.  The Costas indexing below depends on these.
 FREQ_OSR = 2
@@ -125,8 +127,16 @@ class SyncSpec:
 
 # FT8: 79 symbols of 0.16 s, 8 tones at 6.25 Hz; three 7x7 Costas arrays at
 # symbols 0, 36, 72.
+def _timing(name: str) -> dict:
+    """Period, symbol length and tone count from the mode table."""
+    m = _modes.get(name)
+    return dict(name=m.name, period_s=m.period_s, symbol_s=round(1.0 / m.baud, 9),
+                n_tones=m.n_tones, n_symbols=m.n_symbols,
+                nominal_start_s=m.nominal_start_s)
+
+
 FT8 = SyncSpec(
-    name="FT8", period_s=15.0, symbol_s=0.16, n_tones=8, n_symbols=79,
+    **_timing("FT8"),
     costas=((3, 1, 4, 0, 6, 5, 2),) * 3, costas_pos=(0, 36, 72),
 )
 
@@ -136,7 +146,7 @@ FT8 = SyncSpec(
 # nominal_start_s = 0.5 is assumed to match jt9's FT4 DT = 0 (speculation:
 # verify against jt9 output on a real FT4 capture).
 FT4 = SyncSpec(
-    name="FT4", period_s=7.5, symbol_s=0.048, n_tones=4, n_symbols=103,
+    **_timing("FT4"),
     costas=((0, 1, 3, 2), (1, 0, 2, 3), (2, 3, 1, 0), (3, 2, 0, 1)),
     costas_pos=(0, 33, 66, 99),
     dt_min_s=-1.0, dt_max_s=1.0,

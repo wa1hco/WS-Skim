@@ -53,12 +53,13 @@ import numpy as np
 
 from . import costas_search as cs
 from . import ft8_decode
+from . import modes as _modes
 
 log = logging.getLogger(__name__)
 
 #: Modes the app can run in.  MSK144 is the original burst decoder.
-MODES = ("MSK144", "FT8", "FT4")
-DEFAULT_MODE = "MSK144"
+MODES = _modes.APP_MODES
+DEFAULT_MODE = _modes.DEFAULT_MODE
 
 #: IQ before the period start handed to the search (covers DT down to -2.5 s).
 HEAD_S = 2.0
@@ -112,7 +113,7 @@ class PeriodResult:
 
 #: Period modes, in the order they are listed and dispatched.  Any of them
 #: can run together from the one receiver.
-PERIOD_MODES = ("FT8", "FT4")
+PERIOD_MODES = _modes.PERIOD_MODES
 
 
 def is_period_mode(mode: str) -> bool:
