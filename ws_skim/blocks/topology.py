@@ -17,6 +17,9 @@ One place decides *which* Block graph runs and wires it:
     favour of TFMF-driven decodes waits for the R4.4 GPU-vs-CPU parity
     numbers and a live A/B (TODO R4.2/R4.4).
 
+Either graph can also carry a ``HistoryBlock`` on a third Tee output when
+``GraphSpec.history`` is set (averaging history; off by default).
+
 ``none``
     No MSK144 graph (FT8 / FT4 period modes, which run in ``ft8_engine``).
     Previously the block runtime ran an MSK144 graph even in FT8/FT4 mode.
@@ -69,6 +72,10 @@ class GraphSpec:
     #: Extra decode-event consumers, each ``(block, config)``; their input
     #: port must be ``config.input_port_name``.  The engine passes its bridge.
     decode_consumers: list[tuple[Any, Any]] = field(default_factory=list)
+    #: Optional :class:`~ws_skim.history_ring.HistoryRing` filled from the
+    #: cleaned IQ by a ``HistoryBlock`` on its own Tee output (averaging
+    #: modes).  None (default) leaves the graph exactly as before.
+    history: Any = None
 
 
 def build_graph(rt, spec: GraphSpec):
@@ -102,7 +109,8 @@ def build_graph(rt, spec: GraphSpec):
         blanker_name=spec.blanker_name, sample_rate_hz=sr,
         nb_factor=float(spec.nb_factor), get_timeout_s=0.05,
     ))
-    tee_outs = ["to_chan", "to_dec"] + (["to_tfmf"] if gpu else [])
+    tee_outs = (["to_chan", "to_dec"] + (["to_tfmf"] if gpu else [])
+                + (["to_hist"] if spec.history is not None else []))
     iq_tee = rt.add(TeeBlock("iq_tee"), TeeBlockConfig(
         input_port_name="iq_in", output_port_names=tee_outs, get_timeout_s=0.05,
     ))
@@ -150,6 +158,13 @@ def build_graph(rt, spec: GraphSpec):
     for i, (blk, cfg) in enumerate(added):
         rt.connect(dec_tee, f"to_c{i}", blk, cfg.input_port_name, **ev_kw)
     rt.connect(dec_tee, "to_sink", sink, "events", **ev_kw)
+
+    if spec.history is not None:
+        from .history_block import HistoryBlock, HistoryBlockConfig
+        hist = rt.add(HistoryBlock("history"), HistoryBlockConfig(
+            input_port_name="iq", history=spec.history, get_timeout_s=0.05,
+        ))
+        rt.connect(iq_tee, "to_hist", hist, "iq", **iq_kw)
 
     if gpu:
         from .tfmf_detector_block import TFMFDetectorBlock, TFMFDetectorBlockConfig

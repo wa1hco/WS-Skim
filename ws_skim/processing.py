@@ -1184,6 +1184,10 @@ def _stage_ring(self, blk: BlankedChunk, dual_pol: bool) -> None:
         self._iq_ring[pos:]                 = _ring_chunk[:first_n]
         self._iq_ring[:chunk_len - first_n] = _ring_chunk[first_n:]
     self._iq_ring_pos    = (pos + chunk_len) % ring_size
+    if getattr(self, '_history', None) is not None:
+        # Averaging history (only with a Q65 / JT65 / JT4 mode enabled).
+        from .history_ring import engine_history_write
+        engine_history_write(self, cleaned, self._iq_abs_sample)
     # ``_iq_abs_sample`` is the running IQ-ring sample counter; the sample→UTC
     # mapping is owned by ``self.timebase`` (anchored + re-paired at the top of
     # this method), not by a separate wall-clock anchor.  The old ``_iq_t0_wall``

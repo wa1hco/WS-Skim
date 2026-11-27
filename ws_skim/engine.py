@@ -386,6 +386,11 @@ class Engine:
         self._iq_ring = np.zeros((_ring_n, 2), dtype=np.complex64)
         self._iq_ring_pos = 0
         self._iq_abs_sample = 0
+        # Averaging history (history_ring.HistoryRing): allocated only when a
+        # Q65 / JT65 / JT4 mode is enabled (history_ring.configure_engine_history);
+        # None otherwise, so FT8 / FT4 / MSK144 runs carry no extra memory.
+        self._history = None
+        self._history_modes = ()
         # Dual-clock owner (block-stream-design §3.5).  Anchored to time.time()
         # and re-anchored on every source open (_timebase_anchor_pending) so a
         # WAV-relative anchor cannot leak into a live run (the 2026-05-31 "1970
@@ -491,6 +496,10 @@ class Engine:
         self._iq_ring_pos = 0
         self._iq_abs_sample = 0
         self._iq_ring_gen = getattr(self, "_iq_ring_gen", 0) + 1
+        if getattr(self, "_history", None) is not None:
+            from .history_ring import configure_engine_history
+            self._history = None                  # new rate: reallocate
+            configure_engine_history(self, self._history_modes)
         self._iq_gaps = []
         self._status_iq_hist = None
         self.timebase = TimeBase(self.sample_rate, period_secs=15.0)

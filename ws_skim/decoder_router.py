@@ -29,7 +29,9 @@ One :class:`DecoderRouter` call handles one T/R period:
    calls.  All failed JT65 / JT4 candidates are averaged (a few seconds of
    CPU each); for Q65 only the best :attr:`q65_average_max` failed
    candidates by score (a failing 5-file Q65-60 run costs 10-13 s).
-3. Results are deduplicated on (mode family, message, period).
+3. Each message is reported once, at its newest decode: per (mode family,
+   message) only the newest period is kept, and a message already reported
+   for that period or a later one is dropped.
 
 Runs go through a thread pool of at most half the CPU cores.
 
@@ -78,8 +80,9 @@ JT9_DEPTH = 3
 #: Wall-clock limit per jt9 run.  A failing 5-file Q65-60 run took 13 s.
 JT9_TIMEOUT_S = 60.0
 WAV_RMS = 1000.0
-#: Recent result keys remembered so a decode found again by the next
-#: period's average (which includes older files) is reported once.
+#: Messages remembered (with the newest period reported) so a decode found
+#: again by the next period's average, which re-reads older files, is not
+#: reported a second time.
 SEEN_KEYS = 4096
 
 # jt9 decode line: UTC (HHMM or HHMMSS), SNR, DT, audio Hz, mode char(s), rest.
@@ -122,8 +125,8 @@ class RouterDecode:
     candidate: Candidate | None = field(default=None, compare=False)
 
     @property
-    def dedupe_key(self) -> tuple:
-        return (self.family, self.message, round(self.period_start_utc))
+    def message_key(self) -> tuple:
+        return (self.family, self.message)
 
 
 AudioProvider = Callable[[Candidate, float], "np.ndarray | None"]
@@ -282,7 +285,7 @@ class DecoderRouter:
         self.q65_average_max = int(q65_average_max)
         self.depth = int(depth)
         self.average = bool(average)
-        self._seen: OrderedDict[tuple, None] = OrderedDict()
+        self._seen: OrderedDict[tuple, int] = OrderedDict()   # message -> newest period reported
 
     # The previous same-parity period starts, oldest first, ending at p0.
     def average_period_starts(self, mode: _modes.ModeSpec, period_start_utc: float) -> list[float]:
@@ -349,12 +352,26 @@ class DecoderRouter:
                             averaged=averaged and n > 1, n_avg=n, ap=ap, candidate=c)
 
     def _new_only(self, results: list[RouterDecode]) -> list[RouterDecode]:
+        """Each message once, at its newest decode.
+
+        Per (mode family, message) only the newest period is kept; a decode
+        is reported only if that message has not already been reported for
+        this period or a later one.  Between equal periods a single-period
+        decode beats an averaged one, then the higher SNR wins."""
+        best: dict[tuple, RouterDecode] = {}
+        for r in results:
+            k = r.message_key
+            b = best.get(k)
+            if b is None or (r.period_start_utc, not r.averaged, r.snr_db) > \
+                    (b.period_start_utc, not b.averaged, b.snr_db):
+                best[k] = r
         out = []
-        for r in sorted(results, key=lambda r: (r.averaged, -r.snr_db)):
-            k = r.dedupe_key
-            if k in self._seen:
+        for k, r in best.items():
+            last = self._seen.get(k)
+            if last is not None and last >= round(r.period_start_utc):
                 continue
-            self._seen[k] = None
+            self._seen[k] = round(r.period_start_utc)
+            self._seen.move_to_end(k)
             out.append(r)
         out.sort(key=lambda r: (r.period_start_utc, r.family, r.message))
         while len(self._seen) > SEEN_KEYS:

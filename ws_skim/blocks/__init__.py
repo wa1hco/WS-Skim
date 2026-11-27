@@ -42,6 +42,7 @@ from .detector_block import DetectorBlock, DetectorBlockConfig
 from .display_block import DisplayBlock, DisplayBlockConfig, DisplayState
 from .flex_source import FLEX_DAXIQ_FULL_SCALE, FlexSource, FlexSourceConfig
 from .graph import Runtime
+from .history_block import HistoryBlock, HistoryBlockConfig
 from .jsonl_sink import JsonlSink, JsonlSinkConfig
 from .noise_blanker_block import NoiseBlankerBlock, NoiseBlankerBlockConfig
 from .reporter_block import ReporterBlock, ReporterBlockConfig
@@ -78,6 +79,8 @@ __all__ = [
     "FLEX_DAXIQ_FULL_SCALE",
     "FlexSource",
     "FlexSourceConfig",
+    "HistoryBlock",
+    "HistoryBlockConfig",
     "JsonlSink",
     "JsonlSinkConfig",
     "NoiseBlankerBlock",

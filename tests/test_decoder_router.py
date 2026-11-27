@@ -182,7 +182,7 @@ def test_average_off_and_q65_cap_settable():
     assert [c[1] for c in fr.calls if c[4]] == [3]
 
 
-def test_dedupe_within_and_across_calls():
+def test_each_message_once_at_newest_decode():
     class Dup(FakeRunner):
         def run(self, mode, audio_hz, periods, depth, average, tolerance_hz=None):
             return [[(-20, 0.0, 1000, "CQ K1ABC FN42", 0, None)]] * len(periods)
@@ -190,9 +190,41 @@ def test_dedupe_within_and_across_calls():
     cands = [dr.Candidate("JT65A", 1000), dr.Candidate("JT65A", 1003)]
     out = r.decode_period(cands, audio_all, P0)
     assert [(o.message, o.period_start_utc) for o in out] == [("CQ K1ABC FN42", P0)]
-    assert r.decode_period(cands, audio_all, P0) == []
+    assert r.decode_period(cands, audio_all, P0) == []          # already reported
+    later = r.decode_period(cands, audio_all, P0 + 120)
+    assert [o.period_start_utc for o in later] == [P0 + 120]    # newer period: reported
     r.forget()
     assert len(r.decode_period(cands, audio_all, P0)) == 1
+
+
+def test_older_period_duplicates_suppressed():
+    class Newest(FakeRunner):
+        """Averaged run decodes the message in the 2nd and 4th of 5 files."""
+        def run(self, mode, audio_hz, periods, depth, average, tolerance_hz=None):
+            blocks = [[] for _ in periods]
+            if average:
+                blocks[1].append((-27, 0.0, 1000, "K1ABC W9XYZ EN37", 0, None))
+                blocks[3].append((-26, 0.0, 1000, "K1ABC W9XYZ EN37", 0, None))
+            return blocks
+    r = dr.DecoderRouter(Newest())
+    out = r.decode_period([dr.Candidate("JT4A", 1000)], audio_all, P0)
+    assert [(o.period_start_utc, o.n_avg) for o in out] == [(P0 - 120, 4)]
+    # Next same-parity period: the newest hit is now P0 (4th file), newer
+    # than the one reported, so it is reported; a repeat of the call is not.
+    nxt = r.decode_period([dr.Candidate("JT4A", 1000)], audio_all, P0 + 120)
+    assert [o.period_start_utc for o in nxt] == [P0]
+    assert r.decode_period([dr.Candidate("JT4A", 1000)], audio_all, P0 + 120) == []
+
+
+def test_single_beats_average_in_same_period():
+    class Both(FakeRunner):
+        def run(self, mode, audio_hz, periods, depth, average, tolerance_hz=None):
+            if average:
+                return [[] for _ in periods[:-1]] + [[(-24, 0.0, 1000, "CQ W9XYZ EN37", 0, 5)]]
+            return [[(-26, 0.0, 1000, "CQ W9XYZ EN37", 0, 1)]] if audio_hz == 1000 else [[]]
+    out = dr.DecoderRouter(Both()).decode_period(
+        [dr.Candidate("JT65A", 1000), dr.Candidate("JT65A", 1500)], audio_all, P0)
+    assert len(out) == 1 and not out[0].averaged
 
 
 def test_workers_capped_at_half_the_cores():
