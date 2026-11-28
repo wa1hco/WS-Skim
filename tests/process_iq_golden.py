@@ -98,6 +98,12 @@ def _summ(v):
 
 def _sha(a: np.ndarray) -> str:
     a = np.ascontiguousarray(a)
+    # Exact float bits vary with CPU SIMD (the box has AVX-512; GitHub's
+    # Ubuntu 24.04 runners do not), so hash a rounded copy.
+    if a.size and np.issubdtype(a.dtype, np.floating):
+        a = np.round(np.asarray(a, dtype=np.float64), 5)
+    elif a.size and np.issubdtype(a.dtype, np.complexfloating):
+        a = np.round(np.asarray(a, dtype=np.complex128), 5)
     return hashlib.sha1(a.view(np.uint8).tobytes() if a.size else b"").hexdigest()[:16]
 
 
