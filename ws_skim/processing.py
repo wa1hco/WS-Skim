@@ -1023,6 +1023,8 @@ def advance_iq_silence(self, n: int, rx_wall: float = 0.0) -> None:
     _zero_fill_iq(self, int(n))
     from .ft8_engine import maybe_dispatch_period
     maybe_dispatch_period(self)
+    from .average_dispatch import maybe_dispatch_averaging
+    maybe_dispatch_averaging(self)
 
 
 def _stage_source(self, iq_samples, timestamp_int, timestamp_frac) -> ChunkRecord:
@@ -1432,6 +1434,8 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
     # channelised samples instead of running the MSK144 detectors on them.
     # (A small gate, not a migration of this loop: FT8 has its own home in
     # ft8_engine and never touches the legacy detect/decode code.)
+    from .average_dispatch import maybe_dispatch_averaging
+    maybe_dispatch_averaging(self)
     if getattr(self, 'mode', 'MSK144') != 'MSK144':
         from .ft8_engine import maybe_dispatch_period
         maybe_dispatch_period(self)

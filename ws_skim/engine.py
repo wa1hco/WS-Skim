@@ -391,6 +391,11 @@ class Engine:
         # None otherwise, so FT8 / FT4 / MSK144 runs carry no extra memory.
         self._history = None
         self._history_modes = ()
+        # Modes the averaging hook should detect ("Q65-60A", …).  Empty by
+        # default: not a user setting (Mode menu is plan step 7).  The
+        # hook's other state (_average_busy, _average_router, …) is created
+        # on first use so the process_iq golden digest stays unchanged.
+        self.average_modes = ()
         # Dual-clock owner (block-stream-design §3.5).  Anchored to time.time()
         # and re-anchored on every source open (_timebase_anchor_pending) so a
         # WAV-relative anchor cannot leak into a live run (the 2026-05-31 "1970

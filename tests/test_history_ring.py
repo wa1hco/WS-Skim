@@ -215,6 +215,7 @@ def test_engine_has_no_history_by_default_and_gets_one_for_averaging():
     e.source_mode = "radio"
     assert e._history is None
     assert hr.configure_engine_history(e, ["FT8", "FT4"]) is None and e._history is None
+    e.average_modes = ("Q65-60A",)
     h = hr.configure_engine_history(e, ["FT8", "Q65-60A"])
     assert h is e._history and h.seconds >= 660 and h.nbytes == hr.memory_bytes(48_000)
     assert hr.configure_engine_history(e, ["Q65-30B"]) is h     # same size: kept
@@ -226,6 +227,7 @@ def test_engine_has_no_history_by_default_and_gets_one_for_averaging():
     assert h.abs_end == e._iq_abs_sample == 3 * 4096
     np.testing.assert_allclose(h.read(0, 3 * 4096), x, atol=1e-3 / 3000 * 8)
     assert h.sample_at(e.timebase.utc_at(4096)) == 4096
+    e.average_modes = ()
     hr.configure_engine_history(e, ["MSK144"])
     assert e._history is None
 
