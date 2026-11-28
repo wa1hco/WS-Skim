@@ -247,14 +247,20 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
     # Averaged modes (Q65, JT65): independent check marks that work with
     # any of the above.  They spot signals away from the main frequency and
     # keep 11 minutes of radio data to average over (a few hundred MB).
+    # One shared submode letter for every Q65 period, and one for JT65;
+    # the letter is part of the entry text so it is visible at a glance.
     mode_menu.addSeparator()
     self._average_actions = {}
+    self._submode_actions = {}
+    self._submode_menus = {}
     for entry in average_menu.MENU_MODES:
+        if entry == "JT65":
+            _add_submode_menu(self, mode_menu, "Q65")
         act = QtWidgets.QAction(entry, self, checkable=True)
-        act.setToolTip(average_menu.TIPS[entry] + AVERAGE_MEMORY_TIP)
         act.triggered.connect(lambda _c: _on_average_action(self))
         mode_menu.addAction(act)
         self._average_actions[entry] = act
+    _add_submode_menu(self, mode_menu, "JT65")
 
     # Diagnostics → Save FT8 period IQ (off by default, not remembered).
     if diag is not None:
@@ -343,23 +349,129 @@ def saved_average_modes(settings) -> tuple[str, ...]:
     return average_menu.normalize(settings.value(average_menu.SETTINGS_KEY, None))
 
 
+def saved_average_submodes(settings) -> dict[str, str]:
+    """Letters the operator has saved; families with no setting are omitted
+    so the band default still applies for those."""
+    return average_menu.saved_submodes(settings)
+
+
+def _add_submode_menu(self, mode_menu, family: str) -> None:
+    """A radio-group submenu of submode letters for ``family``."""
+    from PyQt5 import QtWidgets
+    sub = mode_menu.addMenu(f"{family} submode")
+    sub.setToolTipsVisible(True)
+    sub.setToolTip(average_menu.SUBMENU_TIPS[family])
+    group = QtWidgets.QActionGroup(self)
+    group.setExclusive(True)
+    acts = {}
+    for letter in average_menu.SUBMODES[family]:
+        act = QtWidgets.QAction(letter, self, checkable=True)
+        act.setActionGroup(group)
+        act.setToolTip(average_menu.SUBMODE_TIPS[family][letter])
+        act.triggered.connect(
+            lambda checked, f=family, L=letter: _on_submode_action(self, f, L)
+            if checked else None)
+        sub.addAction(act)
+        acts[letter] = act
+    self._submode_menus[family] = sub
+    self._submode_actions[family] = acts
+
+
 def _on_average_action(self) -> None:
     """A Q65 / JT65 menu click: each entry toggles on its own."""
     acts = getattr(self, "_average_actions", {})
     apply_average_modes(self, tuple(m for m, a in acts.items() if a.isChecked()))
 
 
+def _on_submode_action(self, family: str, letter: str) -> None:
+    """The operator picked a submode letter; save it and apply immediately."""
+    apply_average_submode(self, family, letter)
+
+
+def _effective_submodes(self) -> dict[str, str]:
+    """Letters to show: the saved choice, or the band default if none."""
+    freq = getattr(self, "calling_freq_mhz", None)
+    chosen = getattr(self, "average_submodes", {}) or {}
+    return {fam: average_menu.chosen_submode(fam, freq, chosen)
+            for fam in average_menu.SUBMODES}
+
+
+def _sync_average_labels(self) -> None:
+    """Put the letter in force on each period entry and submenu title."""
+    letters = _effective_submodes(self)
+    for entry, act in getattr(self, "_average_actions", {}).items():
+        letter = letters[average_menu.family_of(entry)]
+        act.setText(average_menu.entry_label(entry, letter))
+        act.setToolTip(average_menu.entry_tip(entry, letter) + AVERAGE_MEMORY_TIP)
+    for fam, menu in getattr(self, "_submode_menus", {}).items():
+        menu.setTitle(f"{fam} submode  {letters[fam]}")
+
+
+def _sync_submode_checks(self) -> None:
+    """Check the letter in force; signals blocked so a startup sync does
+    not look like a pick and write the band default into settings."""
+    letters = _effective_submodes(self)
+    for fam, acts in getattr(self, "_submode_actions", {}).items():
+        want = letters[fam]
+        for letter, act in acts.items():
+            on = letter == want
+            if act.isChecked() != on:
+                act.blockSignals(True)
+                act.setChecked(on)
+                act.blockSignals(False)
+
+
+def update_average_labels(self) -> None:
+    """Refresh submode letters after a band change.
+
+    The engine and the menu follow the new band only when the operator
+    has not yet picked a letter.  A saved choice is left alone.
+    """
+    if hasattr(self, "set_average_modes"):
+        self.set_average_modes(getattr(self, "average_menu", ()),
+                               getattr(self, "average_submodes", {}))
+    _sync_average_labels(self)
+    _sync_submode_checks(self)
+
+
 def apply_average_modes(self, modes, startup: bool = False) -> None:
     """Turn the averaged modes on or off in the engine, remember the choice,
-    and sync the check marks.  FT8 / FT4 / MSK144 are not touched."""
+    and sync the check marks.  FT8 / FT4 / MSK144 are not touched.
+
+    On startup the saved submode letters are applied too; they are not
+    rewritten unless the operator picks one.
+    """
     from .visualizer import _SETTINGS
     want = average_menu.normalize(modes)
+    if startup:
+        sub = saved_average_submodes(_SETTINGS)
+    else:
+        sub = dict(getattr(self, "average_submodes", {}) or {})
     if hasattr(self, "set_average_modes"):
-        want = self.set_average_modes(want)
+        want = self.set_average_modes(want, sub)
     _SETTINGS.setValue(average_menu.SETTINGS_KEY, average_menu.to_setting(want))
     for m, act in getattr(self, "_average_actions", {}).items():
         if act.isChecked() != (m in want):
             act.setChecked(m in want)
+    _sync_average_labels(self)
+    _sync_submode_checks(self)
+
+
+def apply_average_submode(self, family: str, letter: str) -> None:
+    """The operator picked ``letter`` for ``family``; it sticks across bands."""
+    from .visualizer import _SETTINGS
+    chosen = dict(getattr(self, "average_submodes", {}) or {})
+    chosen[family] = letter
+    if hasattr(self, "set_average_submodes"):
+        chosen = self.set_average_submodes(chosen)
+    elif hasattr(self, "set_average_modes"):
+        self.set_average_modes(getattr(self, "average_menu", ()), chosen)
+        chosen = dict(getattr(self, "average_submodes", chosen) or chosen)
+    key = average_menu.SUBMODE_KEYS.get(family)
+    if key:
+        _SETTINGS.setValue(key, chosen.get(family, letter))
+    _sync_average_labels(self)
+    _sync_submode_checks(self)
 
 
 def _on_mode_action(self, mode: str) -> None:

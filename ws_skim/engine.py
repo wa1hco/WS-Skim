@@ -392,13 +392,16 @@ class Engine:
         self._history = None
         self._history_modes = ()
         # Averaging modes the hook detects.  ``average_menu`` is the Mode
-        # menu's choice ("Q65-60", "JT65"; see set_average_modes) and
-        # ``average_modes`` the mode-table names it resolves to for the
-        # current band ("Q65-60A").  Both empty by default, so FT8 / FT4 /
-        # MSK144 behave as before.  The hook's other state (_average_busy,
-        # _average_router, …) is created on first use so the process_iq
-        # golden digest stays unchanged (tuples are not digested).
+        # menu's choice ("Q65-60", "JT65"; see set_average_modes),
+        # ``average_submodes`` the operator's letters ({"Q65": "C"}), and
+        # ``average_modes`` the mode-table names those resolve to
+        # ("Q65-60C").  Empty by default, so FT8 / FT4 / MSK144 behave as
+        # before; an empty submodes dict means "use the band default".
+        # The hook's other state (_average_busy, _average_router, …) is
+        # created on first use so the process_iq golden digest stays
+        # unchanged (tuples and dicts are not digested).
         self.average_menu = ()
+        self.average_submodes = {}
         self.average_modes = ()
         # Dual-clock owner (block-stream-design §3.5).  Anchored to time.time()
         # and re-anchored on every source open (_timebase_anchor_pending) so a
@@ -583,28 +586,66 @@ class Engine:
         if hasattr(self, "_ch_buf_v_end"):
             self._ch_buf_v_end = 0
 
-    def set_average_modes(self, menu_modes) -> tuple:
+    def set_average_modes(self, menu_modes, submodes=None) -> tuple:
         """Detect and average these Mode-menu entries (``("Q65-60", "JT65")``).
 
         Turns on the averaging hook and the history buffer for them; an
-        empty choice turns both off and frees the buffer.  The submode of
-        each follows the band (:mod:`ws_skim.average_menu`).  Independent of
-        FT8 / FT4 / MSK144.  Returns the entries now on.
+        empty choice turns both off and frees the buffer.  ``submodes`` is
+        the operator's letters (``{"Q65": "C", "JT65": "B"}``); omitted
+        families keep the current choice, and an empty dict means every
+        letter follows the band.  Independent of FT8 / FT4 / MSK144.
+        Returns the entries now on.  A submode change takes effect
+        immediately and clears that family's averaging state.
         """
         from . import average_menu as am
         want = am.normalize(menu_modes)
-        if want == self.average_menu:
+        if submodes is None:
+            chosen = dict(getattr(self, "average_submodes", {}) or {})
+        else:
+            chosen = am.normalize_submodes(submodes)
+        names = am.resolve(want, self.calling_freq_mhz, chosen)
+        if (want == self.average_menu
+                and chosen == getattr(self, "average_submodes", {})
+                and names == self.average_modes):
             return want
         log.info("Engine: averaging modes %s -> %s",
-                 "+".join(self.average_menu) or "off", "+".join(want) or "off")
+                 "+".join(self.average_modes) or "off", "+".join(names) or "off")
+        old_names = tuple(self.average_modes)
         self.average_menu = want
-        self.average_modes = am.resolve(want, self.calling_freq_mhz)
+        self.average_submodes = chosen
+        self.average_modes = names
         if not want:
             from . import history_ring as hr
             hr.configure_engine_history(self, ())
-            self._average_results = {}
-            self._average_result = None
+            self._clear_average_state()
+        elif names != old_names:
+            self._clear_average_state(keep=names)
         return want
+
+    def set_average_submodes(self, submodes) -> dict:
+        """Set the Q65 / JT65 submode letters; takes effect without a restart.
+
+        Families omitted from ``submodes`` go back to the band default.
+        Returns the letters now stored (empty if every family uses the
+        band default).
+        """
+        self.set_average_modes(self.average_menu, submodes)
+        return dict(self.average_submodes)
+
+    def _clear_average_state(self, keep=()) -> None:
+        """Drop router results that are no longer enabled (or all of them)."""
+        keep = set(keep or ())
+        results = getattr(self, "_average_results", None)
+        if results:
+            for k in list(results):
+                if k not in keep:
+                    results.pop(k, None)
+        rec = getattr(self, "_average_result", None)
+        if rec is not None and rec.get("mode") not in keep:
+            self._average_result = None
+        router = getattr(self, "_average_router", None)
+        if router is not None:
+            router.forget()
 
     def _reset_period_state(self) -> None:
         self._ft8_result = None

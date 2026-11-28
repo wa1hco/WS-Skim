@@ -48,9 +48,51 @@ def test_resolve_gives_table_names_the_detector_supports():
     assert am.resolve((), 144.1) == ()
 
 
+def test_chosen_submode_overrides_the_band_default():
+    sub = {"Q65": "C", "JT65": "A"}
+    assert am.chosen_submode("Q65", 144.1, sub) == "C"
+    assert am.chosen_submode("JT65", 1296.1, sub) == "A"      # would be C by band
+    assert am.table_name("Q65-60", 144.1, sub) == "Q65-60C"
+    assert am.table_name("JT65", 50.2, sub) == "JT65A"
+    assert am.resolve(("Q65-60", "JT65"), 144.1, sub) == ("Q65-60C", "JT65A")
+    # A family left out of the dict still follows the band.
+    assert am.resolve(("Q65-30", "JT65"), 144.1, {"Q65": "E"}) == ("Q65-30E", "JT65B")
+
+
+@pytest.mark.parametrize("raw, want", [
+    (None, {}),
+    ({}, {}),
+    ({"Q65": "c", "JT65": "B"}, {"Q65": "C", "JT65": "B"}),
+    ({"Q65": "Z", "JT65": "A", "FT8": "A"}, {"JT65": "A"}),
+    ({"q65": "D"}, {"Q65": "D"}),
+])
+def test_normalize_submodes(raw, want):
+    assert am.normalize_submodes(raw) == want
+
+
+def test_saved_submodes_ignores_missing_and_junk():
+    class S(dict):
+        def value(self, key, default=None, type=None):
+            return self.get(key, default)
+    assert am.saved_submodes(S()) == {}
+    assert am.saved_submodes(S(q65_submode="C", jt65_submode="")) == {"Q65": "C"}
+    assert am.saved_submodes(S(q65_submode="Z", jt65_submode="B")) == {"JT65": "B"}
+    assert am.SUBMODE_KEYS == {"Q65": "q65_submode", "JT65": "jt65_submode"}
+    assert am.SUBMODES["Q65"] == ("A", "B", "C", "D", "E")
+    assert am.SUBMODES["JT65"] == ("A", "B", "C")
+
+
+def test_entry_label_and_tip_include_the_letter():
+    assert am.entry_label("Q65-15", "C") == "Q65-15C"
+    assert am.entry_label("JT65", "B") == "JT65B"
+    tip = am.entry_tip("Q65-60", "E")
+    assert "60 s" in tip and "submode E" in tip and "widest" in tip.lower()
+
+
 def test_menu_name_inverts_table_name():
     for m in am.MENU_MODES:
         assert am.menu_name(am.table_name(m, 1296.1)) == m
+        assert am.menu_name(am.table_name(m, 1296.1, {"Q65": "E", "JT65": "A"})) == m
         assert am.menu_name(m) == m
 
 
@@ -64,7 +106,7 @@ def _engine(**kw):
 
 def test_engine_defaults_are_off():
     e = _engine()
-    assert e.average_menu == () and e.average_modes == ()
+    assert e.average_menu == () and e.average_modes == () and e.average_submodes == {}
     assert ad.enabled_average_modes(e) == ()
     assert e._history is None
 
@@ -93,12 +135,41 @@ def test_set_average_modes_ignores_unknown_and_is_idempotent():
     assert e._history is ring
 
 
-def test_submode_follows_a_band_change_while_running():
+def test_submode_follows_a_band_change_only_when_unset():
     e = _engine()
     e.set_average_modes(("Q65-60",))
+    assert e.average_submodes == {}
     assert ad.enabled_average_modes(e) == ("Q65-60A",)
     e.calling_freq_mhz = 1296.1
-    assert ad.enabled_average_modes(e) == ("Q65-60C",)
+    assert ad.enabled_average_modes(e) == ("Q65-60C",)   # still the band default
+
+
+def test_chosen_submode_sticks_across_a_band_change():
+    e = _engine()
+    e.set_average_modes(("Q65-60", "JT65"), {"Q65": "C", "JT65": "A"})
+    assert e.average_modes == ("Q65-60C", "JT65A")
+    assert ad.enabled_average_modes(e) == ("Q65-60C", "JT65A")
+    e.calling_freq_mhz = 1296.1
+    assert ad.enabled_average_modes(e) == ("Q65-60C", "JT65A")
+    # A later set without submodes keeps the stored letters.
+    e.set_average_modes(("Q65-60", "JT65"))
+    assert e.average_modes == ("Q65-60C", "JT65A")
+
+
+def test_changing_submode_updates_names_without_restart_and_clears_state():
+    e = _engine()
+    e.set_average_modes(("Q65-60", "JT65"), {"Q65": "A", "JT65": "B"})
+    ad.maybe_dispatch_averaging(e)
+    ring = e._history
+    e._average_results = {"Q65-60A": {"mode": "Q65-60A"}, "JT65B": {"mode": "JT65B"}}
+    e._average_result = {"mode": "Q65-60A"}
+    assert e.set_average_submodes({"Q65": "C", "JT65": "B"}) == {"Q65": "C", "JT65": "B"}
+    assert e.average_modes == ("Q65-60C", "JT65B")
+    assert ad.enabled_average_modes(e) == ("Q65-60C", "JT65B")
+    assert e._history is ring                                 # buffer stays
+    assert "Q65-60A" not in e._average_results                # old Q65 result gone
+    assert "JT65B" in e._average_results
+    assert e._average_result is None
 
 
 def test_average_modes_do_not_touch_the_period_modes():

@@ -38,11 +38,14 @@ def _window_class():
         calling_freq_mhz = 144.174
         sample_rate = 48_000
         average_menu = ()
+        average_submodes = {}
         average_modes = ()
         _history = None
         _history_modes = ()
         _ft8_result = None
         set_average_modes = Engine.set_average_modes
+        set_average_submodes = Engine.set_average_submodes
+        _clear_average_state = Engine._clear_average_state
 
         def set_mode(self, m):
             self.mode = m
@@ -92,15 +95,30 @@ def _checked(acts):
 
 
 def test_menu_lists_q65_and_jt65_below_ft8_ft4_and_no_jt4(qapp, monkeypatch):
-    eng = _build(monkeypatch, _Settings(mode="FT8"))
+    # 2 m, no saved letters: Q65 defaults to A, JT65 to B.
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
     try:
         texts = _menu_texts(eng)
-        assert texts == ["MSK144", "-", "FT8", "FT4", "-", "Q65-15", "Q65-30", "Q65-60", "JT65"]
+        assert texts == ["MSK144", "-", "FT8", "FT4", "-",
+                         "Q65-15A", "Q65-30A", "Q65-60A", "Q65 submode  A",
+                         "JT65B", "JT65 submode  B"]
         assert not any("JT4" in t for t in texts)
         for act in eng._average_actions.values():
             assert act.isCheckable() and not act.isChecked() and act.isEnabled()
             assert "11 minutes" in act.toolTip()
-        assert eng._average_actions["Q65-60"].toolTip().startswith("Q65 with 60 s periods")
+        tip = eng._average_actions["Q65-60"].toolTip()
+        assert tip.startswith("Q65 with 60 s periods") and "submode A" in tip
+        q_acts = eng._submode_actions["Q65"]
+        assert list(q_acts) == list("ABCDE")
+        assert q_acts["A"].isChecked() and not q_acts["C"].isChecked()
+        assert q_acts["A"].actionGroup() is q_acts["E"].actionGroup()
+        assert q_acts["A"].actionGroup().isExclusive()
+        j_acts = eng._submode_actions["JT65"]
+        assert list(j_acts) == list("ABC") and j_acts["B"].isChecked()
+        # The band default is shown, but not written until the operator picks it.
+        assert "q65_submode" not in settings and "jt65_submode" not in settings
+        assert eng.average_submodes == {}
     finally:
         _teardown(eng)
 
@@ -188,3 +206,82 @@ def test_existing_mode_settings_unchanged_by_average_choice(qapp, monkeypatch):
         assert ft8_window.saved_modes(settings) == ("FT8",)
     finally:
         _teardown(eng)
+
+
+
+def test_picking_a_submode_saves_it_and_updates_the_engine(qapp, monkeypatch):
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
+    try:
+        eng._average_actions["Q65-60"].trigger()
+        eng._average_actions["JT65"].trigger()
+        assert eng.average_modes == ("Q65-60A", "JT65B")     # 2 m defaults
+        eng._submode_actions["Q65"]["C"].trigger()
+        assert settings["q65_submode"] == "C"
+        assert "jt65_submode" not in settings                 # JT65 still default
+        assert eng.average_submodes == {"Q65": "C"}
+        assert eng.average_modes == ("Q65-60C", "JT65B")
+        assert _menu_texts(eng)[5:9] == ["Q65-15C", "Q65-30C", "Q65-60C", "Q65 submode  C"]
+        assert eng._average_actions["Q65-60"].isChecked()
+        eng._submode_actions["JT65"]["A"].trigger()
+        assert settings["jt65_submode"] == "A"
+        assert eng.average_modes == ("Q65-60C", "JT65A")
+        assert eng._average_actions["JT65"].text() == "JT65A"
+        assert "submode C" in eng._average_actions["Q65-15"].toolTip()
+    finally:
+        _teardown(eng)
+
+
+def test_saved_submode_comes_back_and_ignores_the_band(qapp, monkeypatch):
+    settings = _Settings(mode="FT8", average_modes="Q65-60,JT65",
+                         q65_submode="E", jt65_submode="A")
+    eng = _build(monkeypatch, settings)
+    try:
+        # 2 m would default to Q65 A / JT65 B; the saved letters win.
+        assert eng.average_modes == ("Q65-60E", "JT65A")
+        assert eng.average_submodes == {"Q65": "E", "JT65": "A"}
+        assert _menu_texts(eng)[5:] == [
+            "Q65-15E", "Q65-30E", "Q65-60E", "Q65 submode  E",
+            "JT65A", "JT65 submode  A",
+        ]
+        assert eng._average_actions["Q65-60"].isChecked()
+        assert eng._submode_actions["Q65"]["E"].isChecked()
+        assert eng._submode_actions["JT65"]["A"].isChecked()
+        # A band change does not move a saved letter.
+        eng.calling_freq_mhz = 1296.1
+        ft8_window.update_average_labels(eng)
+        assert eng.average_modes == ("Q65-60E", "JT65A")
+        assert eng._average_actions["Q65-60"].text() == "Q65-60E"
+        assert settings["q65_submode"] == "E" and settings["jt65_submode"] == "A"
+    finally:
+        _teardown(eng)
+
+
+def test_band_default_moves_only_when_no_letter_is_saved(qapp, monkeypatch):
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
+    try:
+        assert eng._average_actions["Q65-15"].text() == "Q65-15A"
+        assert eng._average_actions["JT65"].text() == "JT65B"
+        eng.calling_freq_mhz = 1296.1
+        ft8_window.update_average_labels(eng)
+        assert eng._average_actions["Q65-15"].text() == "Q65-15C"
+        assert eng._average_actions["JT65"].text() == "JT65C"
+        assert "q65_submode" not in settings
+        # Picking the (current) default still saves it, so a later QSY sticks.
+        # trigger() on an already-checked radio may not fire, so apply directly.
+        ft8_window.apply_average_submode(eng, "Q65", "C")
+        assert settings["q65_submode"] == "C"
+        eng.calling_freq_mhz = 50.276
+        ft8_window.update_average_labels(eng)
+        assert eng._average_actions["Q65-15"].text() == "Q65-15C"
+        assert eng._average_actions["JT65"].text() == "JT65A"   # JT65 still unset
+    finally:
+        _teardown(eng)
+
+
+def test_saved_average_submodes_helper():
+    assert ft8_window.saved_average_submodes(_Settings()) == {}
+    assert ft8_window.saved_average_submodes(_Settings(q65_submode="C")) == {"Q65": "C"}
+    assert ft8_window.saved_average_submodes(
+        _Settings(q65_submode="Z", jt65_submode="b")) == {"JT65": "B"}

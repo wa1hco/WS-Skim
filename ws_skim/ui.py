@@ -1312,8 +1312,9 @@ def on_band_changed(self, idx: int):
     _VS.setValue(band_setting_key(getattr(self, 'mode', 'MSK144')), freq)
 
     # Mode → MSK144 is offered only on 6 m, 2 m and 1.25 m.
-    from .ft8_window import update_msk144_action
+    from .ft8_window import update_msk144_action, update_average_labels
     update_msk144_action(self)
+    update_average_labels(self)
     # Tuner 2's default band follows Tuner 1 until one is picked.
     from .rx2_controls import refresh_bands
     refresh_bands(self)
