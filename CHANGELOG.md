@@ -115,6 +115,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **Q65, JT65 and JT4 counts on the status page.**  When one of those modes
+  is ticked, a compact Q65 / JT65 / JT4 row shows how many signals were
+  found and how many decoded in the last period, for example
+  ``Q65-60A 1/4 · JT4F 0/2``.  Hover the row for the running totals since
+  you ticked the mode.  The row is hidden when none of those modes are on.
+
 - **JT4 in the Mode menu.**  Mode → JT4 turns on JT4 detection for 60 s
   periods, next to Q65 and JT65, with a JT4 submode menu for A to G.  Pick
   the letter that matches the tone spacing you use; until you pick one, the

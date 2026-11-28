@@ -192,3 +192,27 @@ def test_detect_router_jt9_end_to_end_jt4():
     assert detected >= 3, f"detector found the {snr:.0f} dB JT4A in only {detected} of 4 periods"
     assert found, "router should decode the JT4A (averaged if no single period does)"
     assert abs(found[-1].audio_hz - cand0.audio_hz) < 15
+
+
+def test_counts_follow_each_published_period_and_drop_when_cleared():
+    from ws_skim.engine import Engine
+    e = Engine(center_freq_mhz=144.174, calling_freq_mhz=144.174,
+               sample_rate=48_000, fft_size=2048)
+    e.use_blocks = False
+    e.set_average_modes(("Q65-60", "JT4"), {"Q65": "A", "JT4": "F"})
+    assert ad.counts(e) == [
+        ad.ModeCounts("Q65-60A"),
+        ad.ModeCounts("JT4F"),
+    ]
+    ad._publish(e, "Q65-60A", ["x", "y"], ["a", "b", "c", "d"], P0, 0.1, 1.0)
+    ad._publish(e, "JT4F", [], ["a"], P0, 0.1, 1.0)
+    ad._publish(e, "Q65-60A", ["z"], ["a", "b"], P0 + 60, 0.1, 1.0)
+    got = {c.mode: c for c in ad.counts(e)}
+    assert got["Q65-60A"] == ad.ModeCounts("Q65-60A", 2, 1, 6, 3, 2)
+    assert got["JT4F"] == ad.ModeCounts("JT4F", 1, 0, 1, 0, 1)
+    # Dropping a mode forgets its running counts; the other mode stays.
+    e.set_average_modes(("JT4",))
+    assert ad.counts(e) == [ad.ModeCounts("JT4F", 1, 0, 1, 0, 1)]
+    e.set_average_modes(())
+    assert ad.counts(e) == []
+    assert getattr(e, "_average_count_log", {}) == {}

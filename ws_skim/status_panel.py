@@ -58,6 +58,10 @@ ROWS = (
                                  "(USRP B210 only)."),
     ("decodes", "Decodes", "Decodes per minute for each mode over the last minute "
                            "(MSK144: decodes in the last 10 minutes)."),
+    ("averaging", "Q65 / JT65 / JT4", "Detections offered to the decoder, and messages "
+                                      "decoded, for each ticked Q65, JT65 or JT4 mode.  "
+                                      "The numbers are the last period (decoded / found); "
+                                      "hover for the running totals."),
     ("filtered", "Filtered", "FT8/FT4 decodes set aside as false since start "
                              "(kept in rejected.jsonl in the output folder)."),
     ("udp", "WSJT-X UDP", "Decodes sent as WSJT-X UDP messages to WS Hub, GridTracker, "
@@ -130,6 +134,28 @@ def iq_health(eng, now: float | None = None) -> tuple[str, str]:
     if src == "wav":
         return text + " (replay)", OK
     return text, OK if pct >= 95.0 else WARN if pct >= 50.0 else ERR
+
+
+def averaging_text(eng) -> tuple[str, str, str]:
+    """Last-period decoded/found counts, or ``off`` when none are ticked."""
+    from . import average_dispatch as ad
+    items = ad.counts(eng)
+    if not items:
+        return "off", OFF, ""
+    if not any(c.periods for c in items):
+        return "waiting for first period", WARN, (
+            "A count appears after the first period of each ticked mode ends.")
+    parts, tips = [], []
+    for c in items:
+        if c.last_found is None:
+            parts.append(f"{c.mode} —")
+        else:
+            parts.append(f"{c.mode} {c.last_decoded}/{c.last_found}")
+        unit = "period" if c.periods == 1 else "periods"
+        tips.append(f"{c.mode}: {c.decoded} decoded of {c.found} found in {c.periods} {unit}")
+    level = OK if any((c.last_decoded or 0) > 0 for c in items) else WARN
+    return (" · ".join(parts), level,
+            "Last period, decoded / found.  Since start: " + "; ".join(tips) + ".")
 
 
 def decodes_text(eng) -> tuple[str, str]:
@@ -246,6 +272,8 @@ def status_rows(eng, now: float | None = None) -> dict[str, Row]:
     rows["audio"] = Row("audio", a_txt, a_level, a_tip)
     d_txt, d_level = decodes_text(eng)
     rows["decodes"] = Row("decodes", d_txt, OFF if src == "idle" else d_level)
+    av_txt, av_level, av_tip = averaging_text(eng)
+    rows["averaging"] = Row("averaging", av_txt, av_level, av_tip)
     f_txt, f_level, f_tip = filtered_text(eng)
     rows["filtered"] = Row("filtered", f_txt, f_level, f_tip)
     rows.update(reporting_rows(getattr(eng, "reporter", None)))
@@ -390,7 +418,7 @@ def update_status_panel(self, now: float | None = None) -> None:
             f"\n\nStatus: {LEVEL_WORDS[row.level]}"
         for x in (dot, name, value):
             x.setToolTip(full)
-        visible = not (key in ("channels", "tuner2") and row.level == OFF)
+        visible = not (key in ("channels", "tuner2", "averaging") and row.level == OFF)
         for x in (dot, name, value):
             x.setVisible(visible)
 

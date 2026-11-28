@@ -643,6 +643,11 @@ class Engine:
         rec = getattr(self, "_average_result", None)
         if rec is not None and rec.get("mode") not in keep:
             self._average_result = None
+        log = getattr(self, "_average_count_log", None)
+        if log:
+            for k in list(log):
+                if k not in keep:
+                    log.pop(k, None)
         router = getattr(self, "_average_router", None)
         if router is not None:
             router.forget()

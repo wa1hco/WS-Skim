@@ -38,7 +38,9 @@ Results land on ``eng._average_results[mode]`` as a list of
 :class:`~ws_skim.decoder_router.RouterDecode` (and ``eng._average_result``
 is the most recent), and every decode goes out the way FT8 / FT4 / MSK144
 decodes do (:mod:`ws_skim.average_output`: decode panel, Roster, Band
-Activity, Band Map, WSJT-X UDP).
+Activity, Band Map, WSJT-X UDP).  Each finished period is also counted
+on ``eng._average_count_log`` for the status panel (detections offered
+to the decoder, and messages decoded).
 """
 from __future__ import annotations
 
@@ -46,6 +48,7 @@ import logging
 import math
 import threading
 import time
+from dataclasses import dataclass
 
 
 from . import average_menu as _menu
@@ -62,6 +65,42 @@ HEAD_S = 2.0
 TAIL_S = 2.0
 #: Skip a period when less than this share of it is in the history ring.
 MIN_REAL_FRACTION = 0.6
+
+
+#: Keep about an hour of 15 s periods (and longer for 60 s modes).
+_COUNT_KEEP = 240
+
+
+@dataclass(frozen=True)
+class ModeCounts:
+    """Last-period and running counts for one averaging mode."""
+    mode: str
+    last_found: int | None = None
+    last_decoded: int | None = None
+    found: int = 0
+    decoded: int = 0
+    periods: int = 0
+
+
+def counts(eng) -> list[ModeCounts]:
+    """Per enabled averaging mode: detections offered to the decoder
+    (``found``) and messages it returned (``decoded``), for the last
+    period and as a running total.  ``last_*`` are None until that mode
+    has finished a period."""
+    log = getattr(eng, "_average_count_log", None) or {}
+    out = []
+    for mode in enabled_average_modes(eng):
+        entries = log.get(mode) or []
+        last = entries[-1] if entries else None
+        out.append(ModeCounts(
+            mode,
+            None if last is None else last[1],
+            None if last is None else last[2],
+            sum(e[1] for e in entries),
+            sum(e[2] for e in entries),
+            len(entries),
+        ))
+    return out
 
 
 def enabled_average_modes(eng) -> tuple[str, ...]:
@@ -222,6 +261,10 @@ def _publish(eng, mode, decodes, cands, p0, detect_s, frac) -> None:
     results = _state(eng, "_average_results")
     results[mode] = rec
     eng._average_result = rec
+    entries = _state(eng, "_average_count_log").setdefault(mode, [])
+    entries.append((p0, len(cands), len(decodes)))
+    if len(entries) > _COUNT_KEEP:
+        del entries[:-_COUNT_KEEP]
 
 
 def _state(eng, name: str) -> dict:

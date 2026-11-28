@@ -91,6 +91,36 @@ def test_status_rows_modes_and_filtered(monkeypatch):
     assert set(rows) == {k for k, _t, _tip in sp.ROWS}
     eng.source_mode = "idle"
     assert sp.status_rows(eng)["receiver"].value.startswith("none")
+    assert rows["averaging"].value == "off" and rows["averaging"].level == sp.OFF
+
+
+def test_averaging_row_shows_last_period_and_running_totals(monkeypatch):
+    from ws_skim import average_dispatch as ad
+    from ws_skim import ft8_engine
+    monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {"FT8": 10.0})
+    eng = SimpleNamespace(source_mode="radio", sample_rate=48000.0, _iq_abs_sample=0,
+                          mode="FT8", period_modes=("FT8",), average_modes=(),
+                          reporter=None)
+    # Off (and hidden) until a Q65 / JT65 / JT4 mode is ticked.
+    assert sp.averaging_text(eng) == ("off", sp.OFF, "")
+    assert sp.status_rows(eng)["averaging"].level == sp.OFF
+    eng.average_modes = ("Q65-60A", "JT4F")
+    text, level, tip = sp.averaging_text(eng)
+    assert text == "waiting for first period" and level == sp.WARN and "first period" in tip
+    ad._publish(eng, "Q65-60A", ["a"], ["c1", "c2", "c3", "c4"], 1_700_000_000, 0.2, 1.0)
+    ad._publish(eng, "JT4F", [], ["c1", "c2"], 1_700_000_000, 0.2, 1.0)
+    text, level, tip = sp.averaging_text(eng)
+    assert text == "Q65-60A 1/4 · JT4F 0/2"
+    assert level == sp.OK                          # a decode in the last period
+    assert "Q65-60A: 1 decoded of 4 found in 1 period" in tip
+    assert "JT4F: 0 decoded of 2 found in 1 period" in tip
+    ad._publish(eng, "Q65-60A", [], ["c1"], 1_700_000_060, 0.2, 1.0)
+    text, level, tip = sp.averaging_text(eng)
+    assert text == "Q65-60A 0/1 · JT4F 0/2"
+    assert level == sp.WARN                        # last period had no decode
+    assert "Q65-60A: 1 decoded of 5 found in 2 periods" in tip
+    row = sp.status_rows(eng)["averaging"]
+    assert row.value == text and row.level == level and "Since start" in row.tip
 
 
 def test_status_panel_widgets(qapp, monkeypatch):
@@ -122,6 +152,11 @@ def test_status_panel_widgets(qapp, monkeypatch):
     eng.period_modes = ("FT8",)
     sp.update_status_panel(eng)
     assert not eng._status_widgets["channels"][2].isVisible()
+    assert not eng._status_widgets["averaging"][2].isVisible()
+    eng.average_modes = ("JT4F",)
+    sp.update_status_panel(eng)
+    assert eng._status_widgets["averaging"][2].isVisible()
+    assert eng._status_widgets["averaging"][2].text() == "waiting for first period"
     eng.hide()
 
 
