@@ -256,8 +256,10 @@ def _fake_at(path: Path, minor: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Python 3.13+ refuses to construct sys.version_info, so rewrite the
     # two snippets install.sh actually runs (the range check and the OK line).
+    # Absolute shebang so the stub runs even when PATH has no python3
+    # (the tests hide the runner's interpreters on purpose).
     path.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{sys.executable}\n"
         "import sys\n"
         f"FAKE = (3, {minor}, 0)\n"
         "if len(sys.argv) >= 3 and sys.argv[1] == '-c':\n"
@@ -272,6 +274,28 @@ def _fake_at(path: Path, minor: int) -> None:
     path.chmod(0o755)
 
 
+def _host_tools(tmp_path: Path) -> Path:
+    """Shell tools install.sh needs, without the runner's python3.* binaries.
+
+    A PATH of ``bin_dir:/usr/bin:/bin`` lets Ubuntu 24.04's system
+    python3.12 satisfy tests that are supposed to see only a newer
+    Python, so the installer looks successful when it should stop.
+    """
+    tools = tmp_path / "_host_tools"
+    tools.mkdir(exist_ok=True)
+    for name in ("sed", "head", "printf", "rm", "mv", "env", "bash", "sh",
+                 "cat", "chmod", "mkdir", "ln", "cp", "ls", "tr"):
+        dest = tools / name
+        if dest.exists():
+            continue
+        for root in ("/usr/bin", "/bin"):
+            src = Path(root) / name
+            if src.is_file() or src.is_symlink():
+                dest.symlink_to(src)
+                break
+    return tools
+
+
 def _run_python_block(tmp_path: Path, repo: Path, bin_dir: Path | None = None,
                       extra_env: dict | None = None, echo_choice: bool = True):
     script = tmp_path / "block.sh"
@@ -279,8 +303,9 @@ def _run_python_block(tmp_path: Path, repo: Path, bin_dir: Path | None = None,
     if echo_choice:
         body += 'echo "CHOSE=$PYTHON_CMD"\n'
     script.write_text(body, encoding="utf-8")
+    tools = _host_tools(tmp_path)
     env = {
-        "PATH": (f"{bin_dir}:/usr/bin:/bin" if bin_dir else "/usr/bin:/bin"),
+        "PATH": f"{bin_dir}:{tools}" if bin_dir else str(tools),
         "HOME": str(tmp_path),
         "REPO_DIR": str(repo),
     }

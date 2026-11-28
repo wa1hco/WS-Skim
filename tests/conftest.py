@@ -18,12 +18,21 @@ log = logging.getLogger(__name__)
 _WORKER_NAME_MARKERS = ("tfmf-period", "extract_and_decode")
 
 
+def _stop_background_workers():
+    # The 3.13 CI job installs pytest only (no numpy).  Skip cleanup when
+    # the engine cannot be imported.
+    try:
+        from ws_skim.engine import stop_all_background_workers
+    except ImportError:
+        return
+    stop_all_background_workers(timeout_s=15.0)
+
+
 @pytest.fixture(autouse=True)
 def _join_engine_background_workers():
     """After each test, join Engine TFMF / decode workers left running."""
     yield
-    from ws_skim.engine import stop_all_background_workers
-    stop_all_background_workers(timeout_s=15.0)
+    _stop_background_workers()
 
 
 def _live_worker_threads() -> list[threading.Thread]:
@@ -39,8 +48,7 @@ def pytest_sessionfinish(session, exitstatus):
     # Last-chance join in case a test created workers without an Engine
     # instance in the live set. Then report anything still running so a
     # shutdown abort has a clear cause in the log.
-    from ws_skim.engine import stop_all_background_workers
-    stop_all_background_workers(timeout_s=15.0)
+    _stop_background_workers()
     leftover = _live_worker_threads()
     if leftover:
         names = ", ".join(f"{t.name}(daemon={t.daemon})" for t in leftover)
