@@ -36,7 +36,7 @@
 48
 ],
 "float32",
-"d05575234d591361"
+33744
 ],
 "_ch_snr_history_v": [
 "nd",
@@ -45,7 +45,7 @@
 48
 ],
 "float32",
-"e7253256aa15cefd"
+33744
 ],
 "_ch_snr_hop_count": 280,
 "_ch_snr_write_idx": 279,
@@ -202,7 +202,7 @@
 48
 ],
 "float32",
-"718f1ca90badb3aa"
+17952
 ],
 "_sync_metric_hist_buf_v": [
 "nd",
@@ -211,7 +211,7 @@
 48
 ],
 "float32",
-"92cc7510d91bcad1"
+0
 ],
 "_sync_metric_hist_cnt": 374,
 "_sync_metric_hist_cnt_v": 0,
@@ -223,7 +223,7 @@
 48
 ],
 "float32",
-"87647399030aa7ec"
+48
 ],
 "_sync_pct25_ctr": 374,
 "_sync_snr_history_h": [
@@ -233,7 +233,7 @@
 48
 ],
 "float32",
-"17e4febef60a0b9b"
+33744
 ],
 "_sync_snr_history_v": [
 "nd",
@@ -242,7 +242,7 @@
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_td_mag_buf": [
 "nd",
@@ -2320,7 +2320,7 @@ true
 48
 ],
 "float32",
-"d05575234d591361"
+33744
 ],
 "_ch_snr_history_v": [
 "nd",
@@ -2329,7 +2329,7 @@ true
 48
 ],
 "float32",
-"5ed800143d35a7a0"
+33744
 ],
 "_ch_snr_hop_count": 280,
 "_ch_snr_write_idx": 279,
@@ -2516,7 +2516,7 @@ true
 48
 ],
 "float32",
-"718f1ca90badb3aa"
+17952
 ],
 "_sync_metric_hist_buf_v": [
 "nd",
@@ -2525,7 +2525,7 @@ true
 48
 ],
 "float32",
-"fa8b06f0ad412187"
+17952
 ],
 "_sync_metric_hist_cnt": 374,
 "_sync_metric_hist_cnt_v": 374,
@@ -2537,7 +2537,7 @@ true
 48
 ],
 "float32",
-"87647399030aa7ec"
+48
 ],
 "_sync_pct25_ctr": 374,
 "_sync_pct25_ctr_v": 374,
@@ -2547,7 +2547,7 @@ true
 48
 ],
 "float32",
-"7c63ca15852a82e0"
+48
 ],
 "_sync_snr_history_h": [
 "nd",
@@ -2556,7 +2556,7 @@ true
 48
 ],
 "float32",
-"17e4febef60a0b9b"
+33744
 ],
 "_sync_snr_history_v": [
 "nd",
@@ -2565,7 +2565,7 @@ true
 48
 ],
 "float32",
-"325079658ec82b44"
+33744
 ],
 "_td_mag_buf": [
 "nd",
@@ -4643,7 +4643,7 @@ true
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_ch_snr_history_v": [
 "nd",
@@ -4652,7 +4652,7 @@ true
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_ch_snr_hop_count": 0,
 "_ch_snr_write_idx": 0,
@@ -4789,7 +4789,7 @@ true
 48
 ],
 "float32",
-"92cc7510d91bcad1"
+0
 ],
 "_sync_metric_hist_buf_v": [
 "nd",
@@ -4798,7 +4798,7 @@ true
 48
 ],
 "float32",
-"92cc7510d91bcad1"
+0
 ],
 "_sync_metric_hist_cnt": 0,
 "_sync_metric_hist_cnt_v": 0,
@@ -4811,7 +4811,7 @@ true
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_sync_snr_history_v": [
 "nd",
@@ -4820,7 +4820,7 @@ true
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_td_mag_buf": [
 "nd",
@@ -5832,7 +5832,7 @@ false
 48
 ],
 "float32",
-"d05575234d591361"
+33744
 ],
 "_ch_snr_history_v": [
 "nd",
@@ -5841,7 +5841,7 @@ false
 48
 ],
 "float32",
-"e7253256aa15cefd"
+33744
 ],
 "_ch_snr_hop_count": 280,
 "_ch_snr_write_idx": 279,
@@ -5998,7 +5998,7 @@ false
 48
 ],
 "float32",
-"718f1ca90badb3aa"
+17952
 ],
 "_sync_metric_hist_buf_v": [
 "nd",
@@ -6007,7 +6007,7 @@ false
 48
 ],
 "float32",
-"92cc7510d91bcad1"
+0
 ],
 "_sync_metric_hist_cnt": 374,
 "_sync_metric_hist_cnt_v": 0,
@@ -6019,7 +6019,7 @@ false
 48
 ],
 "float32",
-"87647399030aa7ec"
+48
 ],
 "_sync_pct25_ctr": 374,
 "_sync_snr_history_h": [
@@ -6029,7 +6029,7 @@ false
 48
 ],
 "float32",
-"17e4febef60a0b9b"
+33744
 ],
 "_sync_snr_history_v": [
 "nd",
@@ -6038,7 +6038,7 @@ false
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_td_mag_buf": [
 "nd",
@@ -7918,7 +7918,7 @@ false
 48
 ],
 "float32",
-"1a11ec5db1609ba0"
+17713
 ],
 "_ch_snr_history_v": [
 "nd",
@@ -7927,7 +7927,7 @@ false
 48
 ],
 "float32",
-"62106a8727c04b44"
+17952
 ],
 "_ch_snr_hop_count": 374,
 "_ch_snr_write_idx": 373,
@@ -8084,7 +8084,7 @@ false
 48
 ],
 "float32",
-"33734ec71c96c9dc"
+17952
 ],
 "_sync_metric_hist_buf_v": [
 "nd",
@@ -8093,7 +8093,7 @@ false
 48
 ],
 "float32",
-"92cc7510d91bcad1"
+0
 ],
 "_sync_metric_hist_cnt": 374,
 "_sync_metric_hist_cnt_v": 0,
@@ -8105,7 +8105,7 @@ false
 48
 ],
 "float32",
-"45e1df9211944926"
+48
 ],
 "_sync_pct25_ctr": 374,
 "_sync_snr_history_h": [
@@ -8115,7 +8115,7 @@ false
 48
 ],
 "float32",
-"f3217b980a2b3df8"
+33296
 ],
 "_sync_snr_history_v": [
 "nd",
@@ -8124,7 +8124,7 @@ false
 48
 ],
 "float32",
-"cc7e8ab4ec7d0c4f"
+33744
 ],
 "_td_mag_buf": [
 "nd",
