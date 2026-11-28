@@ -76,10 +76,10 @@ import logging
 log = logging.getLogger(__name__)
 
 #: An emulated instance with no decode for this many T/R periods of its
-#: mode is closed: 2 min of FT8, 1 min of FT4.  MSK144 has no periods;
-#: it gets the FT8 2 min.
+#: mode is closed: 2 min of FT8, 1 min of FT4, 8 min of Q65 / JT65 (their
+#: periods run to 60 s).  MSK144 has no periods; it gets the FT8 2 min.
 IDLE_PERIODS            = 8
-IDLE_PERIOD_S           = {"FT8": 15.0, "FT4": 7.5}
+IDLE_PERIOD_S           = {"FT8": 15.0, "FT4": 7.5, "Q65": 60.0, "JT65": 60.0}
 IDLE_DEFAULT_PERIOD_S   = 15.0
 
 
@@ -602,7 +602,9 @@ class Reporter:
 
     def _register_instance(self, mid: str, dial_hz: int, mode: str,
                            rx_df: int = 1500,
-                           now: float | None = None) -> tuple[bool, bool]:
+                           now: float | None = None,
+                           sub_mode: str = "",
+                           tr_period: int | None = None) -> tuple[bool, bool]:
         """Add or update an instance that just decoded.
 
         Returns ``(new, changed)``: ``new`` when the id was not live (send
@@ -613,11 +615,12 @@ class Reporter:
         with self._udp_lock:
             prev = self._instances.get(mid)
             rec = {"dial_hz": int(dial_hz), "mode": mode_n, "rx_df": int(rx_df),
-                   "last_decode": t}
+                   "last_decode": t, "sub_mode": sub_mode, "tr_period": tr_period}
             self._instances[mid] = rec
         if prev is None:
             return True, True
-        changed = any(prev.get(k) != rec[k] for k in ("dial_hz", "mode", "rx_df"))
+        changed = any(prev.get(k) != rec[k] for k in
+                      ("dial_hz", "mode", "rx_df", "sub_mode", "tr_period"))
         return False, changed
 
     def _retire_instances(self, ids: list[str]):
@@ -674,7 +677,9 @@ class Reporter:
         pkt = build_status(rec["dial_hz"], self.my_call, self.my_grid,
                            mode=rec["mode"], id=mid, decoding=decoding,
                            rx_df=rec.get("rx_df", 1500),
-                           tx_df=rec.get("rx_df", 1500))
+                           tx_df=rec.get("rx_df", 1500),
+                           sub_mode=rec.get("sub_mode") or "",
+                           tr_period=rec.get("tr_period"))
         self._udp_send(pkt)
 
     def _send_all_heartbeats(self):
@@ -748,7 +753,10 @@ class Reporter:
             rf_hz, dial_hz, audio_hz = rf_dial_audio(decode, freq_hz or self.center_hz)
             mid = instance_id(src, dial_hz, mode)
             rx_df = int(round(audio_hz or 1500))
-            new, _changed = self._register_instance(mid, dial_hz, mode, rx_df=rx_df)
+            new, _changed = self._register_instance(
+                mid, dial_hz, mode, rx_df=rx_df,
+                sub_mode=str(decode.get("sub_mode") or ""),
+                tr_period=decode.get("tr_period"))
             if new:
                 self._send_heartbeat(mid)
             self._send_status(mid, decoding=True)

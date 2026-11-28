@@ -21,15 +21,15 @@ Two layers, each with its own check box (remembered):
 * **Waterfall** - the real signals, from the radio's IQ.  Shows activity
   the decoders miss (weak, partial or other-mode signals).
 * **Detections** - one marker per decode, at its frequency and period
-  (an MSK144 ping at its burst time), coloured by mode: FT8, FT4, MSK144.
+  (an MSK144 ping at its burst time), coloured by mode: FT8, FT4, MSK144, Q65, JT65.
 
 The FT8, FT4 and MSK144 sub-bands (WSJT-X dial + 200…3000 Hz) are lightly
 shaded in the mode colour.  No callsigns are drawn on the plot: hover a
 marker for call, grid, SNR, mode, UTC time and frequency.
 
 Decodes the false-decode filter set aside (``PeriodResult.rejected``) are
-never shown: FT8/FT4 come from ``PeriodResult.decodes`` only, MSK144 from
-the decoded records of the main decode queue.
+never shown: FT8/FT4 come from ``PeriodResult.decodes`` only; MSK144, Q65 and
+JT65 from the decoded records of the main decode queue.
 
 CPU: the waterfall costs nothing while the window is hidden or *Waterfall*
 is off (the engine skips the FFT).  When on, the radio thread averages the
@@ -71,19 +71,22 @@ MAX_MINUTES = 30
 
 # ── Look ───────────────────────────────────────────────────────────────────
 
-MODE_ORDER = ("FT8", "FT4", "MSK144")
+MODE_ORDER = ("FT8", "FT4", "MSK144", "Q65", "JT65")
 #: Marker / shading colour per mode; all readable on white and on the
 #: blue-grey waterfall.
 MODE_COLORS = {
     "FT8": (230, 85, 13),       # orange
     "FT4": (0, 150, 60),        # green
     "MSK144": (175, 0, 175),    # magenta
+    "Q65": (200, 30, 60),       # crimson
+    "JT65": (110, 70, 20),      # brown
 }
 #: Occupied bandwidth drawn for a decode, Hz (FT8/FT4 from tone 0 up;
 #: MSK144 centred on its frequency).
-MODE_WIDTH_HZ = {"FT8": 50.0, "FT4": 83.3, "MSK144": 2000.0}
+MODE_WIDTH_HZ = {"FT8": 50.0, "FT4": 83.3, "MSK144": 2000.0,
+                 "Q65": 217.0, "JT65": 178.0}      # Q65-60A, JT65A; a decode's own submode wins
 #: Marker height: the T/R period (MSK144: about one ping).
-MODE_SPAN_S = {"FT8": 15.0, "FT4": 7.5, "MSK144": 1.0}
+MODE_SPAN_S = {"FT8": 15.0, "FT4": 7.5, "MSK144": 1.0, "Q65": 60.0, "JT65": 60.0}
 #: Share of the period a marker fills (a small gap between periods).
 MARK_FILL = 0.86
 #: Markers are at least this big on screen when zoomed out.
@@ -394,11 +397,52 @@ def record_time(rec: dict, now: float | None = None) -> float:
     return base
 
 
+#: Modes whose decodes come from the averaging hook, as decode-queue records.
+AVERAGED_MODES = ("Q65", "JT65")
+
+
+def _averaged_detection(rec: dict, now: float | None) -> Detection | None:
+    """A Q65 / JT65 decode-queue record: a marker for its period, as wide as
+    its submode (the record's ``sub_mode`` and ``tr_period``)."""
+    if rec.get("rejected") or not (rec.get("decoded") or rec.get("outcome") == "decoded"):
+        return None
+    mode = str(rec["mode"])
+    try:
+        f = float(rec["radio_khz"]) / 1000.0
+    except (KeyError, TypeError, ValueError):
+        return None
+    period = MODE_SPAN_S[mode]
+    width = MODE_WIDTH_HZ[mode]
+    try:
+        from . import modes as _m
+        if rec.get("tr_period"):
+            period = float(rec["tr_period"])
+        if rec.get("sub_mode"):
+            if mode == "Q65":
+                width = _m.get(f"Q65-{int(period)}{rec['sub_mode']}").bandwidth_hz
+            else:
+                width = _m.get(f"JT65{rec['sub_mode']}").bandwidth_hz
+    except (KeyError, TypeError, ValueError):
+        pass
+    start = record_time(rec, now)
+    t0, t1 = _period_marker(start, period)
+    msg = str(rec.get("message") or "")
+    call, grid = _call_and_grid(msg)
+    snr = rec.get("jt9_snr")
+    try:
+        snr = int(snr) if snr is not None else None
+    except (TypeError, ValueError):
+        snr = None
+    return Detection(mode, t0, t1, f, f + width / 1e6, f, start, call, grid, snr, msg)
+
+
 def detection_from_record(rec: dict, now: float | None = None) -> Detection | None:
-    """An MSK144 decode-queue record; None for anything that is not one.
+    """An MSK144, Q65 or JT65 decode-queue record; None for anything else.
 
     FT8/FT4 records are skipped here: they arrive from ``PeriodResult``.
     """
+    if isinstance(rec, dict) and rec.get("mode") in AVERAGED_MODES:
+        return _averaged_detection(rec, now)
     if not isinstance(rec, dict) or rec.get("mode", "MSK144") != "MSK144":
         return None
     if rec.get("rejected") or not (rec.get("decoded") or rec.get("outcome") == "decoded"):

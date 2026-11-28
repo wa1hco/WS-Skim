@@ -35,9 +35,10 @@ radio thread is not blocked.  If that thread is still busy when the next
 period is due, the new period is skipped and logged.
 
 Results land on ``eng._average_results[mode]`` as a list of
-:class:`~ws_skim.decoder_router.RouterDecode` (and
-``eng._average_result`` is the most recent list), for the Mode menu and
-spots to pick up later.
+:class:`~ws_skim.decoder_router.RouterDecode` (and ``eng._average_result``
+is the most recent), and every decode goes out the way FT8 / FT4 / MSK144
+decodes do (:mod:`ws_skim.average_output`: decode panel, Roster, Band
+Activity, Band Map, WSJT-X UDP).
 """
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ import time
 
 
 from . import average_menu as _menu
+from . import average_output
 from . import history_ring as hr
 from . import modes as _modes
 from . import sync_tone as st
@@ -166,6 +168,11 @@ def _work(eng, jobs) -> None:
                 decodes = router.decode_period(rcands, src, p0)
             detect_s = time.perf_counter() - t
             _publish(eng, mode, decodes, cands, p0, detect_s, frac)
+            try:
+                average_output.publish(eng, decodes)
+            except Exception:
+                log.exception("[avg] %s period %s: could not report decodes",
+                              mode, _hms(p0, spec.period_s))
             log.info("[avg] %s period %s: %d candidates, %d decodes, "
                      "%.2f s, data %.0f%%",
                      mode, _hms(p0, spec.period_s), len(cands), len(decodes),

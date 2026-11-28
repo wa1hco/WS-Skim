@@ -175,7 +175,7 @@ def test_tooltip_text():
 
 def test_mode_colors_distinct_and_legend():
     cols = [ba.mode_color(m) for m in ba.MODE_ORDER]
-    assert len(set(cols)) == 3
+    assert len(set(cols)) == len(ba.MODE_ORDER) == 5
     assert ba.mode_color("FT8") == ba.MODE_COLORS["FT8"]
     html = ba.legend_html()
     for m in ba.MODE_ORDER:

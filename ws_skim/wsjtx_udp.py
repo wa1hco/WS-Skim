@@ -448,7 +448,8 @@ def build_status(dial_freq_hz: int, my_call: str, my_grid: str,
                  decoding: bool = False, rx_df: int = 1500, tx_df: int = 1500,
                  dx_call: str = "", report: str = "", dx_grid: str = "",
                  sub_mode: str = "", config_name: str = "Default",
-                 tx_message: str = "", schema: int = SCHEMA) -> bytes:
+                 tx_message: str = "", tr_period: int | None = None,
+                 schema: int = SCHEMA) -> bytes:
     """Status (type 1).  Mode/TX Mode are the human names (``FT8``), not
     the Decode characters.  Receive-only: TX Enabled and Transmitting
     default false."""
@@ -472,7 +473,7 @@ def build_status(dial_freq_hz: int, my_call: str, my_grid: str,
             + pack_bool(spec.fast_mode)
             + struct.pack(">B", 0)        # Special operation mode: NONE
             + pack_u32_opt(spec.frequency_tolerance)
-            + pack_u32_opt(spec.tr_period)
+            + pack_u32_opt(spec.tr_period if tr_period is None else tr_period)
             + pack_utf8(config_name)
             + pack_utf8(tx_message))
 
@@ -495,6 +496,11 @@ def build_decode(decode: dict, my_call: str = "", dial_freq_hz: int = 0,
     spec = mode_spec(mode)
     delta_t, time_ms, delta_freq = decode_offsets(decode, dial_freq_hz)
     low = is_low_confidence(decode, msg)
+    flags = decode.get("udp_flags")
+    if flags:
+        # Q65 / JT65: WSJT-X's message field carries jt9's flag (q3, a2).
+        from .average_output import udp_message
+        msg = udp_message(msg, str(flags), low)
     off_air = bool(decode.get("off_air", False))
     return (header(MSG_DECODE, id, schema)
             + pack_bool(True)             # New

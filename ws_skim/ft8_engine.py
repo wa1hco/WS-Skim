@@ -694,7 +694,7 @@ def _jt9_path(eng) -> str | None:
 def decode_record(d) -> dict:
     """The decode-queue / ``decodes.jsonl`` dict for one ``ft8_decode.Decode``."""
     when = datetime.fromtimestamp(d.period_start_utc, tz=timezone.utc)
-    return {
+    rec = {
         "outcome": "decoded", "decoded": True, "decoder": "jt9",
         "marker_id": -1, "mode": d.mode, "message": d.message,
         "radio_khz": d.rf_hz / 1000.0, "audio_hz": d.audio_hz,
@@ -703,6 +703,10 @@ def decode_record(d) -> dict:
         "timestamp": when.strftime("%Y-%m-%d_%H:%M:%S"),
         "low_confidence": bool(getattr(d, "low_confidence", False)),
     }
+    extra = getattr(d, "record_extra", None)
+    if extra is not None:                  # Q65 / JT65 (average_output.SpotDecode)
+        rec.update(extra())
+    return rec
 
 
 #: decodes.jsonl is rotated to decodes.jsonl.1 at this size (one old file
@@ -763,12 +767,16 @@ def publish_decodes(eng, decodes) -> None:
         rec = decode_record(d)
         if q is not None:
             q.put(rec)
-        lines.append(json.dumps({
+        line = {
             "timestamp": rec["timestamp"], "period_ts": rec["timestamp"],
             "mode": d.mode, "radio_khz": round(rec["radio_khz"], 3),
             "audio_hz": d.audio_hz, "dt_s": d.dt_s, "message": d.message,
             "jt9_snr_db": d.snr_db, "rx": int(getattr(eng, "rx_id", 1) or 1),
-        }))
+        }
+        for k in ("sub_mode", "averaged", "n_avg"):
+            if k in rec:
+                line[k] = rec[k]
+        lines.append(json.dumps(line))
     if not lines:
         return
     try:
