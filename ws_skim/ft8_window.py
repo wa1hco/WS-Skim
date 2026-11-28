@@ -37,7 +37,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from . import ft8_engine
+from . import average_menu, ft8_engine
 from .plot_style import style_plot
 import logging
 
@@ -244,6 +244,18 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
             mode_menu.addSeparator()
         self._mode_actions[mode] = act
 
+    # Averaged modes (Q65, JT65): independent check marks that work with
+    # any of the above.  They spot signals away from the main frequency and
+    # keep 11 minutes of radio data to average over (a few hundred MB).
+    mode_menu.addSeparator()
+    self._average_actions = {}
+    for entry in average_menu.MENU_MODES:
+        act = QtWidgets.QAction(entry, self, checkable=True)
+        act.setToolTip(average_menu.TIPS[entry] + AVERAGE_MEMORY_TIP)
+        act.triggered.connect(lambda _c: _on_average_action(self))
+        mode_menu.addAction(act)
+        self._average_actions[entry] = act
+
     # Diagnostics → Save FT8 period IQ (off by default, not remembered).
     if diag is not None:
         save_act = QtWidgets.QAction("Save FT8 period IQ (last 10 min)", self, checkable=True)
@@ -262,6 +274,7 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
         apply_mode(self, "MSK144", startup=True)
     else:
         apply_modes(self, saved, startup=True)
+    apply_average_modes(self, saved_average_modes(_SETTINGS), startup=True)
     update_msk144_action(self)
 
 
@@ -317,6 +330,36 @@ def saved_modes(settings) -> tuple[str, ...]:
     if isinstance(raw, (list, tuple)):
         raw = ",".join(str(x) for x in raw)
     return ft8_engine.normalize_period_modes(str(raw)) or (mode,)
+
+
+#: Added to each averaged mode's tooltip.
+AVERAGE_MEMORY_TIP = ("\nKeeps 11 minutes of radio data in memory: about 130 MB at "
+                      "48 kHz, 250 MB at 96 kHz, 500 MB at 192 kHz")
+
+
+def saved_average_modes(settings) -> tuple[str, ...]:
+    """The remembered averaged modes (Q65-15, Q65-30, Q65-60, JT65); none until
+    one is ticked.  Unknown names in the setting are dropped."""
+    return average_menu.normalize(settings.value(average_menu.SETTINGS_KEY, None))
+
+
+def _on_average_action(self) -> None:
+    """A Q65 / JT65 menu click: each entry toggles on its own."""
+    acts = getattr(self, "_average_actions", {})
+    apply_average_modes(self, tuple(m for m, a in acts.items() if a.isChecked()))
+
+
+def apply_average_modes(self, modes, startup: bool = False) -> None:
+    """Turn the averaged modes on or off in the engine, remember the choice,
+    and sync the check marks.  FT8 / FT4 / MSK144 are not touched."""
+    from .visualizer import _SETTINGS
+    want = average_menu.normalize(modes)
+    if hasattr(self, "set_average_modes"):
+        want = self.set_average_modes(want)
+    _SETTINGS.setValue(average_menu.SETTINGS_KEY, average_menu.to_setting(want))
+    for m, act in getattr(self, "_average_actions", {}).items():
+        if act.isChecked() != (m in want):
+            act.setChecked(m in want)
 
 
 def _on_mode_action(self, mode: str) -> None:
