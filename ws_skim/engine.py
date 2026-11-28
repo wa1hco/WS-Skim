@@ -391,10 +391,14 @@ class Engine:
         # None otherwise, so FT8 / FT4 / MSK144 runs carry no extra memory.
         self._history = None
         self._history_modes = ()
-        # Modes the averaging hook should detect ("Q65-60A", …).  Empty by
-        # default: not a user setting (Mode menu is plan step 7).  The
-        # hook's other state (_average_busy, _average_router, …) is created
-        # on first use so the process_iq golden digest stays unchanged.
+        # Averaging modes the hook detects.  ``average_menu`` is the Mode
+        # menu's choice ("Q65-60", "JT65"; see set_average_modes) and
+        # ``average_modes`` the mode-table names it resolves to for the
+        # current band ("Q65-60A").  Both empty by default, so FT8 / FT4 /
+        # MSK144 behave as before.  The hook's other state (_average_busy,
+        # _average_router, …) is created on first use so the process_iq
+        # golden digest stays unchanged (tuples are not digested).
+        self.average_menu = ()
         self.average_modes = ()
         # Dual-clock owner (block-stream-design §3.5).  Anchored to time.time()
         # and re-anchored on every source open (_timebase_anchor_pending) so a
@@ -578,6 +582,29 @@ class Engine:
         self._ch_buf_end = 0
         if hasattr(self, "_ch_buf_v_end"):
             self._ch_buf_v_end = 0
+
+    def set_average_modes(self, menu_modes) -> tuple:
+        """Detect and average these Mode-menu entries (``("Q65-60", "JT65")``).
+
+        Turns on the averaging hook and the history buffer for them; an
+        empty choice turns both off and frees the buffer.  The submode of
+        each follows the band (:mod:`ws_skim.average_menu`).  Independent of
+        FT8 / FT4 / MSK144.  Returns the entries now on.
+        """
+        from . import average_menu as am
+        want = am.normalize(menu_modes)
+        if want == self.average_menu:
+            return want
+        log.info("Engine: averaging modes %s -> %s",
+                 "+".join(self.average_menu) or "off", "+".join(want) or "off")
+        self.average_menu = want
+        self.average_modes = am.resolve(want, self.calling_freq_mhz)
+        if not want:
+            from . import history_ring as hr
+            hr.configure_engine_history(self, ())
+            self._average_results = {}
+            self._average_result = None
+        return want
 
     def _reset_period_state(self) -> None:
         self._ft8_result = None

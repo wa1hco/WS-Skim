@@ -15,10 +15,11 @@
 """Per-period hook: detect Q65 / JT65 and send them to the decoder router.
 
 Called once per IQ chunk from the radio thread, next to the FT8 / FT4
-dispatcher.  Cheap no-op unless ``eng.average_modes`` lists averaging
-modes (``\"Q65-60A\"``, ``\"JT65B\"``, …).  That list is empty by default
-and is not a user setting: the Mode menu is plan step 7.  FT8, FT4 and
-MSK144 therefore behave exactly as before.
+dispatcher.  Cheap no-op unless the engine lists averaging
+modes: ``eng.average_menu`` (the Mode menu's Q65-15 / Q65-30 / Q65-60 /
+JT65, with the submode following the band) or an explicit list of table
+names in ``eng.average_modes`` (``\"Q65-60A\"``, ``\"JT65B\"``, …).  Both are
+empty by default, so FT8, FT4 and MSK144 behave exactly as before.
 
 When the list is set, this hook:
 
@@ -46,6 +47,7 @@ import threading
 import time
 
 
+from . import average_menu as _menu
 from . import history_ring as hr
 from . import modes as _modes
 from . import sync_tone as st
@@ -61,10 +63,17 @@ MIN_REAL_FRACTION = 0.6
 
 
 def enabled_average_modes(eng) -> tuple[str, ...]:
-    """Averaging modes ``eng`` should detect; empty unless ``average_modes`` is set."""
+    """Averaging modes ``eng`` should detect; empty unless the Mode menu's
+    ``average_menu`` (resolved for the current band, so the submode follows
+    the band) or ``average_modes`` is set."""
     out = []
     seen = set()
-    for raw in getattr(eng, "average_modes", ()) or ():
+    menu = getattr(eng, "average_menu", ()) or ()
+    if menu:
+        raws = _menu.resolve(menu, getattr(eng, "calling_freq_mhz", None))
+    else:
+        raws = getattr(eng, "average_modes", ()) or ()
+    for raw in raws:
         try:
             m = _modes.get(raw)
         except KeyError:
