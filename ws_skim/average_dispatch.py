@@ -12,13 +12,13 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Per-period hook: detect Q65 / JT65 and send them to the decoder router.
+"""Per-period hook: detect Q65 / JT65 / JT4 and send them to the decoder router.
 
 Called once per IQ chunk from the radio thread, next to the FT8 / FT4
 dispatcher.  Cheap no-op unless the engine lists averaging
 modes: ``eng.average_menu`` (the Mode menu's Q65-15 / Q65-30 / Q65-60 /
-JT65, with the operator's submode or the band default) or an explicit list of table
-names in ``eng.average_modes`` (``\"Q65-60A\"``, ``\"JT65B\"``, …).  Both are
+JT65 / JT4, with the operator's submode or the band default) or an explicit list of table
+names in ``eng.average_modes`` (``\"Q65-60A\"``, ``\"JT65B\"``, ``\"JT4F\"``, …).  Both are
 empty by default, so FT8, FT4 and MSK144 behave exactly as before.
 
 When the list is set, this hook:

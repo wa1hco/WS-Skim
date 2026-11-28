@@ -146,3 +146,49 @@ def test_detect_router_jt9_end_to_end():
     msgs = [o for o in out if o.message == "K1ABC W9XYZ EN37" and o.period_start_utc == P0]
     assert msgs, "router should decode the Q65-30A from the detected frequency"
     assert last is not None
+
+
+def _jt4_jt9():
+    from pathlib import Path
+    return JT9 if JT9 and (Path(JT9).parent / "jt4code").is_file() else None
+
+
+@pytest.mark.skipif(_jt4_jt9() is None, reason="fork jt9 with jt4code not installed")
+def test_detect_router_jt9_end_to_end_jt4():
+    """A weak JT4A in the history ring is found by the JT4 detector, then
+    decoded by jt9 from the audio at the detected tone-0 frequency."""
+    import _router_synth as synth
+    from tests.test_history_ring import _analytic_iq
+    from ws_skim import decoder_router as dr
+    from ws_skim.sync_tone import detect
+
+    mode, f0, snr, fs = "JT4A", 7_270.0, -24.0, 48_000
+    m = modes.get(mode)
+    cand0 = hr.candidate_at(mode, f0, 1.0)
+    it = synth.tones(JT9, "JT4")
+    rng = np.random.default_rng(5)
+    ring = hr.HistoryRing(fs, hr.AVERAGING_HISTORY_S)
+    t_start = P0 - 3 * m.period_s
+    a = int((t_start - P0) * fs)
+    for k in range(4):                                  # four 60 s periods, last at P0
+        p = t_start + m.period_s * k
+        iq = _analytic_iq(synth.period(mode, it, snr, cand0.audio_hz, rng), cand0.key, fs)
+        for i in range(0, iq.size, 24_000):
+            ring.write(iq[i:i + 24_000], a + i, p + i / fs)
+        a += iq.size
+    src = hr.BufferAudioSource(ring)
+    router = dr.DecoderRouter(jt9_path=_jt4_jt9())
+    found, detected = [], 0
+    for k in range(4):                                  # detect, then decode, period by period
+        p0 = t_start + m.period_s * k
+        iq_p = ring.read(ring.sample_at(p0), int(m.period_s * fs))
+        hits = [c for c in detect(iq_p, fs, mode) if abs(c.freq_hz - f0) < 15]
+        if not hits:                                    # near the 50 % point: skip, as live
+            continue
+        detected += 1
+        rc = [hr.candidate_at(mode, c.freq_hz, c.score) for c in hits]
+        found += [o for o in router.decode_period(rc, src, p0)
+                  if o.message == "K1ABC W9XYZ EN37"]
+    assert detected >= 3, f"detector found the {snr:.0f} dB JT4A in only {detected} of 4 periods"
+    assert found, "router should decode the JT4A (averaged if no single period does)"
+    assert abs(found[-1].audio_hz - cand0.audio_hz) < 15

@@ -1,4 +1,4 @@
-"""Q65 / JT65 decodes go out the way FT8, FT4 and MSK144 decodes do."""
+"""Q65 / JT65 / JT4 decodes go out the way FT8, FT4 and MSK144 decodes do."""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,7 @@ CENTER_HZ = 144_174_000.0
 
 def _rd(mode="Q65-60A", msg="K1ABC W9XYZ EN37", snr=-24, audio=1327, key=-4000.0,
         averaged=True, n=5, ap=0, p0=P0):
-    fam = "Q65" if mode.startswith("Q65") else "JT65"
+    fam = "Q65" if mode.startswith("Q65") else "JT4" if mode.startswith("JT4") else "JT65"
     return RouterDecode(mode=mode, family=fam, period_start_utc=p0, snr_db=snr,
                         dt_s=0.4, audio_hz=audio, message=msg, averaged=averaged,
                         n_avg=n, ap=ap, candidate=Candidate(mode, audio, 12.0, key))
@@ -39,6 +39,7 @@ def _rd(mode="Q65-60A", msg="K1ABC W9XYZ EN37", snr=-24, audio=1327, key=-4000.0
 @pytest.mark.parametrize("fam, ap, n, want", [
     ("Q65", 0, 1, "q0"), ("Q65", 3, 1, "q3"), ("Q65", 0, 5, "q05"), ("Q65", 2, 3, "q23"),
     ("JT65", 0, 5, ""), ("JT65", 2, 1, "a2"),
+    ("JT4", 0, 1, ""), ("JT4", 0, 5, ""), ("JT4", 1, 1, "a1"),
 ])
 def test_flag_text(fam, ap, n, want):
     assert ao.flag_text(fam, ap, n) == want
@@ -75,6 +76,16 @@ def test_jt65_decode_fields():
     d = ao.to_decode(_rd("JT65B", "CQ DL1ABC JO31", -21, averaged=False, n=1), CENTER_HZ)
     assert d.mode == "JT65" and d.sub_mode == "B" and d.period_s == 60.0
     assert not d.averaged and d.flags == ""
+
+
+def test_jt4_decode_fields():
+    d = ao.to_decode(_rd("JT4F", "K1ABC W9XYZ EN37", -22, averaged=True, n=4), CENTER_HZ)
+    assert d.mode == "JT4" and d.sub_mode == "F" and d.period_s == 60.0
+    assert d.averaged and d.n_avg == 4 and d.flags == ""
+    assert d.dial_hz + d.audio_hz == pytest.approx(CENTER_HZ - 4000.0 + 1327)
+    rec = fe.decode_record(d)
+    assert rec["mode"] == "JT4" and rec["sub_mode"] == "F" and rec["tr_period"] == 60
+    assert rec["averaged"] is True and rec["n_avg"] == 4
 
 
 def test_decode_without_a_candidate_is_dropped():
@@ -162,6 +173,21 @@ def test_jt65_decode_on_the_wire_has_no_flag_field_when_plain():
     assert st["mode"] == "JT65" and st["sub_mode"] == "B" and st["tr_period"] == 60
 
 
+def test_jt4_decode_on_the_wire_uses_the_dollar_mode_char():
+    rpt, sent = _reporter()
+    rpt.set_context(source="radio", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
+    rpt._handle_decode(fe.decode_record(ao.to_decode(
+        _rd("JT4F", "K1ABC W9XYZ EN37", -22, averaged=True, n=4), CENTER_HZ)))
+    dec = next(m for m in sent if m["type"] == MSG_DECODE)
+    st = [m for m in sent if m["type"] == MSG_STATUS]
+    assert dec["mode"] == "$" and dec["snr"] == -22
+    assert dec["message"] == "K1ABC W9XYZ EN37"                  # no flag column for plain JT4
+    assert 1000 <= dec["delta_frequency"] < 2000
+    assert dec["id"].startswith("SKIM-FLEX-2m-JT4-")
+    assert st and all(s["mode"] == "JT4" and s["sub_mode"] == "F" and s["tr_period"] == 60
+                      for s in st)
+
+
 def test_ft8_decode_on_the_wire_is_unchanged():
     pkt = build_decode({"message": "CQ K1ABC FN42", "mode": "FT8", "jt9_snr": -8,
                         "t_sec": 0.2, "utc_time": "18:00:00", "audio_hz": 1200.0,
@@ -173,6 +199,7 @@ def test_ft8_decode_on_the_wire_is_unchanged():
 def test_q65_instances_idle_after_eight_minutes():
     from ws_skim import reporting
     assert reporting.idle_limit_s("Q65") == 480.0 and reporting.idle_limit_s("JT65") == 480.0
+    assert reporting.idle_limit_s("JT4") == 480.0
     assert reporting.idle_limit_s("FT8") == 120.0 and reporting.idle_limit_s("FT4") == 60.0
 
 
@@ -202,7 +229,10 @@ def test_band_activity_marks_q65_and_jt65_by_period_and_submode():
     j = ba.detection_from_record(fe.decode_record(ao.to_decode(
         _rd("JT65C", "CQ DL1ABC JO31", averaged=False, n=1), CENTER_HZ)))
     assert j.mode == "JT65" and (j.f_hi_mhz - j.f_lo_mhz) * 1e6 == pytest.approx(710.6, abs=1)
-    assert {"Q65", "JT65"} <= set(ba.MODE_ORDER) and ba.mode_color("Q65") != ba.mode_color("FT8")
+    assert {"Q65", "JT65", "JT4"} <= set(ba.MODE_ORDER) and ba.mode_color("Q65") != ba.mode_color("FT8")
+    j4 = ba.detection_from_record(fe.decode_record(ao.to_decode(
+        _rd("JT4F", "K1ABC W9XYZ EN37", averaged=True, n=3), CENTER_HZ)))
+    assert j4.mode == "JT4" and (j4.f_hi_mhz - j4.f_lo_mhz) * 1e6 == pytest.approx(630.0, abs=1)  # four tones at 157.5 Hz
 
 
 def test_band_activity_ignores_ft8_records_as_before():

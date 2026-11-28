@@ -498,7 +498,7 @@ def build_decode(decode: dict, my_call: str = "", dial_freq_hz: int = 0,
     low = is_low_confidence(decode, msg)
     flags = decode.get("udp_flags")
     if flags:
-        # Q65 / JT65: WSJT-X's message field carries jt9's flag (q3, a2).
+        # Q65 / JT65 / JT4: WSJT-X's message field carries jt9's flag (q3, a2).
         from .average_output import udp_message
         msg = udp_message(msg, str(flags), low)
     off_air = bool(decode.get("off_air", False))

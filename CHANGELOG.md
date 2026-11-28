@@ -115,6 +115,20 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **JT4 in the Mode menu.**  Mode → JT4 turns on JT4 detection for 60 s
+  periods, next to Q65 and JT65, with a JT4 submode menu for A to G.  Pick
+  the letter that matches the tone spacing you use; until you pick one, the
+  letter follows the band (A below 2 GHz, C from 2 GHz, D from 3 GHz, F from
+  5 GHz, which covers 5.7 and 10 GHz, G from 20 GHz), and once you pick one it stays.  WS Skim
+  finds JT4 by its sync pattern, which is carried in the low bit of each tone
+  number, so it needs its own detector rather than the Q65 and JT65 ones.
+  Candidates go to the same averaging decoder, so a signal too weak for one
+  period can still decode from several.  Decodes appear in the decode lists,
+  Band Activity, the log and the WSJT-X UDP output (mode character ``$``).
+  Detection of a JT4A signal is about 50 % at -27 dB and 100 % at -25 dB (SNR
+  in 2500 Hz), with under one false candidate per period; a period takes
+  about 1.5 s of CPU at 48 kHz.
+
 - **A test switch for the new MSK144 decoder pipeline.**  Diagnostics →
   "Test the new MSK144 decoder pipeline" lets the new pipeline find and
   decode pings for the session (it resets to off at every start, and the

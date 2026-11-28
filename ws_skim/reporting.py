@@ -76,10 +76,10 @@ import logging
 log = logging.getLogger(__name__)
 
 #: An emulated instance with no decode for this many T/R periods of its
-#: mode is closed: 2 min of FT8, 1 min of FT4, 8 min of Q65 / JT65 (their
+#: mode is closed: 2 min of FT8, 1 min of FT4, 8 min of Q65 / JT65 / JT4 (their
 #: periods run to 60 s).  MSK144 has no periods; it gets the FT8 2 min.
 IDLE_PERIODS            = 8
-IDLE_PERIOD_S           = {"FT8": 15.0, "FT4": 7.5, "Q65": 60.0, "JT65": 60.0}
+IDLE_PERIOD_S           = {"FT8": 15.0, "FT4": 7.5, "Q65": 60.0, "JT65": 60.0, "JT4": 60.0}
 IDLE_DEFAULT_PERIOD_S   = 15.0
 
 

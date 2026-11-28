@@ -1,4 +1,6 @@
-"""Q65 / JT65 single-period sync-tone detector: pattern, Pd, false alarms."""
+"""Q65 / JT65 single-period sync-tone detector: pattern, Pd, false alarms.
+
+JT4 has its own file (``test_sync_tone_jt4.py``)."""
 from __future__ import annotations
 
 import numpy as np
@@ -39,9 +41,10 @@ def _iq(mode: str, snr_db: float, f0: float, rng: np.random.Generator,
     return x.astype(np.complex64)
 
 
-def test_specs_cover_q65_and_jt65_not_jt4():
+def test_specs_cover_q65_jt65_and_jt4_not_ft8():
     assert st.supported("Q65-15A") and st.supported("q65-60e") and st.supported("JT65C")
-    assert not st.supported("JT4A") and not st.supported("FT8")
+    assert st.supported("JT4A") and st.supported("jt4g")
+    assert not st.supported("FT8") and not st.supported("MSK144")
     assert st.spec_for("Q65-30A") is st.spec_for("Q65-30E")
     assert st.spec_for("Q65-15A").n_sync == 22
     assert st.spec_for("JT65A").n_sync == 63

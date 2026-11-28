@@ -704,7 +704,7 @@ def decode_record(d) -> dict:
         "low_confidence": bool(getattr(d, "low_confidence", False)),
     }
     extra = getattr(d, "record_extra", None)
-    if extra is not None:                  # Q65 / JT65 (average_output.SpotDecode)
+    if extra is not None:                  # Q65 / JT65 / JT4 (average_output.SpotDecode)
         rec.update(extra())
     return rec
 

@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Single-period sync-tone detectors for Q65 and JT65 (plan step 6).
+"""Single-period sync detectors for Q65, JT65 and JT4 (plan steps 6 and 8).
 
 Q65 and JT65 each put a known on/off pattern of their tone-0 (sync) tone
 across the period.  This module correlates that pattern against a
@@ -28,8 +28,15 @@ scores low.  There is no drift or Doppler search: one period, one
 start-time axis.  Thresholds are set from white-noise runs so a 48 kHz
 span yields well under one false candidate per period.
 
-JT4's sync is a polarity on the tone LSB, not a single tone, and is
-left for a later step.
+JT4's sync is different: it is the least significant bit of the tone
+number (data is the MSB), so every symbol sits in the even pair of tones
+(0, 2) or the odd pair (1, 3) of its four, following a fixed pseudo-random
+bit pattern.  :func:`_polarity_map` correlates that pattern with the
+odd-minus-even pair balance at each frequency and start time, then the
+same lag-curve SNR picks candidates.  The correlation is two-sided: WSJT-X
+inverts the pattern for a few message types ("OOO", RO), and the sign of
+the peak is ignored.  Unlike the tone-0 detectors, this one needs the
+submode, because the pair spacing is the tone spacing.
 
 Output candidates are hints for :class:`~ws_skim.decoder_router.DecoderRouter`;
 this module never decodes.
@@ -60,6 +67,19 @@ _JT65_NPRC = (
 )
 JT65_SYNC = tuple(i for i, p in enumerate(_JT65_NPRC) if p)
 
+# JT4 ``npr`` (jt4.f90): sync bit per symbol on the tone LSB.  gen4.f90 sends
+# ``2*data + npr(2:)``, so symbol k (0-based) carries ``_JT4_NPR[k + 1]``.
+_JT4_NPR = (
+    0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0,
+    1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1,
+    0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1,
+    0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 1, 1, 1,
+    0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
+    1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1,
+)
+JT4_SYNC_BITS = _JT4_NPR[1:207]
+
 
 @dataclass(frozen=True)
 class SyncToneSpec:
@@ -76,6 +96,12 @@ class SyncToneSpec:
     threshold: float = 10.0
     exclude_hz: float = 20.0
     min_sync_fraction: float = 0.6
+    #: JT4 only: sync bit (tone LSB) per symbol, and the tone spacing the
+    #: submode uses.  Empty ``polarity`` means a plain tone-0 detector.
+    polarity: tuple[int, ...] = ()
+    spacing_hz: float = 0.0
+    #: Mode-table name whose spectrogram level this spec reads.
+    level_mode: str = ""
 
     @property
     def name(self) -> str:
@@ -83,7 +109,7 @@ class SyncToneSpec:
 
     @property
     def n_sync(self) -> int:
-        return len(self.sync_symbols)
+        return len(self.polarity) if self.polarity else len(self.sync_symbols)
 
     @property
     def nonsync_symbols(self) -> tuple[int, ...]:
@@ -111,16 +137,38 @@ def _jt65() -> SyncToneSpec:
     return _spec("JT65", 60.0, 1.0 / m.baud, 126, JT65_SYNC, 1.0, 10.8)
 
 
+def _jt4(letter: str) -> SyncToneSpec:
+    m = _modes.get(f"JT4{letter}")
+    # The tone pairs are one tone spacing apart, so wide submodes need a
+    # wide exclusion: a shifted pair sees part of the same signal.
+    return SyncToneSpec(family="JT4", period_s=60.0, symbol_s=1.0 / m.baud,
+                        n_symbols=206, sync_symbols=(),
+                        nominal_start_s=m.nominal_start_s,
+                        threshold=JT4_THRESHOLD,
+                        exclude_hz=max(20.0, 3.5 * m.tone_spacing_hz),
+                        polarity=JT4_SYNC_BITS, spacing_hz=m.tone_spacing_hz,
+                        level_mode="JT4A")
+
+
+#: Lag-curve SNR threshold for JT4, set from white-noise runs at 48 kHz.
+JT4_THRESHOLD = 8.5
+
 SPECS: dict[tuple[str, float], SyncToneSpec] = {
     ("Q65", 15.0): _q65(15),
     ("Q65", 30.0): _q65(30),
     ("Q65", 60.0): _q65(60),
     ("JT65", 60.0): _jt65(),
+    ("JT4", 60.0): _jt4("A"),
 }
+
+#: JT4 specs per submode letter (the pair spacing is the tone spacing).
+JT4_SPECS: dict[str, SyncToneSpec] = {s: _jt4(s) for s in "ABCDEFG"}
 
 
 def spec_for(mode: str | _modes.ModeSpec) -> SyncToneSpec:
     m = mode if isinstance(mode, _modes.ModeSpec) else _modes.get(mode)
+    if m.family == "JT4":
+        return JT4_SPECS[m.submode]
     try:
         return SPECS[m.family, m.period_s]
     except KeyError as e:
@@ -158,6 +206,65 @@ class ToneSearchResult:
     spec: SyncToneSpec
 
 
+#: Frequency bins handled at a time by the JT4 correlator (cache friendly).
+_JT4_CHUNK = 2048
+
+
+def _polarity_map(sg: PowerSpectrogram, spec: SyncToneSpec
+                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """JT4 sync map: |correlation| of the tone-LSB pattern, per (lag, tone 0).
+
+    For a candidate tone 0 at bin ``b`` and tone spacing ``n`` bins, each
+    symbol's balance ``d = (odd - even) / (odd + even)`` compares the power
+    in tones (1, 3) with tones (0, 2), taken from the frame that starts
+    on that symbol.  The pattern ``s = +1`` (LSB 1) / ``-1`` (LSB 0) is
+    summed against ``d`` over the 206 symbols at every start time.
+    Returns ``(|corr|, start_times_s, freqs_hz)``; ``freqs_hz`` stops three
+    spacings short of the top so all four tones are inside the spectrum.
+    """
+    S = sg.power
+    n_frames, n_bins = S.shape
+    n = int(round(spec.spacing_hz / sg.bin_hz))
+    nb = n_bins - 3 * n
+    if n < 1 or nb < 1:
+        raise ValueError("spectrum too narrow for the JT4 tone spacing")
+    j_lo = int(np.ceil((spec.nominal_start_s + spec.dt_min_s - sg.t0_s) / sg.hop_s))
+    j_hi = int(np.floor((spec.nominal_start_s + spec.dt_max_s - sg.t0_s) / sg.hop_s))
+    sym_fr = TIME_OSR * np.arange(len(spec.polarity), dtype=np.int64)
+    sign = (2.0 * np.asarray(spec.polarity, np.float32) - 1.0)
+    lags = np.arange(j_lo, j_hi + 1)
+    inside = ((lags[:, None] + sym_fr[None, :] >= 0)
+              & (lags[:, None] + sym_fr[None, :] < n_frames)).sum(axis=1)
+    ok = inside >= int(np.ceil(spec.min_sync_fraction * len(sym_fr)))
+    if not ok.any():
+        raise ValueError("not enough data to hold a signal in the DT window")
+    lags = lags[ok.argmax(): len(ok) - ok[::-1].argmax()]
+    j0, n_lags = int(lags[0]), len(lags)
+
+    tiny = np.finfo(np.float32).tiny
+    corr = np.zeros((n_lags, nb), np.float32)
+    n_in = np.zeros(n_lags, np.float32)
+    for k, fr in enumerate(sym_fr):
+        idx = j0 + int(fr)
+        lo, hi = max(0, -idx), min(n_lags, n_frames - idx)
+        if hi > lo:
+            n_in[lo:hi] += 1
+    for c0 in range(0, nb, _JT4_CHUNK):
+        c1 = min(nb, c0 + _JT4_CHUNK)
+        even = S[:, c0:c1] + S[:, c0 + 2 * n: c1 + 2 * n]
+        odd = S[:, c0 + n: c1 + n] + S[:, c0 + 3 * n: c1 + 3 * n]
+        d = (odd - even) / np.maximum(odd + even, tiny)
+        acc = corr[:, c0:c1]
+        for k, fr in enumerate(sym_fr):
+            idx = j0 + int(fr)
+            lo, hi = max(0, -idx), min(n_lags, n_frames - idx)
+            if hi > lo:
+                acc[lo:hi] += sign[k] * d[idx + lo: idx + hi]
+    corr /= np.maximum(n_in[:, None], 1.0)
+    start_times = sg.t0_s + (j0 + np.arange(n_lags)) * sg.hop_s
+    return np.abs(corr), start_times, sg.freqs_hz[:nb]
+
+
 def sync_map(sg: PowerSpectrogram, spec: SyncToneSpec
              ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Sync-tone ratio for every (start frame, frequency bin).
@@ -165,8 +272,11 @@ def sync_map(sg: PowerSpectrogram, spec: SyncToneSpec
     Returns ``(sync, start_times_s, freqs_hz)``.  ``sync`` is mean power at
     the sync symbols over mean power at the other symbols.  Lags whose
     in-data share of sync symbols is below ``spec.min_sync_fraction`` are
-    dropped, so a signal may run off either end of the data.
+    dropped, so a signal may run off either end of the data.  JT4 uses
+    :func:`_polarity_map` instead.
     """
+    if spec.polarity:
+        return _polarity_map(sg, spec)
     S = sg.power
     n_frames, n_bins = S.shape
     j_lo = int(np.ceil((spec.nominal_start_s + spec.dt_min_s - sg.t0_s) / sg.hop_s))
@@ -273,7 +383,8 @@ def search(x: np.ndarray, fs: float, spec: SyncToneSpec, *, t0_s: float = 0.0,
            freq_range_hz: tuple[float, float] | None = None,
            workers: int = 1) -> ToneSearchResult:
     """Build the spectrogram for ``spec`` and return its candidates."""
-    mode = f"{spec.family}-{int(spec.period_s)}A" if spec.family == "Q65" else f"{spec.family}A"
+    mode = spec.level_mode or (f"{spec.family}-{int(spec.period_s)}A" if spec.family == "Q65"
+                               else f"{spec.family}A")
     sg = normalize_frames(spg.compute(x, spg.level_for(mode, fs), t0_s, workers=workers))
     return search_spectrogram(sg, spec, threshold=threshold,
                               max_candidates=max_candidates,

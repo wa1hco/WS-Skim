@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Q65 / JT65 decodes from the averaging hook into the normal output paths.
+"""Q65 / JT65 / JT4 decodes from the averaging hook into the normal output paths.
 
 The router's :class:`~ws_skim.decoder_router.RouterDecode` becomes a
 :class:`SpotDecode` (an ``ft8_decode.Decode``), and
@@ -22,7 +22,8 @@ that sends WSJT-X UDP to WS Hub), and ``decodes.jsonl`` (Band Map).
 
 Conventions, as WSJT-X does them:
 
-* The Decode mode character is ``:`` for Q65 and ``#`` for JT65, and Status
+* The Decode mode character is ``:`` for Q65, ``#`` for JT65 and ``$`` for
+  JT4, and Status
   carries the mode name, the submode letter and the T/R period.
 * The message field of a Q65 decode ends in jt9's flag, ``q`` + the a-priori
   type + the number of periods averaged when more than one (``q3``, ``q05``);
@@ -55,12 +56,12 @@ DIAL_AUDIO_MIN_HZ = 1000.0
 
 @dataclass(frozen=True)
 class SpotDecode(Decode):
-    """A Q65 / JT65 decode with what the queue, UDP and the log need.
+    """A Q65 / JT65 / JT4 decode with what the queue, UDP and the log need.
 
-    ``mode`` is the family (``"Q65"``, ``"JT65"``) so every consumer that
+    ``mode`` is the family (``"Q65"``, ``"JT65"``, ``"JT4"``) so every consumer that
     knows modes by name understands it; the submode and period are separate.
     """
-    sub_mode: str = ""          # "A".."E"
+    sub_mode: str = ""          # "A".."E" (Q65), "A".."C" (JT65), "A".."G" (JT4)
     period_s: float = 60.0
     averaged: bool = False      # the decode needed the multi-period average
     n_avg: int = 1              # periods in the average (1 = a single period)

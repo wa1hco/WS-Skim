@@ -587,11 +587,11 @@ class Engine:
             self._ch_buf_v_end = 0
 
     def set_average_modes(self, menu_modes, submodes=None) -> tuple:
-        """Detect and average these Mode-menu entries (``("Q65-60", "JT65")``).
+        """Detect and average these Mode-menu entries (``("Q65-60", "JT65", "JT4")``).
 
         Turns on the averaging hook and the history buffer for them; an
         empty choice turns both off and frees the buffer.  ``submodes`` is
-        the operator's letters (``{"Q65": "C", "JT65": "B"}``); omitted
+        the operator's letters (``{"Q65": "C", "JT65": "B", "JT4": "F"}``); omitted
         families keep the current choice, and an empty dict means every
         letter follows the band.  Independent of FT8 / FT4 / MSK144.
         Returns the entries now on.  A submode change takes effect
@@ -623,7 +623,7 @@ class Engine:
         return want
 
     def set_average_submodes(self, submodes) -> dict:
-        """Set the Q65 / JT65 submode letters; takes effect without a restart.
+        """Set the Q65 / JT65 / JT4 submode letters; takes effect without a restart.
 
         Families omitted from ``submodes`` go back to the band default.
         Returns the letters now stored (empty if every family uses the

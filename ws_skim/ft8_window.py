@@ -244,23 +244,27 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
             mode_menu.addSeparator()
         self._mode_actions[mode] = act
 
-    # Averaged modes (Q65, JT65): independent check marks that work with
-    # any of the above.  They spot signals away from the main frequency and
-    # keep 11 minutes of radio data to average over (a few hundred MB).
-    # One shared submode letter for every Q65 period, and one for JT65;
-    # the letter is part of the entry text so it is visible at a glance.
+    # Averaged modes (Q65, JT65, JT4): independent check marks that work
+    # with any of the above.  They spot signals away from the main frequency
+    # and keep 11 minutes of radio data to average over (a few hundred MB).
+    # One shared submode letter for every Q65 period, one for JT65 and one
+    # for JT4; the letter is part of the entry text so it is visible at a
+    # glance.  Each family's submenu follows its last entry.
     mode_menu.addSeparator()
     self._average_actions = {}
     self._submode_actions = {}
     self._submode_menus = {}
+    prev_family = None
     for entry in average_menu.MENU_MODES:
-        if entry == "JT65":
-            _add_submode_menu(self, mode_menu, "Q65")
+        family = average_menu.family_of(entry)
+        if prev_family is not None and family != prev_family:
+            _add_submode_menu(self, mode_menu, prev_family)
+        prev_family = family
         act = QtWidgets.QAction(entry, self, checkable=True)
         act.triggered.connect(lambda _c: _on_average_action(self))
         mode_menu.addAction(act)
         self._average_actions[entry] = act
-    _add_submode_menu(self, mode_menu, "JT65")
+    _add_submode_menu(self, mode_menu, prev_family)
 
     # Diagnostics → Save FT8 period IQ (off by default, not remembered).
     if diag is not None:
@@ -344,7 +348,7 @@ AVERAGE_MEMORY_TIP = ("\nKeeps 11 minutes of radio data in memory: about 130 MB 
 
 
 def saved_average_modes(settings) -> tuple[str, ...]:
-    """The remembered averaged modes (Q65-15, Q65-30, Q65-60, JT65); none until
+    """The remembered averaged modes (Q65-15, Q65-30, Q65-60, JT65, JT4); none until
     one is ticked.  Unknown names in the setting are dropped."""
     return average_menu.normalize(settings.value(average_menu.SETTINGS_KEY, None))
 
@@ -378,7 +382,7 @@ def _add_submode_menu(self, mode_menu, family: str) -> None:
 
 
 def _on_average_action(self) -> None:
-    """A Q65 / JT65 menu click: each entry toggles on its own."""
+    """A Q65 / JT65 / JT4 menu click: each entry toggles on its own."""
     acts = getattr(self, "_average_actions", {})
     apply_average_modes(self, tuple(m for m, a in acts.items() if a.isChecked()))
 

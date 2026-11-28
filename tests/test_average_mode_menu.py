@@ -94,16 +94,16 @@ def _checked(acts):
     return tuple(m for m, a in acts.items() if a.isChecked())
 
 
-def test_menu_lists_q65_and_jt65_below_ft8_ft4_and_no_jt4(qapp, monkeypatch):
-    # 2 m, no saved letters: Q65 defaults to A, JT65 to B.
+def test_menu_lists_q65_jt65_and_jt4_below_ft8_ft4(qapp, monkeypatch):
+    # 2 m, no saved letters: Q65 defaults to A, JT65 to B, JT4 to A.
     settings = _Settings(mode="FT8")
     eng = _build(monkeypatch, settings)
     try:
         texts = _menu_texts(eng)
         assert texts == ["MSK144", "-", "FT8", "FT4", "-",
                          "Q65-15A", "Q65-30A", "Q65-60A", "Q65 submode  A",
-                         "JT65B", "JT65 submode  B"]
-        assert not any("JT4" in t for t in texts)
+                         "JT65B", "JT65 submode  B",
+                         "JT4A", "JT4 submode  A"]
         for act in eng._average_actions.values():
             assert act.isCheckable() and not act.isChecked() and act.isEnabled()
             assert "11 minutes" in act.toolTip()
@@ -116,8 +116,14 @@ def test_menu_lists_q65_and_jt65_below_ft8_ft4_and_no_jt4(qapp, monkeypatch):
         assert q_acts["A"].actionGroup().isExclusive()
         j_acts = eng._submode_actions["JT65"]
         assert list(j_acts) == list("ABC") and j_acts["B"].isChecked()
+        t_acts = eng._submode_actions["JT4"]
+        assert list(t_acts) == list("ABCDEFG") and t_acts["A"].isChecked()
+        assert t_acts["A"].actionGroup().isExclusive()
+        assert "JT4" in eng._average_actions["JT4"].toolTip() \
+            and "11 minutes" in eng._average_actions["JT4"].toolTip()
         # The band default is shown, but not written until the operator picks it.
         assert "q65_submode" not in settings and "jt65_submode" not in settings
+        assert "jt4_submode" not in settings
         assert eng.average_submodes == {}
     finally:
         _teardown(eng)
@@ -190,6 +196,7 @@ def test_saved_average_modes_ignores_junk():
     assert ft8_window.saved_average_modes(_Settings()) == ()
     assert ft8_window.saved_average_modes(_Settings(average_modes="")) == ()
     assert ft8_window.saved_average_modes(_Settings(average_modes="JT4A,FT8,Q65-60")) == ("Q65-60",)
+    assert ft8_window.saved_average_modes(_Settings(average_modes="JT4,Q65-60")) == ("Q65-60", "JT4")
     assert ft8_window.saved_average_modes(_Settings(average_modes=["JT65", "Q65-30"])) \
         == ("Q65-30", "JT65")
     assert average_menu.SETTINGS_KEY == "average_modes"
@@ -233,26 +240,29 @@ def test_picking_a_submode_saves_it_and_updates_the_engine(qapp, monkeypatch):
 
 
 def test_saved_submode_comes_back_and_ignores_the_band(qapp, monkeypatch):
-    settings = _Settings(mode="FT8", average_modes="Q65-60,JT65",
-                         q65_submode="E", jt65_submode="A")
+    settings = _Settings(mode="FT8", average_modes="Q65-60,JT65,JT4",
+                         q65_submode="E", jt65_submode="A", jt4_submode="F")
     eng = _build(monkeypatch, settings)
     try:
-        # 2 m would default to Q65 A / JT65 B; the saved letters win.
-        assert eng.average_modes == ("Q65-60E", "JT65A")
-        assert eng.average_submodes == {"Q65": "E", "JT65": "A"}
+        # 2 m would default to Q65 A / JT65 B / JT4 A; the saved letters win.
+        assert eng.average_modes == ("Q65-60E", "JT65A", "JT4F")
+        assert eng.average_submodes == {"Q65": "E", "JT65": "A", "JT4": "F"}
         assert _menu_texts(eng)[5:] == [
             "Q65-15E", "Q65-30E", "Q65-60E", "Q65 submode  E",
             "JT65A", "JT65 submode  A",
+            "JT4F", "JT4 submode  F",
         ]
         assert eng._average_actions["Q65-60"].isChecked()
         assert eng._submode_actions["Q65"]["E"].isChecked()
         assert eng._submode_actions["JT65"]["A"].isChecked()
+        assert eng._submode_actions["JT4"]["F"].isChecked()
         # A band change does not move a saved letter.
         eng.calling_freq_mhz = 1296.1
         ft8_window.update_average_labels(eng)
-        assert eng.average_modes == ("Q65-60E", "JT65A")
+        assert eng.average_modes == ("Q65-60E", "JT65A", "JT4F")
         assert eng._average_actions["Q65-60"].text() == "Q65-60E"
         assert settings["q65_submode"] == "E" and settings["jt65_submode"] == "A"
+        assert settings["jt4_submode"] == "F"
     finally:
         _teardown(eng)
 
@@ -285,3 +295,67 @@ def test_saved_average_submodes_helper():
     assert ft8_window.saved_average_submodes(_Settings(q65_submode="C")) == {"Q65": "C"}
     assert ft8_window.saved_average_submodes(
         _Settings(q65_submode="Z", jt65_submode="b")) == {"JT65": "B"}
+
+
+def test_ticking_jt4_turns_on_detection_and_the_buffer(qapp, monkeypatch):
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
+    try:
+        eng._average_actions["JT4"].trigger()
+        assert eng.average_menu == ("JT4",) and eng.average_modes == ("JT4A",)
+        assert ad.enabled_average_modes(eng) == ("JT4A",)
+        assert settings["average_modes"] == "JT4"
+        ad.maybe_dispatch_averaging(eng)
+        assert eng._history is not None                      # the 11-minute buffer
+        eng._average_actions["JT4"].trigger()
+        assert eng.average_modes == () and eng._history is None
+        assert settings["average_modes"] == ""
+    finally:
+        _teardown(eng)
+
+
+def test_picking_a_jt4_submode_saves_it_and_follows_no_band(qapp, monkeypatch):
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
+    try:
+        eng._average_actions["JT4"].trigger()
+        assert eng._average_actions["JT4"].text() == "JT4A"         # 2 m default
+        eng._submode_actions["JT4"]["F"].trigger()
+        assert settings["jt4_submode"] == "F"
+        assert "q65_submode" not in settings and "jt65_submode" not in settings
+        assert eng.average_modes == ("JT4F",)
+        assert eng._average_actions["JT4"].text() == "JT4F"
+        assert "submode F" in eng._average_actions["JT4"].toolTip()
+        assert eng._submode_menus["JT4"].title() == "JT4 submode  F"
+        eng.calling_freq_mhz = 24048.1                              # band change
+        ft8_window.update_average_labels(eng)
+        assert eng.average_modes == ("JT4F",)                       # chosen letter sticks
+    finally:
+        _teardown(eng)
+
+
+def test_jt4_band_default_applies_only_until_a_letter_is_saved(qapp, monkeypatch):
+    settings = _Settings(mode="FT8")
+    eng = _build(monkeypatch, settings)
+    try:
+        eng.calling_freq_mhz = 10368.1
+        ft8_window.update_average_labels(eng)
+        assert eng._average_actions["JT4"].text() == "JT4F"
+        assert eng._submode_actions["JT4"]["F"].isChecked()
+        assert "jt4_submode" not in settings                        # shown, not saved
+        eng.calling_freq_mhz = 24048.1
+        ft8_window.update_average_labels(eng)
+        assert eng._average_actions["JT4"].text() == "JT4G"
+    finally:
+        _teardown(eng)
+
+
+def test_saved_jt4_choice_comes_back_on_the_next_start(qapp, monkeypatch):
+    settings = _Settings(mode="FT8", average_modes="JT4", jt4_submode="B")
+    eng = _build(monkeypatch, settings)
+    try:
+        assert _checked(eng._average_actions) == ("JT4",)
+        assert eng.average_modes == ("JT4B",)
+        assert eng._submode_actions["JT4"]["B"].isChecked()
+    finally:
+        _teardown(eng)
