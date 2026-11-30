@@ -287,6 +287,14 @@ function rosSyncBandChecks(bands) {
   };
 }
 
+function rosModeFamily(mode) {
+  const m = String(mode || "").toUpperCase().replace(/\s+/g, "");
+  if (/^Q65/.test(m)) return "Q65";
+  if (/^JT65/.test(m)) return "JT65";
+  if (/^JT4/.test(m)) return "JT4";
+  if (m === "MSK144" || m === "FT8" || m === "FT4") return m;
+  return m;
+}
 function rosSelectedModes() {
   const wrap = $("ros-modes");
   if (!wrap) return null;
@@ -294,23 +302,42 @@ function rosSelectedModes() {
   if (!boxes.length) return null;
   return new Set(boxes.filter(b => b.checked).map(b => b.getAttribute("data-mode")));
 }
-function rosSyncModeChecks() {
+function rosSyncLiveModes(modes) {
   const wrap = $("ros-modes");
-  if (!wrap || wrap.dataset.wired) return;
-  wrap.dataset.wired = "1";
+  if (!wrap || !modes || !modes.length) return;
+  const key = modes.join(",");
+  if (wrap.dataset.live === key) return;
   let pref = null;
   try {
     const raw = localStorage.getItem(ROS_MODES_KEY);
     if (raw) pref = new Set(JSON.parse(raw));
   } catch (_) {}
-  for (const box of wrap.querySelectorAll("input[type=checkbox]")) {
-    const mode = box.getAttribute("data-mode");
-    if (pref) box.checked = pref.has(mode);
+  wrap.innerHTML = modes.map(m => {
+    const on = !pref || pref.has(m);
+    return '<label><input type="checkbox" data-mode="' + escAttr(m) + '"'
+      + (on ? " checked" : "") + "> " + esc(m) + "</label>";
+  }).join("");
+  wrap.dataset.live = key;
+}
+function rosSyncModeChecks() {
+  const wrap = $("ros-modes");
+  if (!wrap) return;
+  if (!wrap.dataset.wired) {
+    wrap.dataset.wired = "1";
+    let pref = null;
+    try {
+      const raw = localStorage.getItem(ROS_MODES_KEY);
+      if (raw) pref = new Set(JSON.parse(raw));
+    } catch (_) {}
+    for (const box of wrap.querySelectorAll("input[type=checkbox]")) {
+      const mode = box.getAttribute("data-mode");
+      if (pref) box.checked = pref.has(mode);
+    }
+    wrap.addEventListener("change", () => {
+      try { localStorage.setItem(ROS_MODES_KEY, JSON.stringify([...rosSelectedModes()])); } catch (_) {}
+      rosDraw();
+    });
   }
-  wrap.addEventListener("change", () => {
-    try { localStorage.setItem(ROS_MODES_KEY, JSON.stringify([...rosSelectedModes()])); } catch (_) {}
-    rosDraw();
-  });
 }
 
 function rosTailIsFreeSignoff(tail) {
@@ -327,7 +354,7 @@ function rosKeepCandidate(c, mode) {
 }
 function rosPassesFilters(c, selectedBands, selectedModes, maxAge) {
   if (selectedModes && selectedModes.size) {
-    if (c.mode && !selectedModes.has(c.mode)) return false;
+    if (c.mode && !selectedModes.has(c.mode) && !selectedModes.has(rosModeFamily(c.mode))) return false;
   }
   if (selectedBands && selectedBands.size) {
     const hit = c.band && c.band !== "?" && selectedBands.has(c.band);
@@ -449,6 +476,7 @@ function rosFitColumns() {
 
 function rosDraw() {
   const r = _rosData; if (!r) return;
+  rosSyncLiveModes((_state && _state.live_modes) || r.live_modes);
   rosSyncMaxAgeControl();
   rosSyncNeedControl();
   rosSyncModeChecks();

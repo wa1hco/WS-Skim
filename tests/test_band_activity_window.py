@@ -335,3 +335,54 @@ def test_waterfall_survives_hide_show_and_history_change(qapp, monkeypatch):
     snap = eng._band_wf.snapshot()
     assert snap is not None and snap[2] == pytest.approx(before[2], abs=1.0)
     assert snap[2] - snap[1] <= 60.0 + 1.0
+
+
+
+def test_enabled_modes_and_filtered_legend():
+    class App:
+        period_modes = ("FT8",)
+        mode = "FT8"
+        average_menu = ("Q65-60",)
+        average_submodes = {"Q65": "A"}
+        calling_freq_mhz = 50.318
+
+    assert ba.enabled_modes() == ba.MODE_ORDER
+    assert ba.enabled_modes(App()) == ("FT8", "Q65")
+    html = ba.legend_html(app=App())
+    assert "FT8" in html and "Q65-60A" in html
+    for hidden in ("FT4", "MSK144", "JT65", "JT4"):
+        assert hidden not in html
+    # Several Q65 periods share one swatch labelled Q65A.
+    App.average_menu = ("Q65-15", "Q65-60")
+    assert ba.legend_label(App(), "Q65") == "Q65A"
+    html = ba.legend_html(modes=("FT8",), labels={"FT8": "FT8"})
+    assert "FT8" in html and "FT4" not in html and "Q65" not in html
+    # Unfiltered sub-bands still include FT4; a mode list drops it.
+    all_bands = ba.subbands(CENTER - 0.024, CENTER + 0.024)
+    ft8_only = ba.subbands(CENTER - 0.024, CENTER + 0.024, modes=("FT8",))
+    assert any(m == "FT4" for m, *_ in all_bands)
+    assert all(m == "FT8" for m, *_ in ft8_only)
+    assert any(m == "FT8" for m, *_ in ft8_only)
+
+    class Msk:
+        period_modes = ()
+        mode = "MSK144"
+        average_menu = ()
+    assert ba.enabled_modes(Msk()) == ("MSK144",)
+
+
+def test_legend_updates_when_modes_change(qapp, monkeypatch):
+    eng, win, _ = _window(qapp, monkeypatch, period_modes=("FT8",), mode="FT8",
+                          average_menu=())
+    ba.refresh_mode_legends(eng)
+    html = win._ba_legend.text()
+    assert "FT8" in html
+    for hidden in ("FT4", "MSK144", "Q65", "JT65", "JT4"):
+        assert hidden not in html
+    eng.average_menu = ("Q65-60",)
+    eng.average_submodes = {"Q65": "A"}
+    ba.refresh_mode_legends(eng)
+    html = win._ba_legend.text()
+    assert "FT8" in html and "Q65-60A" in html
+    for hidden in ("FT4", "MSK144", "JT65", "JT4"):
+        assert hidden not in html

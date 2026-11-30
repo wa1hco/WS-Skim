@@ -163,3 +163,15 @@ def test_client_count_tracks_open_event_streams(server):
     while server.client_count and time.time() < deadline:
         time.sleep(0.05)
     assert server.client_count == 0
+
+
+
+def test_snapshot_includes_live_modes(session):
+    srv = RosterServer(session, port=0, live_modes=lambda: ("FT8", "Q65"))
+    assert srv.snapshot()["live_modes"] == ["FT8", "Q65"]
+
+
+def test_roster_js_rebuilds_mode_filters_from_live_modes():
+    js = (STATIC / "roster.js").read_text()
+    assert "rosSyncLiveModes" in js and "rosModeFamily" in js
+    assert "selectedModes.has(rosModeFamily(c.mode))" in js

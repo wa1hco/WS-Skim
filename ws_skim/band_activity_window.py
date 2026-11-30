@@ -546,11 +546,65 @@ def mode_color(mode: str) -> tuple[int, int, int]:
     return MODE_COLORS.get(mode, (90, 90, 90))
 
 
-def subbands(f0_mhz: float, f1_mhz: float) -> list[tuple[str, float, float, float]]:
+def enabled_modes(app=None) -> tuple[str, ...]:
+    """Mode-menu families currently on, in :data:`MODE_ORDER`.
+
+    Period modes come from the engine (FT8 / FT4, or MSK144 alone).
+    Averaged families (Q65, JT65, JT4) come from the ticked menu entries.
+    With no ``app``, every family is returned (used by tests of the palette).
+    """
+    if app is None:
+        return MODE_ORDER
+    from . import average_menu, ft8_engine
+    period = set(ft8_engine.enabled_period_modes(app))
+    msk = str(getattr(app, "mode", "") or "") == "MSK144" and not period
+    families = {average_menu.family_of(e)
+                for e in (getattr(app, "average_menu", ()) or ())}
+    out = []
+    for m in MODE_ORDER:
+        if m in ("FT8", "FT4") and m in period:
+            out.append(m)
+        elif m == "MSK144" and msk:
+            out.append(m)
+        elif m in families:
+            out.append(m)
+    return tuple(out)
+
+
+def legend_label(app, family: str) -> str:
+    """Legend text: ``FT8``, or ``Q65-60A`` when one period is ticked."""
+    if family not in ("Q65", "JT65", "JT4") or app is None:
+        return family
+    from . import average_menu
+    freq = getattr(app, "calling_freq_mhz", None)
+    sub = getattr(app, "average_submodes", None)
+    letter = average_menu.chosen_submode(family, freq, sub)
+    entries = [e for e in (getattr(app, "average_menu", ()) or ())
+               if average_menu.family_of(e) == family]
+    if len(entries) == 1:
+        return average_menu.entry_label(entries[0], letter)
+    return family + (letter or "")
+
+
+def refresh_mode_legends(app) -> None:
+    """Rebuild every mode-colour legend after a Mode menu change."""
+    win = getattr(app, "_band_activity_win", None)
+    if win is not None:
+        legend = getattr(win, "_ba_legend", None)
+        if legend is not None:
+            legend.setText(legend_html(app=app))
+        # Redraw sub-band shading on the next tick.
+        win._ba_subband_key = None
+
+
+def subbands(f0_mhz: float, f1_mhz: float, modes=None) -> list[tuple[str, float, float, float]]:
     """``(mode, lo, hi, dial)`` of the WSJT-X sub-bands inside ``f0…f1`` MHz."""
     from .ui import BANDS_BY_MODE
+    want = set(modes) if modes is not None else None
     out = []
     for mode in MODE_ORDER:
+        if want is not None and mode not in want:
+            continue
         for _label, dial, _src in BANDS_BY_MODE.get(mode, []):
             lo = dial + SUBBAND_LOW_HZ / 1e6
             hi = dial + SUBBAND_HIGH_HZ / 1e6
@@ -649,12 +703,20 @@ def saved_minutes() -> int:
     return minutes_from_periods(old) if old is not None else DEFAULT_MINUTES
 
 
-def legend_html() -> str:
+def legend_html(modes=None, *, app=None, labels=None) -> str:
+    """Colour key for ``modes`` (default: every family, or the app's enabled set)."""
+    if app is not None and modes is None:
+        modes = enabled_modes(app)
+    if modes is None:
+        modes = MODE_ORDER
     parts = []
     for m in MODE_ORDER:
+        if m not in modes:
+            continue
         r, g, b = MODE_COLORS[m]
+        text = (labels or {}).get(m) or (legend_label(app, m) if app is not None else m)
         parts.append(f'<span style="color:rgb({r},{g},{b}); font-size:14pt;">&#9632;</span>'
-                     f'&nbsp;{m}')
+                     f'&nbsp;{text}')
     return "&nbsp;&nbsp;&nbsp;".join(parts)
 
 
@@ -705,7 +767,7 @@ def build_window(self, view_action):
     spin.setValue(saved_minutes())
     top.addWidget(spin)
     top.addSpacing(16)
-    legend = QtWidgets.QLabel(legend_html())
+    legend = QtWidgets.QLabel(legend_html(app=self))
     legend.setTextFormat(QtCore.Qt.RichText)
     legend.setToolTip("Marker colours.  The same colours lightly shade each "
                       "mode's WSJT-X sub-band (dial + 200 to 3000 Hz).")
@@ -1038,11 +1100,12 @@ def _redraw_pane(win, now: float | None = None) -> float:
 
 
 def _sync_subbands(win, xs) -> None:
-    key = (round(xs[0], 6), round(xs[1], 6))
+    modes = enabled_modes(getattr(win, "_ba_eng", None))
+    key = (round(xs[0], 6), round(xs[1], 6), modes)
     if key == win._ba_subband_key:
         return
     win._ba_subband_key = key
-    bands = subbands(*xs)
+    bands = subbands(*xs, modes=modes)
     regions = win._ba_regions
     for i, (mode, lo, hi, _dial) in enumerate(bands):
         r, g, b = mode_color(mode)

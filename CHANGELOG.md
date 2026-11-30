@@ -38,6 +38,11 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   Flex Radio window, and still off by default.  The code that creates a
   pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal
   click-to-work no longer needs it.
+- **Colour legends follow the Mode menu.**  The Band Activity colour
+  key and sub-band shading, and the roster mode filters, show only the
+  modes currently ticked (FT8, FT4, MSK144, Q65, JT65, JT4).  They
+  update as soon as you change the menu.  Markers already drawn for a
+  mode you later turn off stay until they age out of the history.
 
 
 ### Fixed

@@ -459,6 +459,8 @@ def apply_average_modes(self, modes, startup: bool = False) -> None:
             act.setChecked(m in want)
     _sync_average_labels(self)
     _sync_submode_checks(self)
+    from . import band_activity_window as _ba
+    _ba.refresh_mode_legends(self)
 
 
 def apply_average_submode(self, family: str, letter: str) -> None:
@@ -476,6 +478,8 @@ def apply_average_submode(self, family: str, letter: str) -> None:
         _SETTINGS.setValue(key, chosen.get(family, letter))
     _sync_average_labels(self)
     _sync_submode_checks(self)
+    from . import band_activity_window as _ba
+    _ba.refresh_mode_legends(self)
 
 
 def _on_mode_action(self, mode: str) -> None:
@@ -523,6 +527,8 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
             w.hide()
     _update_rate_label(self)
     update_msk144_action(self)
+    from . import band_activity_window as _ba
+    _ba.refresh_mode_legends(self)
 
 
 def apply_modes(self, modes, startup: bool = False) -> None:
@@ -559,6 +565,8 @@ def apply_modes(self, modes, startup: bool = False) -> None:
         win.show()
     _update_rate_label(self)
     update_msk144_action(self)
+    from . import band_activity_window as _ba
+    _ba.refresh_mode_legends(self)
 
 
 def _apply_band_and_blanker(self, mode: str) -> None:

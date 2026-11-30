@@ -47,12 +47,14 @@ class RosterServer:
     """Serve the roster on 127.0.0.1 and push live state over ``/events``."""
 
     def __init__(self, session: RosterSession, *, host: str = "127.0.0.1",
-                 port: int | None = None, choose_log=None, work=None, work_state=None):
+                 port: int | None = None, choose_log=None, work=None, work_state=None,
+                 live_modes=None):
         self.session = session
         self.host = host
         self.choose_log = choose_log  # callable, may be a Qt signal emit
         self.work = work              # click-to-work: callable(body) -> {"ok", "message"}
         self.work_state = work_state  # callable() -> dict shown above the roster
+        self.live_modes = live_modes  # callable() -> modes ticked in the Mode menu
         self._httpd: _QuietHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -136,6 +138,11 @@ class RosterServer:
                 snap["work"] = self.work_state()
             except Exception as exc:
                 snap["work"] = {"text": "", "warning": "", "error": str(exc)}
+        if self.live_modes is not None:
+            try:
+                snap["live_modes"] = list(self.live_modes() or ())
+            except Exception:
+                pass
         return snap
 
     def _handler(self):
