@@ -39,6 +39,16 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal
   click-to-work no longer needs it.
 
+
+### Fixed
+
+- **Roster click-to-work feedback.**  A refused click (Enable Tx is on,
+  the radio is transmitting, WSJT-X has not been heard, or the station
+  is on another band) now stays visible on the roster status line, is
+  written to the log, and no longer depends on the Transceiver and
+  WSJT-X window being open.  A single click says "Double-click to work
+  …" instead of doing nothing quietly.
+
 ### Removed
 
 - **Leftover clutter is no longer in the tree.**  The empty ``decoded.txt``,

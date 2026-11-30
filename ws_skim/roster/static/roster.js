@@ -340,13 +340,16 @@ function rosPassesFilters(c, selectedBands, selectedModes, maxAge) {
 
 let _rosRows = new Map();
 let _workReady = false;
+function rosWorkableMode(mode) {
+  return /^(FT8|FT4|Q65|JT65|JT4)\b/i.test((mode || "").replace(/\s+/g, ""));
+}
 let _workNote = "";
 let _workNoteAt = 0;
 
 function rosWorkRow(id) {
   const c = _rosRows.get(id);
   if (!c) return;
-  _workNote = "Asking WSJT-X for WS Skim to work " + c.call + "…";
+  _workNote = "Asking WSJT-X to work " + c.call + "…";
   _workNoteAt = Date.now();
   renderWork(_state);
   fetch("/api/work", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -360,8 +363,11 @@ function renderWork(s) {
   const el = $("work-line");
   if (!el) return;
   const w = (s && s.work) || null;
-  _workReady = !!(w && w.set_up);
-  if (!w || !w.set_up) { el.hidden = true; return; }
+  // Show the line and accept clicks whenever the server sends a work
+  // object.  Hiding it when WSJT-X has not been heard yet swallowed
+  // clicks with no message.
+  _workReady = !!w;
+  if (!w) { el.hidden = true; return; }
   el.hidden = false;
   if (_workNote && Date.now() - _workNoteAt > 20000) _workNote = "";
   const parts = [esc(w.text || "")];
@@ -387,6 +393,12 @@ function rosWire() {
       rosWorkRow(tr.dataset.row);
     } else {
       lastClick = {id: tr.dataset.row, t: now};
+      const c = _rosRows.get(tr.dataset.row);
+      if (c) {
+        _workNote = "Double-click to work " + c.call + ".";
+        _workNoteAt = Date.now();
+        renderWork(_state);
+      }
     }
   });
   $("ros-head").addEventListener("click", (e) => {
@@ -496,9 +508,9 @@ function rosDraw() {
     if (!c.is_needed) classes.push("dupe");
     tr.className = classes.join(" ");
     if (c.id) { tr.dataset.row = c.id; _rosRows.set(c.id, c); }
-    if (_workReady && (c.mode === "FT8" || c.mode === "FT4")) {
+    if (_workReady && rosWorkableMode(c.mode)) {
       tr.classList.add("workable");
-      tr.title = (c.need_reason ? c.need_reason + " " : "") + "Double-click to work " + c.call + " with WSJT-X for WS Skim.";
+      tr.title = (c.need_reason ? c.need_reason + " " : "") + "Double-click to work " + c.call + ".";
     }
     if (c.need_reason && !tr.title) tr.title = c.need_reason;
     tr.innerHTML = vis.map(col => `<td class="${col.cls}">${col.cell(c)}</td>`).join("");

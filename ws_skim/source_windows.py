@@ -2373,7 +2373,8 @@ def _refresh_skim_wsjtx(self) -> None:
         if getattr(self, 'radio_client', None) is not None:
             click_to_work.apply_dax_audio(self)
         click_to_work.session_tick(self)
-        st = click_to_work.state(self)
+        # This line is only for WSJT-X for WS Skim (own pan), not the operator path.
+        st = click_to_work._state_own_pan(self)
         rc = getattr(self, 'radio_client', None)
         notice = str(getattr(rc, 'own_pan_notice', '') or '') if rc is not None else ''
     except Exception as exc:

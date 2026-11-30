@@ -438,6 +438,38 @@ def test_qso_logged_parse():
     assert msg["type"] == wu.MSG_QSO_LOGGED and msg["dx_call"] == "W1AW"
 
 
+
+def test_operator_state_is_ready_and_warns_when_enable_tx(rig):
+    app, lk, clk, sock = _app(rig)
+    st = click_to_work.state(app)
+    assert st["set_up"] is True
+    assert st["running"] is True
+    assert st["warning"] == ""
+    lk.feed(_op_status(txen=True, dx="W1AW"), WSJTX)
+    st = click_to_work.state(app)
+    assert st["set_up"] is True
+    assert "Enable Tx is on" in st["warning"]
+    assert "working W1AW" in st["text"]
+
+
+def test_operator_state_ready_before_wsjtx_is_heard():
+    app = SimpleNamespace(radio_client=SimpleNamespace(own_pan=False, owned=None),
+                          _operator_link=None, _trx_settings_loaded=True,
+                          _trx_wsjtx_id="", _trx_restore=None)
+    st = click_to_work.state(app)
+    assert st["set_up"] is True
+    assert st["running"] is False
+    assert "not heard" in st["text"].lower()
+
+
+def test_refused_click_is_logged(rig, caplog):
+    app, lk, clk, sock = _app(rig)
+    lk.feed(_op_status(txen=True, dx="W1AW"), WSJTX)
+    with caplog.at_level("INFO", logger="ws_skim.click_to_work"):
+        res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_234})
+    assert not res["ok"] and "Enable Tx is on" in res["message"]
+    assert any("refused" in r.message and "Enable Tx is on" in r.message for r in caplog.records)
+
 # ── GUI ────────────────────────────────────────────────────────────────────
 
 def test_flex_window_puts_own_pan_in_experimental_group():

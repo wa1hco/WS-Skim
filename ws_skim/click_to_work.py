@@ -350,6 +350,17 @@ def _remember_prior(app, host, port, call, mid, set_freq_hz, set_mode, prior_fre
     }
 
 
+
+def _result(call: str, ok: bool, message: str, **extra) -> dict:
+    """Return a roster reply and write every outcome to the log."""
+    who = call or "?"
+    if ok:
+        log.info("Click-to-work %s: %s", who, extra.get("detail") or message)
+    else:
+        log.info("Click-to-work %s refused: %s", who, message)
+    return {"ok": ok, "message": message}
+
+
 def request(app, body: dict) -> dict:
     """Roster double-click.  Returns ``{"ok": bool, "message": str}``."""
     call = str(body.get("call") or "").strip().upper()
@@ -360,7 +371,7 @@ def request(app, body: dict) -> dict:
     except (TypeError, ValueError):
         freq_hz = 0
     if not call or not freq_hz:
-        return {"ok": False, "message": "That row has no call or frequency."}
+        return _result(call, False, "That row has no call or frequency.")
     rc = getattr(app, "radio_client", None)
     owned = getattr(rc, "owned", None) if rc is not None else None
     if owned is not None and getattr(rc, "own_pan", False):
@@ -410,65 +421,65 @@ def _request_operator(app, call: str, family: str, submode: str,
                       period: int | None, freq_hz: int) -> dict:
     """Normal path: retune the existing radio and hand the station to its WSJT-X."""
     if family not in WORK_MODES:
-        return {"ok": False,
-                "message": f"Click-to-work is for FT8, FT4, Q65, JT65 and JT4 ({call} is {family or '?'})."}
+        return _result(call, False,
+                       f"Click-to-work is for FT8, FT4, Q65, JT65 and JT4 ({call} is {family or '?'}).")
     load_trx_settings(app)
     lk = operator_link(app)
     if lk is None:
-        return {"ok": False,
-                "message": "WS Skim could not listen for your WSJT-X. "
-                           "Open View → Transceiver and WSJT-X."}
+        return _result(call, False,
+                       "WS Skim could not listen for your WSJT-X. "
+                       "Open View → Transceiver and WSJT-X.")
     band = wu.band_label(freq_hz)
     mid = lk.pick(band, getattr(app, "_trx_wsjtx_id", "") or "")
     if mid is None:
-        return {"ok": False,
-                "message": "WS Skim could not hear your WSJT-X. "
-                           "Open View → Transceiver and WSJT-X and check that WSJT-X is running."}
+        return _result(call, False,
+                       "WS Skim could not hear your WSJT-X. "
+                       "Open View → Transceiver and WSJT-X and check that WSJT-X is running.")
     inst = lk.instance(mid)
     if inst is None:
-        return {"ok": False,
-                "message": "WS Skim could not hear your WSJT-X. "
-                           "Open View → Transceiver and WSJT-X and check that WSJT-X is running."}
+        return _result(call, False,
+                       "WS Skim could not hear your WSJT-X. "
+                       "Open View → Transceiver and WSJT-X and check that WSJT-X is running.")
     busy = lk.busy_reason(inst)
     if busy:
-        return {"ok": False, "message": busy}
+        return _result(call, False, busy)
     trx_hz = inst.status.get("dial_frequency")
     if trx_hz and not _ss.same_band(freq_hz, int(trx_hz)):
-        return {"ok": False,
-                "message": (f"That station is on {wu.band_label(freq_hz)}; your radio is on "
-                            f"{wu.band_label(int(trx_hz))}. Click-to-work stays on the same band.")}
+        return _result(call, False,
+                       (f"That station is on {wu.band_label(freq_hz)}; your radio is on "
+                        f"{wu.band_label(int(trx_hz))}. Click-to-work stays on the same band."))
     stream = _ss.describe(app)
     note = ""
     if stream is not None:
         band_hz = int(trx_hz) if trx_hz else freq_hz
         if not stream.covers_band(band_hz):
-            return {"ok": False,
-                    "message": "The receiver is not on that band, so WS Skim cannot hand this station to WSJT-X."}
+            return _result(call, False,
+                           "The receiver is not on that band, so WS Skim cannot hand this station to WSJT-X.")
         if not stream.covers_hz(freq_hz) and not stream.capabilities.follows_transceiver:
-            return {"ok": False, "message": "That station is outside the current receiver view."}
+            return _result(call, False, "That station is outside the current receiver view.")
         if not stream.covers_hz(freq_hz) and stream.capabilities.follows_transceiver:
             note = " The receiver view may move with the radio."
     host, port = rigctl_endpoint(app)
     try:
         now = _get_freq(host, port)
     except RigctlError as exc:
-        return {"ok": False, "message": exc.message}
+        return _result(call, False, exc.message)
     if trx_hz and not _ss.same_band(now, int(trx_hz)):
-        return {"ok": False,
-                "message": "The frequency control is not on the same band as WSJT-X. "
-                           "Check the host and port in View → Transceiver and WSJT-X."}
+        return _result(call, False,
+                       "The frequency control is not on the same band as WSJT-X. "
+                       "Check the host and port in View → Transceiver and WSJT-X.")
     if not _ss.same_band(now, freq_hz):
-        return {"ok": False,
-                "message": (f"That station is on {wu.band_label(freq_hz)}; the radio is on "
-                            f"{wu.band_label(now)}. Click-to-work stays on the same band.")}
+        return _result(call, False,
+                       (f"That station is on {wu.band_label(freq_hz)}; the radio is on "
+                        f"{wu.band_label(now)}. Click-to-work stays on the same band."))
     try:
         cur_mode, cur_pb = _get_mode(host, port)
     except RigctlError as exc:
-        return {"ok": False, "message": exc.message}
+        return _result(call, False, exc.message)
     # Re-check busy immediately before touching the VFO.
     busy = lk.busy_reason(inst)
     if busy:
-        return {"ok": False, "message": busy}
+        return _result(call, False, busy)
     dial, df = plan_dial(freq_hz, family)
     want_mode = _rigctl.needed_digital_mode(cur_mode, digital_mode_setting(app))
     applied_mode = cur_mode
@@ -478,7 +489,7 @@ def _request_operator(app, call: str, family: str, submode: str,
             applied_mode = applied_mode or want_mode
         _set_freq(host, port, dial)
     except RigctlError as exc:
-        return {"ok": False, "message": exc.message}
+        return _result(call, False, exc.message)
     if want_mode or dial != now:
         _remember_prior(app, host, port, call, mid, dial,
                         applied_mode if want_mode else cur_mode,
@@ -487,8 +498,8 @@ def _request_operator(app, call: str, family: str, submode: str,
     fail = msg.startswith(("Enable Tx", "WSJT-X is transmitting", "WS Skim could not hear", "No call"))
     if note:
         msg = msg + note
-    log.info("Click-to-work %s %s: radio → %.6f MHz, offset %d Hz", call, family, dial / 1e6, df)
-    return {"ok": not fail, "message": msg}
+    detail = f"radio → {dial / 1e6:.6f} MHz, offset {df} Hz. {msg}"
+    return _result(call, not fail, msg, detail=detail)
 
 
 def autostart_enabled(app) -> bool:
@@ -583,15 +594,18 @@ def _state_operator(app) -> dict:
     tx = bool(inst is not None and inst.status.get("transmitting"))
     snap = getattr(app, "_trx_restore", None)
     ev = (lk.last_event if lk is not None else "")
+    warn = lk.busy_reason(inst) if inst is not None else ""
     return {
-        "set_up": heard,
+        # Click-to-work is available on this path even before a WSJT-X
+        # status arrives; a click then explains why it cannot proceed.
+        "set_up": True,
         "text": text,
         "event": ev,
         "running": heard,
         "transmitting": tx,
         "tx_on_skim_slice": False,
         "handback_pending": False,
-        "warning": "",
+        "warning": warn,
         "can_restore": bool(snap),
     }
 
