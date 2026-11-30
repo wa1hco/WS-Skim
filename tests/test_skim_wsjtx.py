@@ -463,7 +463,10 @@ def test_request_explains_what_is_missing(tmp_path, monkeypatch):
     app, lk, sock = _app(tmp_path, monkeypatch)
     assert "MSK144" in click_to_work.request(app, {"call": "K1ABC", "mode": "MSK144", "freq_hz": 50_260_000})["message"]
     app.radio_client.own_pan = False
-    assert "own panadapter" in click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})["message"]
+    res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
+    assert not res["ok"]
+    assert "own panadapter" not in res["message"]
+    assert "WSJT-X" in res["message"] or "frequency control" in res["message"]
 
 
 def test_state_warns_when_transmit_is_left_on_skim_slice(tmp_path, monkeypatch):

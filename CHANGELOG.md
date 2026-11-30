@@ -8,6 +8,37 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Added
+
+- **Same-band click-to-work through your existing radio and WSJT-X.**
+  Double-click a station in the roster and, when that station is on the
+  same band as your radio, WS Skim retunes the radio through the hamlib
+  server your WSJT-X already uses, then hands the station to that
+  WSJT-X.  Once WSJT-X decodes it, the station is selected so you can
+  enable TX.  The click is refused while Enable Tx is on or the radio is
+  transmitting, and refused for a station on another band.  Settings
+  live in View → Transceiver and WSJT-X (host and port, default
+  localhost and 4532; which WSJT-X to use).
+- **Radio mode for digital contacts.**  If the radio is in SSB or CW,
+  the same click first switches it to the mode you pick in that window
+  (PKTUSB / DATA-USB by default, or USB, or leave unchanged).  An
+  already-data mode is left alone.  After the contact is logged in
+  WSJT-X, or you cancel, or there is no transmit for a chosen number of
+  minutes, the earlier mode, filter and frequency are put back — but
+  only if the radio is still where WS Skim left it, and never while it
+  is transmitting.
+- **Wideband stream description.**  Every receiver is treated as a
+  stream with a centre, a bandwidth, and whether WS Skim follows the
+  radio or sets the frequency itself.  Click-to-work uses that, not a
+  Flex panadapter, to decide whether a station is in view.
+
+### Changed
+
+- **"WS Skim makes its own panadapter" is now Experimental** in the
+  Flex Radio window, and still off by default.  The code that creates a
+  pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal
+  click-to-work no longer needs it.
+
 ### Removed
 
 - **Leftover clutter is no longer in the tree.**  The empty ``decoded.txt``,

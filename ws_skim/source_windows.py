@@ -662,13 +662,15 @@ def setup_flex_window(self, view_action):
     self._flex_own_pan_cb.setChecked(_own_saved)
     self._flex_own_pan_cb.setStyleSheet(f"QCheckBox {{ font-family: {_FONT}; font-size: {_FSZ}; }}")
     self._flex_own_pan_cb.setToolTip(
+        "Experimental and Flex-specific.  Not needed for normal same-band\n"
+        "click-to-work, which uses your existing radio and WSJT-X.\n\n"
         "On: WS Skim opens a panadapter of its own on the radio (it shows in\n"
         "SmartSDR and on the front panel, with a muted slice), keeps it on the\n"
         "selected band with the FT8 and FT4 frequencies inside, and receives it\n"
         "at 96 kHz (48 kHz while MSK144 is on).  It is removed when WS Skim\n"
         "stops.  Your own panadapters, slices and transmit settings are not\n"
         "touched.\n\n"
-        "Off: WS Skim receives whatever your SmartSDR panadapter shows, at 48 kHz.")
+        "Off: WS Skim receives whatever your SmartSDR panadapter shows.")
 
     def _on_own_pan_toggled(checked: bool):
         self._flex_own_pan = bool(checked)
@@ -683,7 +685,6 @@ def setup_flex_window(self, view_action):
             self._flex_restart_pending = True   # the radio thread reconnects
 
     self._flex_own_pan_cb.toggled.connect(_on_own_pan_toggled)
-    radio_form.addRow(self._flex_own_pan_cb)
 
     # WSJT-X for WS Skim (click-to-work on WS Skim's own slice).
     self._skim_wsjtx_btn = QtWidgets.QPushButton("Set up WSJT-X")
@@ -692,9 +693,8 @@ def setup_flex_window(self, view_action):
         "Makes a separate WSJT-X, \"WSJT-X for WS Skim\", that runs on WS Skim's own\n"
         "slice, and a launcher for it.  Then double-click a station in the roster\n"
         "and that WSJT-X calls it.  Your other WSJT-X copies are not changed.\n"
-        "Needs \"WS Skim makes its own panadapter\" and nCAT + nDAX for WS Skim's slice.")
+        "Experimental. Needs the own-panadapter box above, plus nCAT and nDAX for WS Skim's slice.")
     self._skim_wsjtx_btn.clicked.connect(lambda: _on_set_up_wsjtx(self))
-    radio_form.addRow(self._skim_wsjtx_btn)
     from .skim_session import SETTING_KEY as _AUTO_KEY
     try:
         _auto_saved = str(_SETTINGS.value(_AUTO_KEY, 'true')).lower() in ('true', '1')
@@ -718,12 +718,10 @@ def setup_flex_window(self, view_action):
         _SETTINGS.setValue(_AUTO_KEY, bool(checked))
 
     self._skim_autostart_cb.toggled.connect(_on_autostart_toggled)
-    radio_form.addRow(self._skim_autostart_cb)
     self._skim_wsjtx_val = QtWidgets.QLabel("")
     self._skim_wsjtx_val.setWordWrap(True)
     self._skim_wsjtx_val.setStyleSheet(
         f"QLabel {{ font-family: {_FONT}; font-size: {_FSZ}; color: #333333; }}")
-    radio_form.addRow(self._skim_wsjtx_val)
     _skim_timer = QtCore.QTimer(win)
     _skim_timer.setInterval(2000)
     _skim_timer.timeout.connect(lambda: _refresh_skim_wsjtx(self))
@@ -736,6 +734,14 @@ def setup_flex_window(self, view_action):
     radio_form.addRow("Firmware:", _sl("_flex_firmware_val"))
     radio_form.addRow("IP:",       _sl("_flex_ip_val"))
     layout.addWidget(radio_grp)
+
+    exp_grp, exp_form = _form_group("Experimental")
+    exp_grp.setStyleSheet(_GRP_SS)
+    exp_form.addRow(self._flex_own_pan_cb)
+    exp_form.addRow(self._skim_wsjtx_btn)
+    exp_form.addRow(self._skim_autostart_cb)
+    exp_form.addRow(self._skim_wsjtx_val)
+    layout.addWidget(exp_grp)
 
     # ── Panadapters + Slices ──
     _TBL_FONT = _FONT

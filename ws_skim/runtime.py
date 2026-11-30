@@ -1902,6 +1902,7 @@ def closeEvent(self, event):
         (getattr(self, '_cand_map_win',   None), 'cand_map_geometry',   'cand_map_visible'),
         (getattr(self, '_iq_nb_win',      None), 'iq_nb_geometry',      'iq_nb_visible'),
         (getattr(self, '_reporting_win',  None), 'reporting_geometry',  'reporting_visible'),
+        (getattr(self, '_trx_win',        None), 'trx_geometry',        'trx_visible'),
         (getattr(self, '_map65_win',      None), 'map65_geometry',      'map65_visible'),
         (getattr(self, '_band_map_win',   None), 'band_map_geometry',   'band_map_visible'),
         (getattr(self, '_roster_win',     None), 'roster_geometry',     'roster_visible'),

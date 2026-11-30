@@ -47,8 +47,10 @@ MSG_STATUS = 1
 MSG_DECODE = 2
 MSG_CLEAR = 3
 MSG_REPLY = 4
+MSG_QSO_LOGGED = 5
 MSG_CLOSE = 6
 MSG_HALT_TX = 8
+MSG_LOGGED_ADIF = 12
 MSG_CONFIGURE = 15
 
 QUINT32_MAX = 0xFFFFFFFF
@@ -583,8 +585,9 @@ def build_reply(decode: dict, id: str, modifiers: int = 0,
 
 
 def build_configure(id: str, mode: str | None = None, rx_df: int | None = None,
-                    dx_call: str | None = None, schema: int = SCHEMA) -> bytes:
-    """Configure (type 15): change WSJT-X ``id``'s mode / Rx DF / DX call.
+                    dx_call: str | None = None, submode: str | None = None,
+                    tr_period: int | None = None, schema: int = SCHEMA) -> bytes:
+    """Configure (type 15): change WSJT-X ``id``'s mode / submode / Rx DF / DX call.
 
     Fields left as None mean "no change" (empty mode, 0xFFFFFFFF numbers,
     null strings), as in ``NetworkMessage.hpp``.
@@ -592,9 +595,9 @@ def build_configure(id: str, mode: str | None = None, rx_df: int | None = None,
     return (header(MSG_CONFIGURE, id, schema)
             + pack_utf8(mode or "")
             + pack_u32_opt(None)             # frequency tolerance
-            + pack_utf8("")                  # submode
+            + pack_utf8(submode or "")
             + pack_bool(False)               # fast mode
-            + pack_u32_opt(None)             # T/R period
+            + pack_u32_opt(int(tr_period) if tr_period else None)
             + pack_u32_opt(rx_df)
             + pack_utf8(dx_call)
             + pack_utf8(None)                # DX grid
@@ -642,6 +645,17 @@ class _Reader:
 
     def i32(self) -> int:
         return struct.unpack(">i", self._take(4))[0]
+
+    def i64(self) -> int:
+        return struct.unpack(">q", self._take(8))[0]
+
+    def qdatetime(self) -> tuple:
+        jd = self.i64()
+        ms = self.u32()
+        ts = self.u8()
+        if ts == 2:
+            self.i32()
+        return (jd, ms, ts)
 
     def u64(self) -> int:
         return struct.unpack(">Q", self._take(8))[0]
@@ -716,6 +730,14 @@ def parse(data: bytes) -> dict | None:
             msg["message"] = r.utf8()
             msg["low_confidence"] = r.boolean()
             msg["off_air"] = r.boolean() if r._i < len(data) else False
+        elif mtype == MSG_QSO_LOGGED:
+            r.qdatetime()
+            msg["dx_call"] = r.utf8() or ""
+            msg["dx_grid"] = r.utf8()
+            msg["tx_frequency"] = r.u64()
+            msg["mode"] = r.utf8()
+        elif mtype == MSG_LOGGED_ADIF:
+            msg["adif"] = r.utf8() or ""
         elif mtype == MSG_REPLY:
             msg["time_ms"] = r.u32()
             msg["snr"] = r.i32()

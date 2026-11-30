@@ -4,32 +4,141 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-"""Glue between the roster, WS Skim's own Flex slice and WSJT-X for WS Skim.
+"""Glue between the roster, the transceiver and the operator's WSJT-X.
 
 Double-click a station in the roster → :func:`request`:
 
-* WS Skim tunes ITS OWN slice to the station's dial (FT8 / FT4 standard
-  dial that holds the station's audio offset) and keeps it there;
-* :class:`~ws_skim.skim_link.SkimLink` asks WSJT-X for WS Skim to call the
-  station as soon as WSJT-X decodes it.
+* On the normal path, WS Skim retunes the existing transceiver through
+  the hamlib NET rigctl server that WSJT-X already uses (frequency, and
+  the operating mode if the radio is in SSB or CW), then asks that
+  WSJT-X to select the station once it decodes it.  After the QSO is
+  logged or cancelled, the earlier mode, filter and frequency are put
+  back if the radio is still where WS Skim left it.
+* The experimental own-pan path still tunes WS Skim's own slice and talks
+  to "WSJT-X for WS Skim".
 
-WSJT-X for WS Skim is started for the session by :mod:`ws_skim.skim_session`
-(:func:`session_tick`), shown again for each contact, and closed with WS Skim.
-
-Nothing here sets transmit on any slice or keys the radio.
+Nothing here sets transmit on any slice or keys the radio.  A click is
+refused while Enable Tx is on or WSJT-X is transmitting, and refused for
+a station that is not on the transceiver's current band.
 """
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import threading
 
+from . import rigctl as _rigctl
+from . import stream_source as _ss
 from . import wsjtx_udp as wu
 from . import skim_session
 from .skim_wsjtx import load_record
+from .rigctl import RigctlError
 
 log = logging.getLogger("ws_skim.click_to_work")
 _LINK_LOCK = threading.Lock()
+_OP_LOCK = threading.Lock()
+
+DEFAULT_RIGCTL_HOST = "localhost"
+DEFAULT_RIGCTL_PORT = 4532
+DEFAULT_DIGITAL_MODE = _rigctl.SETTING_PKTUSB
+DEFAULT_RESTORE_MINUTES = 5
+HALT_GRACE_S = 20.0
+WORK_MODES = {"FT8", "FT4", "Q65", "JT65", "JT4"}
+
+# "Q65-60A", "JT65B", "FT8"
+_MODE_RE = re.compile(r"^(FT8|FT4|MSK144|JT65|JT4|Q65)(?:-(\d+))?([A-G])?$", re.I)
+
+
+def parse_work_mode(mode: str) -> tuple[str, str, int | None]:
+    """``(family, submode, period_s_or_None)`` from a roster mode string."""
+    raw = (mode or "").strip().upper().replace(" ", "")
+    m = _MODE_RE.match(raw)
+    if not m:
+        return raw, "", None
+    family, period, sub = m.group(1).upper(), m.group(2), m.group(3)
+    return family, (sub or "").upper(), int(period) if period else None
+
+
+def _get_freq(host: str, port: int) -> int:
+    return _rigctl.get_freq(host, port)
+
+
+def _set_freq(host: str, port: int, freq_hz: int) -> int:
+    return _rigctl.set_freq(host, port, freq_hz)
+
+
+def _get_mode(host: str, port: int):
+    return _rigctl.get_mode(host, port)
+
+
+def _set_mode(host: str, port: int, mode: str, passband: int = 0):
+    return _rigctl.set_mode(host, port, mode, passband)
+
+
+def load_trx_settings(app) -> None:
+    """Fill rigctl host/port and the preferred WSJT-X id from saved settings."""
+    if getattr(app, "_trx_settings_loaded", False):
+        return
+    host, port, mid = DEFAULT_RIGCTL_HOST, DEFAULT_RIGCTL_PORT, ""
+    digital, restore_min = DEFAULT_DIGITAL_MODE, DEFAULT_RESTORE_MINUTES
+    try:
+        from .visualizer import _SETTINGS
+        host = str(_SETTINGS.value("trx_rigctl_host", DEFAULT_RIGCTL_HOST) or DEFAULT_RIGCTL_HOST)
+        port = int(_SETTINGS.value("trx_rigctl_port", DEFAULT_RIGCTL_PORT) or DEFAULT_RIGCTL_PORT)
+        mid = str(_SETTINGS.value("trx_wsjtx_id", "") or "")
+        digital = str(_SETTINGS.value("trx_digital_mode", DEFAULT_DIGITAL_MODE) or DEFAULT_DIGITAL_MODE)
+        restore_min = int(_SETTINGS.value("trx_restore_minutes", DEFAULT_RESTORE_MINUTES)
+                          or DEFAULT_RESTORE_MINUTES)
+    except Exception:
+        pass
+    if not getattr(app, "_trx_rigctl_host", None):
+        app._trx_rigctl_host = host
+    if not getattr(app, "_trx_rigctl_port", None):
+        app._trx_rigctl_port = port
+    if getattr(app, "_trx_wsjtx_id", None) is None:
+        app._trx_wsjtx_id = mid
+    if getattr(app, "_trx_digital_mode", None) is None:
+        app._trx_digital_mode = digital
+    if not getattr(app, "_trx_restore_minutes", None):
+        app._trx_restore_minutes = restore_min
+    app._trx_settings_loaded = True
+
+
+def rigctl_endpoint(app) -> tuple[str, int]:
+    load_trx_settings(app)
+    host = str(getattr(app, "_trx_rigctl_host", "") or DEFAULT_RIGCTL_HOST).strip() or DEFAULT_RIGCTL_HOST
+    try:
+        port = int(getattr(app, "_trx_rigctl_port", 0) or 0)
+    except (TypeError, ValueError):
+        port = 0
+    return host, (port if port > 0 else DEFAULT_RIGCTL_PORT)
+
+
+def operator_link(app, create: bool = True):
+    """UDP link to the operator's existing WSJT-X, started on first use."""
+    lk = getattr(app, "_operator_link", None)
+    if lk is not None or not create:
+        if lk is not None and getattr(lk, "on_event", None) is None:
+            lk.on_event = lambda kind, **kw: _on_operator_event(app, kind, **kw)
+        return lk
+    with _OP_LOCK:
+        lk = getattr(app, "_operator_link", None)
+        if lk is not None:
+            return lk
+        from .operator_link import OperatorLink
+        load_trx_settings(app)
+        try:
+            group = getattr(app, "_trx_udp_group", None) or wu.DEFAULT_HOST
+            port = int(getattr(app, "_trx_udp_port", 0) or wu.DEFAULT_PORT)
+            lk = OperatorLink(group=group, port=port)
+            lk.on_event = lambda kind, **kw: _on_operator_event(app, kind, **kw)
+            lk.start()
+        except OSError as exc:
+            log.warning("Could not listen for the operator's WSJT-X: %s", exc)
+            return None
+        app._operator_link = lk
+        return lk
 
 
 def standard_dials_hz(mode: str, band: str) -> list[int]:
@@ -99,23 +208,172 @@ def apply_dax_audio(app) -> None:
     rc.set_dax_audio(rec.get("dax_channel"), rec.get("letter"))
 
 
+
+def digital_mode_setting(app) -> str:
+    load_trx_settings(app)
+    want = str(getattr(app, "_trx_digital_mode", "") or DEFAULT_DIGITAL_MODE)
+    if want not in (_rigctl.SETTING_PKTUSB, _rigctl.SETTING_USB, _rigctl.SETTING_LEAVE):
+        return DEFAULT_DIGITAL_MODE
+    return want
+
+
+def restore_minutes(app) -> int:
+    load_trx_settings(app)
+    try:
+        n = int(getattr(app, "_trx_restore_minutes", 0) or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return n if n > 0 else DEFAULT_RESTORE_MINUTES
+
+
+def _clock(app):
+    fn = getattr(app, "_trx_clock", None)
+    return fn() if callable(fn) else __import__("time").monotonic()
+
+
+def _still_at_set(host: str, port: int, snap: dict) -> bool:
+    """True if the radio is still at the frequency (and mode) WS Skim set."""
+    try:
+        freq = _get_freq(host, port)
+    except RigctlError:
+        return False
+    if abs(int(freq) - int(snap["set_freq_hz"])) > 50:
+        return False
+    set_mode = snap.get("set_mode") or ""
+    if not set_mode:
+        return True
+    try:
+        mode, _pb = _get_mode(host, port)
+    except RigctlError:
+        return False
+    return mode == set_mode
+
+
+def _on_operator_event(app, kind: str, **kw) -> None:
+    snap = getattr(app, "_trx_restore", None)
+    if not snap:
+        return
+    if kind == "logged":
+        call = str(kw.get("call") or "").upper()
+        if call and call != snap.get("call"):
+            return
+        maybe_restore(app, reason="logged")
+        return
+    if kind == "halt":
+        snap["halt_at"] = _clock(app)
+        return
+    if kind != "status":
+        return
+    st = kw.get("status") or {}
+    prev = kw.get("previous") or {}
+    if st.get("transmitting"):
+        snap["last_tx_at"] = _clock(app)
+        snap["halt_at"] = None
+    if prev.get("tx_enabled") and not st.get("tx_enabled") and not st.get("transmitting"):
+        snap["halt_at"] = _clock(app)
+
+
+def maybe_restore(app, reason: str = "tick") -> str:
+    """Put the radio back if a snapshot is waiting and it is safe to do so.
+
+    Returns a short message, or an empty string if nothing happened.
+    """
+    snap = getattr(app, "_trx_restore", None)
+    if not snap:
+        return ""
+    lk = operator_link(app, create=False)
+    inst = lk.instance(snap.get("app_id") or "") if lk is not None else None
+    if inst is not None and inst.status.get("transmitting"):
+        return ""
+    now = _clock(app)
+    due = reason in ("logged", "cancel")
+    if not due and snap.get("halt_at") and (now - float(snap["halt_at"])) >= HALT_GRACE_S:
+        due = True
+        reason = "halt"
+    last = float(snap.get("last_tx_at") or snap.get("created_at") or now)
+    if not due and (now - last) >= restore_minutes(app) * 60:
+        due = True
+        reason = "timeout"
+    if not due:
+        return ""
+    host, port = snap["host"], snap["port"]
+    if not _still_at_set(host, port, snap):
+        app._trx_restore = None
+        msg = "The radio was left as you set it; it had been moved since the click."
+        if lk is not None:
+            lk.last_event = msg
+        return msg
+    try:
+        if snap.get("prior_mode"):
+            _set_mode(host, port, snap["prior_mode"], int(snap.get("prior_passband") or 0))
+        _set_freq(host, port, int(snap["prior_freq_hz"]))
+    except RigctlError as exc:
+        return exc.message
+    app._trx_restore = None
+    msg = "The radio is back on its earlier frequency and mode."
+    if lk is not None:
+        lk.last_event = msg
+    log.info("Restored radio after %s", reason)
+    return msg
+
+
+def cancel_restore(app) -> dict:
+    """Operator asked to return the radio now."""
+    if not getattr(app, "_trx_restore", None):
+        return {"ok": False, "message": "There is no earlier radio setting to put back."}
+    msg = maybe_restore(app, reason="cancel")
+    ok = bool(msg) and "back on" in msg
+    return {"ok": ok, "message": msg or "The radio could not be returned yet (it may be transmitting)."}
+
+
+def _remember_prior(app, host, port, call, mid, set_freq_hz, set_mode, prior_freq, prior_mode, prior_pb):
+    old = getattr(app, "_trx_restore", None)
+    if old and _still_at_set(host, port, old):
+        # Keep the original SSB/CW state through a second click.
+        old["set_freq_hz"] = int(set_freq_hz)
+        old["set_mode"] = set_mode or old.get("set_mode") or ""
+        old["call"] = call
+        old["app_id"] = mid
+        old["last_tx_at"] = None
+        old["halt_at"] = None
+        return
+    app._trx_restore = {
+        "host": host, "port": port,
+        "prior_freq_hz": int(prior_freq),
+        "prior_mode": prior_mode or "",
+        "prior_passband": int(prior_pb or 0),
+        "set_freq_hz": int(set_freq_hz),
+        "set_mode": set_mode or (prior_mode or ""),
+        "call": call, "app_id": mid,
+        "created_at": _clock(app),
+        "last_tx_at": None, "halt_at": None,
+    }
+
+
 def request(app, body: dict) -> dict:
     """Roster double-click.  Returns ``{"ok": bool, "message": str}``."""
     call = str(body.get("call") or "").strip().upper()
-    mode = str(body.get("mode") or "").upper()
+    mode_raw = str(body.get("mode") or "")
+    family, submode, period = parse_work_mode(mode_raw)
     try:
         freq_hz = int(body.get("freq_hz") or 0)
     except (TypeError, ValueError):
         freq_hz = 0
     if not call or not freq_hz:
         return {"ok": False, "message": "That row has no call or frequency."}
-    if mode not in ("FT8", "FT4"):
-        return {"ok": False, "message": f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'})."}
     rc = getattr(app, "radio_client", None)
     owned = getattr(rc, "owned", None) if rc is not None else None
-    if owned is None or not getattr(rc, "own_pan", False):
-        return {"ok": False, "message": "Click-to-work needs the Flex radio with \"WS Skim makes "
-                                        "its own panadapter\" ticked (View → Flex Radio)."}
+    if owned is not None and getattr(rc, "own_pan", False):
+        return _request_own_pan(app, call, family, freq_hz)
+    return _request_operator(app, call, family, submode, period, freq_hz)
+
+
+def _request_own_pan(app, call: str, mode: str, freq_hz: int) -> dict:
+    """Experimental path: tune WS Skim's own slice and talk to WSJT-X for WS Skim."""
+    if mode not in ("FT8", "FT4"):
+        return {"ok": False, "message": f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'})."}
+    rc = app.radio_client
+    owned = rc.owned
     rec = load_record()
     if not rec:
         return {"ok": False, "message": "Press Set up WSJT-X in View → Flex Radio first."}
@@ -148,6 +406,91 @@ def request(app, body: dict) -> dict:
     return {"ok": True, "message": msg}
 
 
+def _request_operator(app, call: str, family: str, submode: str,
+                      period: int | None, freq_hz: int) -> dict:
+    """Normal path: retune the existing radio and hand the station to its WSJT-X."""
+    if family not in WORK_MODES:
+        return {"ok": False,
+                "message": f"Click-to-work is for FT8, FT4, Q65, JT65 and JT4 ({call} is {family or '?'})."}
+    load_trx_settings(app)
+    lk = operator_link(app)
+    if lk is None:
+        return {"ok": False,
+                "message": "WS Skim could not listen for your WSJT-X. "
+                           "Open View → Transceiver and WSJT-X."}
+    band = wu.band_label(freq_hz)
+    mid = lk.pick(band, getattr(app, "_trx_wsjtx_id", "") or "")
+    if mid is None:
+        return {"ok": False,
+                "message": "WS Skim could not hear your WSJT-X. "
+                           "Open View → Transceiver and WSJT-X and check that WSJT-X is running."}
+    inst = lk.instance(mid)
+    if inst is None:
+        return {"ok": False,
+                "message": "WS Skim could not hear your WSJT-X. "
+                           "Open View → Transceiver and WSJT-X and check that WSJT-X is running."}
+    busy = lk.busy_reason(inst)
+    if busy:
+        return {"ok": False, "message": busy}
+    trx_hz = inst.status.get("dial_frequency")
+    if trx_hz and not _ss.same_band(freq_hz, int(trx_hz)):
+        return {"ok": False,
+                "message": (f"That station is on {wu.band_label(freq_hz)}; your radio is on "
+                            f"{wu.band_label(int(trx_hz))}. Click-to-work stays on the same band.")}
+    stream = _ss.describe(app)
+    note = ""
+    if stream is not None:
+        band_hz = int(trx_hz) if trx_hz else freq_hz
+        if not stream.covers_band(band_hz):
+            return {"ok": False,
+                    "message": "The receiver is not on that band, so WS Skim cannot hand this station to WSJT-X."}
+        if not stream.covers_hz(freq_hz) and not stream.capabilities.follows_transceiver:
+            return {"ok": False, "message": "That station is outside the current receiver view."}
+        if not stream.covers_hz(freq_hz) and stream.capabilities.follows_transceiver:
+            note = " The receiver view may move with the radio."
+    host, port = rigctl_endpoint(app)
+    try:
+        now = _get_freq(host, port)
+    except RigctlError as exc:
+        return {"ok": False, "message": exc.message}
+    if trx_hz and not _ss.same_band(now, int(trx_hz)):
+        return {"ok": False,
+                "message": "The frequency control is not on the same band as WSJT-X. "
+                           "Check the host and port in View → Transceiver and WSJT-X."}
+    if not _ss.same_band(now, freq_hz):
+        return {"ok": False,
+                "message": (f"That station is on {wu.band_label(freq_hz)}; the radio is on "
+                            f"{wu.band_label(now)}. Click-to-work stays on the same band.")}
+    try:
+        cur_mode, cur_pb = _get_mode(host, port)
+    except RigctlError as exc:
+        return {"ok": False, "message": exc.message}
+    # Re-check busy immediately before touching the VFO.
+    busy = lk.busy_reason(inst)
+    if busy:
+        return {"ok": False, "message": busy}
+    dial, df = plan_dial(freq_hz, family)
+    want_mode = _rigctl.needed_digital_mode(cur_mode, digital_mode_setting(app))
+    applied_mode = cur_mode
+    try:
+        if want_mode:
+            applied_mode, _pb = _set_mode(host, port, want_mode, 0)
+            applied_mode = applied_mode or want_mode
+        _set_freq(host, port, dial)
+    except RigctlError as exc:
+        return {"ok": False, "message": exc.message}
+    if want_mode or dial != now:
+        _remember_prior(app, host, port, call, mid, dial,
+                        applied_mode if want_mode else cur_mode,
+                        now, cur_mode, cur_pb)
+    msg = lk.work(mid, call, family, df, submode=submode or None, tr_period=period)
+    fail = msg.startswith(("Enable Tx", "WSJT-X is transmitting", "WS Skim could not hear", "No call"))
+    if note:
+        msg = msg + note
+    log.info("Click-to-work %s %s: radio → %.6f MHz, offset %d Hz", call, family, dial / 1e6, df)
+    return {"ok": not fail, "message": msg}
+
+
 def autostart_enabled(app) -> bool:
     """View → Flex Radio: "Start WSJT-X for WS Skim with WS Skim" (default on)."""
     return bool(getattr(app, "_skim_autostart", True))
@@ -164,7 +507,16 @@ def _ready(app) -> bool:
 
 
 def session_tick(app) -> None:
-    """Every 2 s: start WSJT-X for WS Skim once for the session when ready."""
+    """Keep the operator WSJT-X link listening; start WSJT-X for WS Skim when ready."""
+    rc = getattr(app, "radio_client", None)
+    own = bool(rc is not None and getattr(rc, "own_pan", False) and getattr(rc, "owned", None) is not None)
+    if not own:
+        operator_link(app)
+        lk = getattr(app, "_operator_link", None)
+        if lk is not None:
+            lk.tick()
+        maybe_restore(app, reason="tick")
+        return
     if not sys.platform.startswith("linux") or load_record() is None:
         return
     lk = link(app)
@@ -180,8 +532,19 @@ def close_session(app) -> bool:
     return (sess or skim_session.get(app)).close(lk)
 
 
+def _own_pan_active(app) -> bool:
+    rc = getattr(app, "radio_client", None)
+    return bool(rc is not None and getattr(rc, "own_pan", False) and getattr(rc, "owned", None) is not None)
+
+
 def state(app) -> dict:
-    """What the roster page and Flex window show."""
+    """What the roster page and Flex / Transceiver windows show."""
+    if _own_pan_active(app):
+        return _state_own_pan(app)
+    return _state_operator(app)
+
+
+def _state_own_pan(app) -> dict:
     rc = getattr(app, "radio_client", None)
     lk = link(app, create=load_record() is not None)
     st = lk.state() if lk is not None else {"running": False}
@@ -207,6 +570,32 @@ def state(app) -> dict:
     }
 
 
+def _state_operator(app) -> dict:
+    lk = operator_link(app, create=False)
+    band = ""
+    stream = _ss.describe(app)
+    if stream is not None:
+        band = wu.band_label(stream.centre_hz)
+    text = lk.status_text(band, getattr(app, "_trx_wsjtx_id", "") or "") if lk is not None else "WSJT-X: not heard yet"
+    heard = bool(lk is not None and lk.heard())
+    mid = lk.pick(band, getattr(app, "_trx_wsjtx_id", "") or "") if lk is not None else None
+    inst = lk.instance(mid) if lk is not None and mid else None
+    tx = bool(inst is not None and inst.status.get("transmitting"))
+    snap = getattr(app, "_trx_restore", None)
+    ev = (lk.last_event if lk is not None else "")
+    return {
+        "set_up": heard,
+        "text": text,
+        "event": ev,
+        "running": heard,
+        "transmitting": tx,
+        "tx_on_skim_slice": False,
+        "handback_pending": False,
+        "warning": "",
+        "can_restore": bool(snap),
+    }
+
+
 def stop(app) -> None:
     """WS Skim is stopping: close WSJT-X for WS Skim, stop listening."""
     try:
@@ -217,3 +606,7 @@ def stop(app) -> None:
     if lk is not None:
         lk.stop()
         app._skim_link = None
+    olk = getattr(app, "_operator_link", None)
+    if olk is not None:
+        olk.stop()
+        app._operator_link = None
