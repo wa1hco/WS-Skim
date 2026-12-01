@@ -37,12 +37,13 @@ signal_snr, ...) which are skipped without JSON parsing.
 
 Start-up
 --------
-If nothing listens on a localhost port, SDRconnect is launched (headless by
-default, or with its window), the device is selected and streaming is
-started through the API.  An SDRconnect WS Skim did not start is never
-stopped.  A headless instance WS Skim started is stopped with the source
-(it holds the radio, so leaving it would block the SDRconnect window);
-an SDRconnect window WS Skim started is left running.
+If nothing listens on a localhost port and auto-start is on (the default),
+SDRconnect is launched — the headless WebSocket program when it is
+installed (SDRconnect 1.0.7 or later), otherwise the normal program.
+WS Skim then waits for the WebSocket to answer before connecting.  A
+copy that is already running is used as-is; a second copy is never
+started.  SDRconnect is never stopped when WS Skim closes or switches
+source, whether WS Skim started it or the operator did.
 
 Threading
 ---------
@@ -75,11 +76,18 @@ _TARGET_RATE = 48000
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 5454
 
-#: Shown in the status bar / source window when the WebSocket can't be reached.
-UNREACHABLE_MSG = ("SDRconnect not reachable — start SDRconnect, press Play, "
-                   "and turn on WebSocket Server (⋯ menu)")
+#: Shown when the WebSocket can't be reached and auto-start is off, or
+#: a started copy never answered.
+UNREACHABLE_MSG = ("SDRconnect is not running.  Start it, press Play, "
+                   "and turn on WebSocket Server (⋯ menu).")
+NOT_FOUND_MSG = "SDRconnect not found – install it from SDRplay"
+STARTING_MSG = "Starting SDRconnect…"
+STARTED_NO_ANSWER_MSG = (
+    "SDRconnect started, but it is not answering.  "
+    "If its window is open, press Play and turn on WebSocket Server (⋯ menu)."
+)
 
-LAUNCH_MODES = ("headless", "window", "never")
+LAUNCH_MODES = ("headless", "window", "never", "auto")
 
 # Binary payload types (SDRconnect WebSocket API 1.0.3)
 _PT_IQ = {"primary": 2, "secondary": 5}
@@ -254,24 +262,111 @@ class _Mixer:
 # SDRconnect discovery / launch
 # ---------------------------------------------------------------------------
 
+def _exec_from_desktop(path: Path) -> Optional[str]:
+    """Return the program path from a ``.desktop`` Exec= line, if any."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            continue
+        if section and section.lower() != "desktop entry":
+            continue
+        if not line.lower().startswith("exec="):
+            continue
+        rest = line.split("=", 1)[1].strip()
+        if rest.startswith('"'):
+            end = rest.find('"', 1)
+            token = rest[1:end] if end > 0 else rest.strip('"')
+        else:
+            token = rest.split()[0] if rest.split() else ""
+        if token:
+            return token
+    return None
+
+
+def _desktop_install_dirs() -> list[Path]:
+    """Directories that contain an SDRconnect binary, from .desktop files."""
+    roots = (
+        Path("/usr/share/applications"),
+        Path("/usr/local/share/applications"),
+        Path.home() / ".local" / "share" / "applications",
+    )
+    dirs: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            files = list(root.glob("*.desktop"))
+        except OSError:
+            continue
+        for path in files:
+            if "sdrconnect" not in path.name.lower():
+                continue
+            exe = _exec_from_desktop(path)
+            if not exe:
+                continue
+            resolved = Path(exe).expanduser()
+            if not resolved.is_absolute():
+                found = shutil.which(exe)
+                resolved = Path(found) if found else resolved
+            parent = resolved.parent if resolved.suffix or resolved.name else resolved
+            if resolved.is_file():
+                parent = resolved.parent
+            if parent not in dirs:
+                dirs.append(parent)
+    return dirs
+
+
 def find_sdrconnect(headless: bool = True) -> Optional[str]:
-    """Path to SDRconnect (``headless`` or the windowed program), or None."""
+    """Path to SDRconnect (``headless`` or the windowed program), or None.
+
+    Linux checks the usual install directories, PATH, and SDRconnect
+    ``.desktop`` files.  Windows checks both Program Files folders.
+    """
     name = "SDRconnect_headless" if headless else "SDRconnect"
-    cands = []
+    win_name = f"{name}.exe"
+    cands: list[Path] = []
     if sys.platform.startswith("win"):
         for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
                      os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
-            cands.append(Path(base) / "SDRplay" / "SDRconnect" / f"{name}.exe")
+            cands.append(Path(base) / "SDRplay" / "SDRconnect" / win_name)
     elif sys.platform == "darwin":
         cands.append(Path("/Applications/SDRconnect.app/Contents/MacOS") / name)
     else:
-        cands += [Path("/opt/sdrconnect") / name, Path("/usr/local/bin") / name,
-                  Path("/usr/bin") / name]
+        cands += [
+            Path("/opt/sdrconnect") / name,
+            Path("/opt/SDRconnect") / name,
+            Path("/usr/local/bin") / name,
+            Path("/usr/bin") / name,
+            Path.home() / ".local" / "bin" / name,
+        ]
+        for folder in _desktop_install_dirs():
+            cands.append(folder / name)
+    seen: set[str] = set()
     for c in cands:
+        key = str(c)
+        if key in seen:
+            continue
+        seen.add(key)
         if c.is_file():
             return str(c)
-    w = shutil.which(name)
-    return w
+    return shutil.which(name) or shutil.which(win_name)
+
+
+def preferred_sdrconnect() -> Optional[tuple[str, str]]:
+    """``(path, kind)`` preferring headless, else the windowed program."""
+    exe = find_sdrconnect(headless=True)
+    if exe:
+        return exe, "headless"
+    exe = find_sdrconnect(headless=False)
+    if exe:
+        return exe, "window"
+    return None
 
 
 def port_open(host: str, port: int, timeout: float = 0.5) -> bool:
@@ -287,12 +382,29 @@ def _is_local(host: str) -> bool:
 
 
 def launch_sdrconnect(mode: str, port: int) -> Optional[subprocess.Popen]:
-    """Start SDRconnect detached.  Returns the Popen, or None if not found."""
-    exe = find_sdrconnect(headless=(mode == "headless"))
-    if exe is None:
+    """Start SDRconnect detached.  Returns the Popen, or None if not found.
+
+    ``mode`` may be ``headless``, ``window``, or ``auto`` (prefer headless,
+    fall back to the normal program).  ``never`` returns None.
+    """
+    if mode == "never":
         return None
+    if mode == "auto":
+        found = preferred_sdrconnect()
+        if found is None:
+            return None
+        exe, used = found
+    else:
+        used = "headless" if mode == "headless" else "window"
+        exe = find_sdrconnect(headless=(used == "headless"))
+        if exe is None and used == "headless":
+            # No headless binary (older than 1.0.7): open the normal program.
+            exe = find_sdrconnect(headless=False)
+            used = "window"
+        if exe is None:
+            return None
     args = [exe]
-    if mode == "headless":
+    if used == "headless":
         args.append(f"--websocket_port={int(port)}")
     try:
         from .user_paths import config_dir
@@ -352,7 +464,8 @@ class SDRconnectSource:
                  host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
                  tuner: str = "primary", lna_state: Optional[int] = None,
                  control_tuning: bool = True, sample_rate: Optional[float] = None,
-                 launch: str = "headless", device_mode: str = "single",
+                 launch: str | None = None, autostart: bool = True,
+                 device_mode: str = "single",
                  lo_offset_hz: float = 100_000.0, antenna: str = "",
                  open_timeout: float = 2.0, launch_wait_s: float = 20.0):
         self.calling_freq_mhz = float(calling_freq_mhz)
@@ -365,7 +478,11 @@ class SDRconnectSource:
         self.lna_state = None if lna_state is None or int(lna_state) < 0 else int(lna_state)
         self.control_tuning = bool(control_tuning)
         self.requested_rate = float(sample_rate) if sample_rate else None
-        self.launch = launch if launch in LAUNCH_MODES else "headless"
+        if launch is not None:
+            autostart = launch != "never"
+        self.autostart = bool(autostart)
+        # "auto" prefers the headless program and falls back to the window.
+        self.launch = "auto" if self.autostart else "never"
         self.device_mode = "dual" if str(device_mode).lower().startswith("d") else "single"
         self.lo_offset_hz = float(lo_offset_hz)
         self.antenna = (antenna or "").strip()
@@ -440,7 +557,8 @@ class SDRconnectSource:
         if t is not None and t.is_alive() and t is not threading.current_thread():
             t.join(timeout)
         self._thread = None
-        self._stop_launched()
+        # Leave SDRconnect running, even if WS Skim started it.
+        self._proc = None
         self._set_status("idle", "Stopped")
 
     def set_device_mode(self, mode: str) -> None:
@@ -475,7 +593,7 @@ class SDRconnectSource:
         """Launch SDRconnect once if allowed.  True if a process is (now) ours."""
         if self._proc is not None and self._proc.poll() is None:
             return True
-        if self.launch == "never" or not _is_local(self.host):
+        if not self.autostart or not _is_local(self.host):
             return False
         if self._proc is not None:      # ours exited — don't loop relaunching
             return False
@@ -491,19 +609,8 @@ class SDRconnectSource:
         return True
 
     def _stop_launched(self):
-        p = self._proc
-        if p is None or self.launch != "headless":
-            return
+        """Intentionally does nothing: SDRconnect is left running."""
         self._proc = None
-        if p.poll() is None:
-            try:
-                p.terminate()
-                try:
-                    p.wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    p.kill()
-            except Exception:
-                log.debug('%s: ignored error', '_stop_launched', exc_info=True)
 
     # ── Worker ────────────────────────────────────────────────────────────
 
@@ -513,10 +620,15 @@ class SDRconnectSource:
             if _is_local(self.host) and not port_open(self.host, self.port):
                 ours = self._maybe_launch()
                 if ours and time.monotonic() - self._launch_t < self.launch_wait_s:
-                    self._set_status("launching", "Starting SDRconnect…")
+                    self._set_status("launching", STARTING_MSG)
                     self._stop.wait(0.5)
                     continue
-                self._set_status("unreachable", UNREACHABLE_MSG)
+                if self.autostart and preferred_sdrconnect() is None:
+                    self._set_status("unreachable", NOT_FOUND_MSG)
+                elif ours:
+                    self._set_status("unreachable", STARTED_NO_ANSWER_MSG)
+                else:
+                    self._set_status("unreachable", UNREACHABLE_MSG)
                 self._stop.wait(backoff)
                 backoff = min(backoff * 2.0, 5.0)
                 continue

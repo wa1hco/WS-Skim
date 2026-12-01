@@ -1017,11 +1017,6 @@ def setup_rtlsdr_window(self, view_action):
 
 # ── Window 5b: SDRplay (SDRconnect) ──────────────────────────────────────────
 
-_SDRC_LAUNCH_CHOICES = (
-    ("headless", "Yes, in the background (no window)"),
-    ("window",   "Yes, with its window"),
-    ("never",    "No, I start it myself"),
-)
 _SDRC_TUNER_CHOICES = (("primary", "Tuner 1 (A)"), ("secondary", "Tuner 2 (B)"))
 _SDRC_MODE_CHOICES = (("single", "Single tuner"), ("dual", "Dual tuner"))
 
@@ -1042,8 +1037,12 @@ def setup_sdrconnect_window(self, view_action):
 
     help_lbl = QtWidgets.QLabel(
         "WS Skim gets IQ from SDRplay's SDRconnect program.  If SDRconnect is "
-        "not running, WS Skim starts it.  If you run SDRconnect's window "
-        "yourself, press Play and turn on WebSocket Server (⋯ menu).")
+        "not running and Start SDRconnect is ticked, WS Skim starts it "
+        "(the background program when it is installed, otherwise the normal "
+        "window).  A copy that is already running is used as-is, and "
+        "SDRconnect is left running when WS Skim closes.  If you start "
+        "SDRconnect yourself, press Play and turn on WebSocket Server "
+        "(⋯ menu).")
     help_lbl.setWordWrap(True)
     help_lbl.setStyleSheet("QLabel { color: #444444; }")
     layout.addWidget(help_lbl)
@@ -1066,13 +1065,14 @@ def setup_sdrconnect_window(self, view_action):
         cb.setCurrentIndex(idx)
         return cb
 
-    self._sdrc_launch_combo = _combo(_SDRC_LAUNCH_CHOICES, cfg['launch'])
-    self._sdrc_launch_combo.setToolTip(
-        "Start SDRconnect when this source is picked and it isn't running.\n"
-        "A background copy WS Skim started is closed again when you switch\n"
-        "source or quit (it holds the radio).  A window WS Skim opened, or\n"
-        "an SDRconnect you started, is left running.")
-    conn_form.addRow("Start SDRconnect:", self._sdrc_launch_combo)
+    self._sdrc_autostart_check = QtWidgets.QCheckBox(
+        "Start SDRconnect if it isn't running")
+    self._sdrc_autostart_check.setChecked(cfg.get('autostart', True))
+    self._sdrc_autostart_check.setToolTip(
+        "When this source is picked and SDRconnect is not already answering, "
+        "WS Skim starts it.  A copy that is already running is used as-is.  "
+        "SDRconnect is left running when WS Skim closes or you switch source.")
+    conn_form.addRow(self._sdrc_autostart_check)
     self._sdrc_mode_combo = _combo(_SDRC_MODE_CHOICES, cfg['device_mode'])
     self._sdrc_mode_combo.setToolTip(
         "RSPduo mode used when WS Skim picks the device (a fresh SDRconnect).\n"
@@ -1142,7 +1142,7 @@ def on_sdrconnect_apply_clicked(self):
     from .visualizer import _SETTINGS
     _SETTINGS.setValue('sdrconnect_host', self._sdrc_host_edit.text().strip() or '127.0.0.1')
     _SETTINGS.setValue('sdrconnect_port', int(self._sdrc_port_spin.value()))
-    _SETTINGS.setValue('sdrconnect_launch', self._sdrc_launch_combo.currentData())
+    _SETTINGS.setValue('sdrconnect_autostart', bool(self._sdrc_autostart_check.isChecked()))
     _SETTINGS.setValue('sdrconnect_device_mode', self._sdrc_mode_combo.currentData())
     _SETTINGS.setValue('sdrconnect_tuner', self._sdrc_tuner_combo.currentData())
     _SETTINGS.setValue('sdrconnect_lna_state', int(self._sdrc_lna_spin.value()))

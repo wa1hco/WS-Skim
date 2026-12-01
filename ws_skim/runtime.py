@@ -535,6 +535,16 @@ def _stop_kiwi_source(self):
     self.kiwi_client = None
     self._kiwi_started = False
 
+
+def _sdrconnect_autostart(_S, _bool) -> bool:
+    """Auto-start defaults on.  An older 'never' launch setting turns it off."""
+    missing = "__ws_skim_unset__"
+    raw = _S.value('sdrconnect_autostart', missing)
+    if raw != missing:
+        return _bool('sdrconnect_autostart', True)
+    return str(_S.value('sdrconnect_launch', 'headless')) != 'never'
+
+
 def _sdrconnect_settings():
     """SDRplay (SDRconnect) source settings from QSettings, with defaults."""
     from .visualizer import _SETTINGS as _S
@@ -559,6 +569,7 @@ def _sdrconnect_settings():
         'lna_state':      _int('sdrconnect_lna_state', -1),
         'control_tuning': _bool('sdrconnect_control_tuning', True),
         'launch':         str(_S.value('sdrconnect_launch', 'headless')),
+        'autostart':      _sdrconnect_autostart(_S, _bool),
         'device_mode':    str(_S.value('sdrconnect_device_mode', 'single')),
         'antenna':        str(_S.value('sdrconnect_antenna', '')),
     }
@@ -582,7 +593,7 @@ def _connect_sdrconnect_client(self):
             target_rate=rates.wanted_rate(self, "sdrconnect"),
             host=cfg['host'], port=cfg['port'], tuner=cfg['tuner'],
             lna_state=cfg['lna_state'], control_tuning=cfg['control_tuning'],
-            launch=cfg['launch'], device_mode=cfg['device_mode'],
+            autostart=cfg['autostart'], device_mode=cfg['device_mode'],
             antenna=cfg['antenna'],
         )
         print("[sdrconnect] SDRconnectSource created", flush=True)

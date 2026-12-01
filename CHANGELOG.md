@@ -48,6 +48,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Changed
 
+- **SDRconnect auto-start when the RSPduo is selected.**  If SDRconnect
+  is not already answering, WS Skim starts it — the headless WebSocket
+  program when it is installed, otherwise the normal window.  The
+  SDRplay window has a "Start SDRconnect if it isn't running" tick box,
+  on by default.  A copy that is already running is used as-is, and
+  SDRconnect is never stopped when WS Skim closes or you switch source.
+  The status line says "Starting SDRconnect…" or, if the program isn't
+  installed, "SDRconnect not found – install it from SDRplay".
+
 - **"WS Skim makes its own panadapter" is now Experimental** in the
   Flex Radio window, and still off by default.  The code that creates a
   pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal

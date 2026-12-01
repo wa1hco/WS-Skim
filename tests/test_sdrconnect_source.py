@@ -16,6 +16,7 @@ real time, with meter events interleaved like the real program.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import queue
 import socket
 import threading
@@ -430,42 +431,146 @@ def test_launch_headless_uses_websocket_port(monkeypatch, tmp_path):
         def wait(self, timeout=None):
             return 0
 
+        def kill(self):
+            calls.append("kill")
+
     def fake_popen(args, **kw):
         calls.append((args, kw))
         return _P()
 
-    monkeypatch.setattr(sc_mod, "find_sdrconnect", lambda headless=True: str(exe))
+    monkeypatch.setattr(sc_mod, "find_sdrconnect", lambda headless=True: str(exe) if headless else None)
     monkeypatch.setattr(sc_mod.subprocess, "Popen", fake_popen)
     port = _free_port()
-    src = SDRconnectSource(port=port, launch="headless", launch_wait_s=0.5)
+    src = SDRconnectSource(port=port, autostart=True, launch_wait_s=0.5)
     src.start()
-    assert _wait(lambda: calls, 5)
-    args, kw = calls[0]
+    assert _wait(lambda: any(isinstance(c, tuple) for c in calls), 5)
+    args, kw = next(c for c in calls if isinstance(c, tuple))
     assert args == [str(exe), f"--websocket_port={port}"]
     assert kw.get("start_new_session") or kw.get("creationflags")
     assert _wait(lambda: src.status == "unreachable", 5)
     src.stop()
-    assert "terminate" in calls          # the headless copy WS Skim started is closed
+    assert "terminate" not in calls
+    assert "kill" not in calls
     assert len([c for c in calls if isinstance(c, tuple)]) == 1   # launched once only
 
 
 def test_never_mode_and_missing_program_do_not_launch(monkeypatch):
     launched = []
-    monkeypatch.setattr(sc_mod, "launch_sdrconnect", lambda *a: launched.append(a))
-    src = SDRconnectSource(port=_free_port(), launch="never")
+    monkeypatch.setattr(sc_mod, "launch_sdrconnect", lambda *a, **k: launched.append((a, k)))
+    src = SDRconnectSource(port=_free_port(), autostart=False)
     src.start()
     assert _wait(lambda: src.status == "unreachable", 5)
     src.stop()
     assert not launched
+    monkeypatch.setattr(sc_mod, "preferred_sdrconnect", lambda: None)
     monkeypatch.setattr(sc_mod, "find_sdrconnect", lambda headless=True: None)
-    assert sc_mod.launch_sdrconnect("headless", 5454) is None
+    assert sc_mod.launch_sdrconnect("auto", 5454) is None
+    assert sc_mod.launch_sdrconnect("never", 5454) is None
+
+
+def test_missing_program_shows_install_message(monkeypatch):
+    monkeypatch.setattr(sc_mod, "preferred_sdrconnect", lambda: None)
+    monkeypatch.setattr(sc_mod, "find_sdrconnect", lambda headless=True: None)
+    monkeypatch.setattr(sc_mod, "launch_sdrconnect", lambda *a, **k: None)
+    src = SDRconnectSource(port=_free_port(), autostart=True, launch_wait_s=0.2)
+    src.start()
+    assert _wait(lambda: src.status_text == sc_mod.NOT_FOUND_MSG, 5)
+    src.stop()
+
+
+def test_launch_falls_back_to_windowed_when_headless_is_missing(monkeypatch, tmp_path):
+    exe = tmp_path / "SDRconnect"
+    exe.write_text("")
+    calls = []
+
+    class _P:
+        pid = 99
+
+        def poll(self):
+            return None
+
+    def fake_popen(args, **kw):
+        calls.append(args)
+        return _P()
+
+    monkeypatch.setattr(sc_mod, "find_sdrconnect", lambda headless=True: None if headless else str(exe))
+    monkeypatch.setattr(sc_mod.subprocess, "Popen", fake_popen)
+    proc = sc_mod.launch_sdrconnect("auto", 5454)
+    assert proc is not None
+    assert calls == [[str(exe)]]
+
+
+def test_find_sdrconnect_reads_linux_desktop_file(tmp_path, monkeypatch):
+    bindir = tmp_path / "custom"
+    bindir.mkdir()
+    windowed = bindir / "SDRconnect"
+    windowed.write_text("")
+    headless = bindir / "SDRconnect_headless"
+    headless.write_text("")
+    apps = tmp_path / "applications"
+    apps.mkdir()
+    (apps / "sdrconnect.desktop").write_text(
+        "[Desktop Entry]\nName=SDRconnect\nExec=%s\nType=Application\n" % windowed
+    )
+    monkeypatch.setattr(sc_mod, "_desktop_install_dirs", lambda: [bindir])
+    # Hide any real install from this test.
+    monkeypatch.setattr(sc_mod.shutil, "which", lambda name: None)
+    monkeypatch.setattr(sc_mod.sys, "platform", "linux")
+    real_is_file = Path.is_file
+
+    def fake_is_file(self):
+        if str(self).startswith("/opt/") or str(self).startswith("/usr/"):
+            return False
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", fake_is_file)
+    assert sc_mod.find_sdrconnect(headless=True) == str(headless)
+    assert sc_mod.find_sdrconnect(headless=False) == str(windowed)
+    assert sc_mod._exec_from_desktop(apps / "sdrconnect.desktop") == str(windowed)
+
+
+def test_find_sdrconnect_windows_program_files(tmp_path, monkeypatch):
+    exe = tmp_path / "SDRplay" / "SDRconnect" / "SDRconnect_headless.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"mz")
+    monkeypatch.setattr(sc_mod.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path / "x86"))
+    monkeypatch.setattr(sc_mod.shutil, "which", lambda name: None)
+    assert sc_mod.find_sdrconnect(headless=True) == str(exe)
+
+
+def test_legacy_never_launch_disables_autostart():
+    from ws_skim.runtime import _sdrconnect_autostart
+
+    class _S:
+        def __init__(self, data):
+            self.data = data
+
+        def value(self, key, default=None):
+            return self.data[key] if key in self.data else default
+
+    def _bool(key, default, store=None):
+        v = store.value(key, default)
+        if isinstance(v, str):
+            return v.strip().lower() in ("1", "true", "yes", "on")
+        return bool(v)
+
+    s = _S({})
+    assert _sdrconnect_autostart(s, lambda k, d: _bool(k, d, s)) is True
+    s = _S({"sdrconnect_launch": "never"})
+    assert _sdrconnect_autostart(s, lambda k, d: _bool(k, d, s)) is False
+    s = _S({"sdrconnect_launch": "never", "sdrconnect_autostart": "true"})
+    assert _sdrconnect_autostart(s, lambda k, d: _bool(k, d, s)) is True
+    s = _S({"sdrconnect_autostart": "false"})
+    assert _sdrconnect_autostart(s, lambda k, d: _bool(k, d, s)) is False
 
 
 def test_running_sdrconnect_is_used_not_relaunched(monkeypatch):
     srv = FakeSDRconnect().start()
     launched = []
-    monkeypatch.setattr(sc_mod, "launch_sdrconnect", lambda *a: launched.append(a))
-    src = SDRconnectSource(calling_freq_mhz=14.074, port=srv.port, launch="headless",
+    monkeypatch.setattr(sc_mod, "launch_sdrconnect", lambda *a, **k: launched.append((a, k)))
+    src = SDRconnectSource(calling_freq_mhz=14.074, port=srv.port, autostart=True,
                            control_tuning=False)
     try:
         src.start()
