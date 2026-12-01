@@ -61,7 +61,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
-            libgl1 libegl1 libglib2.0-0 libxkbcommon0 libxkbcommon-x11-0 \
+            libgl1 libegl1 libgl1-mesa-dri libglib2.0-0 libxkbcommon0 libxkbcommon-x11-0 \
             libdbus-1-3 libfontconfig1 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xinerama0 libxcb-xfixes0
@@ -77,6 +77,10 @@ jobs:
       - name: Pytest
         env:
           QT_QPA_PLATFORM: offscreen
+          # Software GL: a real PlotWidget expose can SIGSEGV the
+          # offscreen plugin on this runner (Linux Python 3.12).
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          QT_OPENGL: software
           # Do not pick up a machine jt9 / UHD / GPU stack if the
           # runner happens to have one; tests that need jt9 skip.
           WS_SKIM_GPU: "0"

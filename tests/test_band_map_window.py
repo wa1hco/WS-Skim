@@ -73,14 +73,15 @@ def test_band_map_window_draws_bundled_outlines_without_adif(monkeypatch, tmp_pa
     try:
         assert win._bm_base_lon.size > 100
         assert np.isfinite(win._bm_base_lon).sum() > 100
-        win.resize(780, 560)
-        win.show()
-        _APP.processEvents()
-        bmw._band_map_tick(win)
-        _APP.processEvents()
+        # _band_map_tick returns before redraw when the window is hidden.
+        # Call redraw directly instead of win.show(): exposing a PlotWidget
+        # with the bundled world outline can SIGSEGV Qt's offscreen paint
+        # path on the Linux Python 3.12 CI runner.
+        bmw._band_map_redraw(win, 0.0)
         assert win._bm_base_drawn is True
+        xs, ys = win._bm_basemap.getData()
+        assert xs is not None and len(xs) > 100
     finally:
-        win.hide()
         win._bm_timer.stop()
         win.deleteLater()
         _APP.processEvents()
