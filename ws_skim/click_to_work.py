@@ -450,7 +450,7 @@ def _request_operator(app, call: str, family: str, submode: str,
                         f"{wu.band_label(int(trx_hz))}. Click-to-work stays on the same band."))
     stream = _ss.describe(app)
     note = ""
-    if stream is not None:
+    if stream is not None and not stream.capabilities.separate_from_transceiver:
         band_hz = int(trx_hz) if trx_hz else freq_hz
         if not stream.covers_band(band_hz):
             return _result(call, False,

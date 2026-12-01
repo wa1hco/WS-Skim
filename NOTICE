@@ -256,3 +256,25 @@ should stay "or later" is unresolved. That question is sharper for a file
 that is also a WSJT-X port (`sq_det.py`), because the WSJT-X README and
 About dialog checked above name version 3 and do not say "or any later
 version".
+
+## KiwiSDR client (first-party)
+
+**Verified 2026-12-01.**  `ws_skim/kiwi_source.py` is a first-party
+WebSocket IQ client for a stock KiwiSDR.  It is written from the
+published protocol (SET auth, SET mod=iq, binary SND frames, keepalive)
+described by the KiwiSDR project, including the public forum post
+"About Python KiwiClient" and the packet layout used by the web UI.
+
+It does **not** vendor [kiwiclient](https://github.com/jks-prv/kiwiclient):
+that repository still has no license file (GitHub `license: null`,
+[kiwiclient#157](https://github.com/jks-prv/kiwiclient/issues/157)).
+
+It also does **not** include code from
+[DigiSkimmer](https://github.com/lazywalker/DigiSkimmer) (BD7MQB,
+Michael; package version 0.35.1, which reports itself to PSKReporter as
+"DigiSkimmer 0.35.1 KiwiSDR").  DigiSkimmer is GNU GPL-2.0-only, which
+cannot be mixed into this GPL-3.0 tree.  Its `SCHEDULES` / `STATIONS`
+design — one Kiwi receive channel per listed band and mode, with
+optional `|` hopping when there are fewer slots than bands — is prior
+art for a later multi-channel step only.
+

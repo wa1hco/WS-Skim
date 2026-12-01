@@ -1,0 +1,238 @@
+# Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+"""KiwiSDR stream source: protocol parse, resample, fake server, click-to-work."""
+from __future__ import annotations
+
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from ws_skim import stream_source as ss
+from ws_skim.kiwi_source import (
+    BANDWIDTH_HZ,
+    DEFAULT_KIWI_RATE,
+    TARGET_RATE,
+    KiwiSDRSource,
+    RateConverter,
+    build_snd,
+    parse_msg,
+    parse_snd,
+)
+
+
+def test_parse_msg_and_snd_roundtrip():
+    assert parse_msg("MSG audio_rate=12000 sample_rate=12001.062106")["sample_rate"] == "12001.062106"
+    assert parse_msg(b"MSG badp=0 version_maj=1 version_min=902")["version_min"] == "902"
+    t = np.arange(64, dtype=np.float32)
+    iq = np.exp(2j * np.pi * 1000.0 * t / 12000.0).astype(np.complex64)
+    frame = build_snd(iq, seq=7, rssi_dbm=-73.0)
+    flags, seq, rssi, out = parse_snd(frame)
+    assert flags == 0 and seq == 7
+    assert rssi == pytest.approx(-73.0, abs=0.15)
+    assert out.shape == iq.shape
+    err = np.max(np.abs(out - iq))
+    assert err < 1e-4
+
+
+def test_rate_converter_preserves_tone_and_count():
+    in_rate, out_rate = DEFAULT_KIWI_RATE, TARGET_RATE
+    n_in = int(in_rate * 0.2)  # 200 ms
+    t = np.arange(n_in) / in_rate
+    # 1 kHz tone, well inside both Nyquist frequencies.
+    iq = np.exp(2j * np.pi * 1000.0 * t).astype(np.complex64)
+    conv = RateConverter(in_rate, out_rate)
+    # Feed in two chunks to exercise leftover state.
+    mid = n_in // 2
+    out = np.concatenate((conv.feed(iq[:mid]), conv.feed(iq[mid:])))
+    expected = int(round(n_in * out_rate / in_rate))
+    assert abs(len(out) - expected) <= 8
+    spec = np.fft.fft(out * np.hanning(len(out)))
+    freqs = np.fft.fftfreq(len(out), 1.0 / out_rate)
+    peak = freqs[int(np.argmax(np.abs(spec)))]
+    assert peak == pytest.approx(1000.0, abs=20.0)
+
+
+class _FakeKiwi:
+    """Minimal SND server: auth, rates, then a 1 kHz IQ tone."""
+
+    def __init__(self):
+        self.port = None
+        self.commands: list[str] = []
+        self._stop = threading.Event()
+        self._thread = None
+        self._server = None
+        self.ready = threading.Event()
+
+    def start(self) -> int:
+        self._thread = threading.Thread(target=self._run, daemon=True, name="fake-kiwi")
+        self._thread.start()
+        assert self.ready.wait(5), "fake Kiwi server did not start"
+        return int(self.port)
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._server is not None:
+            try:
+                self._server.shutdown()
+            except Exception:
+                pass
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+        self._thread = None
+        self._server = None
+
+    def _handler(self, ws):
+        stream_stop = threading.Event()
+        streamer = None
+
+        def stream():
+            rate = 12001.062106
+            n = 512
+            seq = 0
+            t0 = 0
+            while not self._stop.is_set() and not stream_stop.is_set():
+                t = (t0 + np.arange(n)) / rate
+                iq = (0.5 * np.exp(2j * np.pi * 1000.0 * t)).astype(np.complex64)
+                try:
+                    ws.send(build_snd(iq, seq=seq))
+                except Exception:
+                    break
+                seq += 1
+                t0 += n
+                time.sleep(n / rate)
+
+        try:
+            for message in ws:
+                text = message if isinstance(message, str) else message.decode("utf-8", "replace")
+                self.commands.append(text)
+                if text.startswith("SET auth"):
+                    ws.send("MSG version_maj=1 version_min=902 badp=0")
+                    ws.send("MSG audio_rate=12000")
+                    ws.send("MSG sample_rate=12001.062106")
+                if text.startswith("SET mod=iq") and streamer is None:
+                    streamer = threading.Thread(target=stream, daemon=True, name="fake-kiwi-iq")
+                    streamer.start()
+                if self._stop.is_set():
+                    break
+        finally:
+            stream_stop.set()
+
+    def _run(self) -> None:
+        from websockets.sync.server import serve
+
+        with serve(self._handler, "127.0.0.1", 0) as server:
+            self._server = server
+            self.port = server.socket.getsockname()[1]
+            self.ready.set()
+            server.serve_forever()
+
+
+def test_source_connects_to_fake_kiwi_and_retunes():
+    fake = _FakeKiwi()
+    port = fake.start()
+    src = KiwiSDRSource(center_freq_mhz=14.074, host="127.0.0.1", port=port)
+    try:
+        src.start()
+        deadline = time.time() + 6
+        pkt = None
+        while time.time() < deadline:
+            try:
+                pkt = src.sample_queue.get(timeout=0.2)
+                break
+            except Exception:
+                if src.status == "error":
+                    pytest.fail(src.last_error)
+        assert pkt is not None, f"no IQ received, status={src.status} err={src.last_error}"
+        assert src.status == "ready"
+        assert src.version == "1.902"
+        assert src.kiwi_rate == pytest.approx(12001.062106)
+        assert src.bandwidth_hz == BANDWIDTH_HZ
+        samples = np.asarray(pkt.samples, dtype=np.complex64).reshape(-1)
+        assert samples.size >= 100
+        # Collect ~50 ms more and check the 1 kHz tone survived resampling.
+        buf = [samples]
+        end = time.time() + 0.6
+        while time.time() < end:
+            try:
+                buf.append(np.asarray(src.sample_queue.get(timeout=0.1).samples).reshape(-1))
+            except Exception:
+                pass
+        iq = np.concatenate(buf)
+        spec = np.fft.fft(iq * np.hanning(len(iq)))
+        freqs = np.fft.fftfreq(len(iq), 1.0 / src.target_rate)
+        peak = freqs[int(np.argmax(np.abs(spec)))]
+        assert peak == pytest.approx(1000.0, abs=40.0)
+        src.retune(7.074)
+        deadline = time.time() + 2
+        while time.time() < deadline and not any("freq=7.074" in c for c in fake.commands):
+            time.sleep(0.05)
+        assert any("SET mod=iq" in c and "freq=7.074" in c for c in fake.commands)
+        assert any(c.startswith("SET ident_user=WS-Skim") for c in fake.commands)
+        assert any(c.startswith("SET compression=0") for c in fake.commands)
+        assert not any("password" in c.lower() and "secret" in c.lower() for c in fake.commands)
+    finally:
+        src.stop()
+        fake.stop()
+    assert src.status == "idle"
+
+
+def test_classify_and_describe_kiwi_are_control_and_12khz():
+    class App:
+        source_mode = "kiwi"
+        kiwi_client = KiwiSDRSource(center_freq_mhz=7.074, host="127.0.0.1")
+        kiwi_client.center_freq_mhz_actual = 7.074
+
+    control, caps = ss.classify("kiwi")
+    assert control == ss.CONTROL
+    assert caps.can_set_centre and not caps.follows_transceiver
+    assert caps.separate_from_transceiver
+    st = ss.describe(App())
+    assert st is not None
+    assert st.centre_hz == 7_074_000
+    assert st.bandwidth_hz == BANDWIDTH_HZ
+    assert st.control == ss.CONTROL
+    assert st.source == "KiwiSDR"
+    # 12 kHz around 7.074 covers the 40 m FT8 sub-band, not 20 m.
+    assert st.covers_hz(7_075_000)
+    assert not st.covers_hz(14_075_000)
+    assert st.covers_band(7_074_000)
+    assert not st.covers_band(14_074_000)
+
+
+def test_click_to_work_ignores_kiwi_span():
+    """A Kiwi on 20 m must not block a same-band click on the transceiver's 40 m."""
+    from test_same_band_click import FakeRigctl, WSJTX, _app, _op_status
+    from ws_skim import click_to_work as ctw
+
+    rig = FakeRigctl(freq=7_074_000, mode="PKTUSB")
+    app, lk, _clk, _sock = _app(rig, follows=False, centre=14_074_000, bw=12_000)
+    app.source_mode = "kiwi"
+    app._stream_state = ss.StreamState(
+        centre_hz=14_074_000, bandwidth_hz=12_000, control=ss.CONTROL,
+        capabilities=ss.Capabilities(can_set_centre=True,
+                                    separate_from_transceiver=True),
+        source="KiwiSDR")
+    rig.freq = 7_074_000
+    rig.mode = "PKTUSB"
+    lk.feed(_op_status(dial=7_074_000), WSJTX)
+    out = ctw.request(app, {"call": "7Z1XX", "mode": "FT8", "freq_hz": 7_075_200})
+    assert out["ok"] is True, out
+
+    # Without the flag, the 12 kHz 20 m span would be treated as the
+    # transceiver view and the click would be refused.
+    app._stream_state = ss.StreamState(
+        centre_hz=14_074_000, bandwidth_hz=12_000, control=ss.CONTROL,
+        capabilities=ss.Capabilities(can_set_centre=True),
+        source="KiwiSDR")
+    try:
+        out = ctw.request(app, {"call": "7Z1XX", "mode": "FT8", "freq_hz": 7_075_200})
+        assert out["ok"] is False
+        assert "band" in out["message"].lower()
+    finally:
+        rig.close()

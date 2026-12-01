@@ -10,6 +10,20 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **KiwiSDR as a receiver.**  File → KiwiSDR (or View → KiwiSDR) talks to
+  a KiwiSDR over the network, the same way kiwiclient does, without the
+  KiwiSDR web page.  The default host is kiwisdr.local, port 8073.  The
+  KiwiSDR window shows one row per receive slot (up to 8, or whatever
+  the Kiwi reports).  Each row has an enable box, a band and mode
+  picker that fills the standard FT8 or FT4 dial, and an editable
+  frequency.  Changes take effect immediately and are saved.  If the
+  Kiwi has no free channel, that row says so.  Each slot is about
+  12 kHz wide; a stock Kiwi covers 0–30 MHz only.  Click-to-work still
+  uses your transceiver through hamlib, not these slots.  This version
+  decodes the first slot you enable; decoding several slots at once
+  will come next.  Optional user and time-limit passwords are in that
+  window; they are never written to the log.
+
 - **Same-band click-to-work through your existing radio and WSJT-X.**
   Double-click a station in the roster and, when that station is on the
   same band as your radio, WS Skim retunes the radio through the hamlib

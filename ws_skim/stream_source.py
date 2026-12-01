@@ -42,7 +42,10 @@ class Capabilities:
     allowed_rates: tuple[int, ...] = ()
     streams: int = 1
     follows_transceiver: bool = False
-    timestamps: str = "wall"          # "vita", "uhd" or "wall"
+    timestamps: str = "wall"          # "vita", "uhd", "gps" or "wall"
+    # True when this stream is not the transceiver (e.g. a KiwiSDR).
+    # Click-to-work then uses only the hamlib / WSJT-X band, not this span.
+    separate_from_transceiver: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,10 @@ def classify(source_mode: str, obj=None) -> tuple[str, Capabilities]:
         return (CONTROL, Capabilities(
             can_set_centre=True, can_set_rate=mode == "sdrangel",
             timestamps="wall"))
+    if mode == "kiwi":
+        return (CONTROL, Capabilities(
+            can_set_centre=True, can_set_rate=False,
+            timestamps="gps", separate_from_transceiver=True))
     if mode == "wav":
         return (FOLLOW, Capabilities(timestamps="wall"))
     return (FOLLOW, Capabilities())
@@ -170,10 +177,11 @@ def describe_source(obj, *, source_mode: str = "", source: str = "") -> StreamSt
     """Build a :class:`StreamState` from a source object’s usual attributes."""
     centre = _centre_of(obj)
     rate = _rate_of(obj)
-    if centre is None or rate is None:
+    bw = getattr(obj, "bandwidth_hz", None)
+    if centre is None or (rate is None and not bw):
         return None
     control, caps = classify(source_mode, obj)
-    return StreamState(centre_hz=int(centre), bandwidth_hz=int(rate),
+    return StreamState(centre_hz=int(centre), bandwidth_hz=int(bw or rate),
                        control=control, capabilities=caps, source=source or source_mode)
 
 
@@ -205,6 +213,9 @@ def describe(app) -> StreamState | None:
     elif mode == "sdrconnect":
         source_obj = getattr(app, "sdrconnect_client", None)
         label = "SDRplay"
+    elif mode == "kiwi":
+        source_obj = getattr(app, "kiwi_client", None)
+        label = "KiwiSDR"
     if source_obj is not None:
         st = describe_source(source_obj, source_mode=mode, source=label)
         if st is not None:

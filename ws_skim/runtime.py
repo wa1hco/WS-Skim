@@ -320,6 +320,221 @@ def _stop_rtlsdr_source(self):
     self._rtlsdr_started = False
 
 
+
+def _kiwi_settings():
+    """KiwiSDR host settings from QSettings, with defaults."""
+    plan = _load_kiwi_plan(None)
+    return {
+        'host': plan.host,
+        'port': plan.port,
+        'password': plan.password,
+        'tlimit_password': plan.tlimit_password,
+    }
+
+
+def _load_kiwi_plan(self):
+    """Load the saved KiwiSDR slot plan, creating one if needed."""
+    import json
+    from .visualizer import _SETTINGS as _S
+    from .kiwi_source import DEFAULT_HOST, DEFAULT_PORT
+    from .kiwi_slots import KiwiSlotPlan
+
+    existing = getattr(self, "_kiwi_plan", None) if self is not None else None
+    if existing is not None:
+        return existing
+    raw = _S.value("kiwi_slot_plan", "") or ""
+    data = {}
+    if raw:
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            data = {}
+    if not isinstance(data, dict):
+        data = {}
+    plan = KiwiSlotPlan.from_dict(data)
+    host = str(_S.value("kiwi_host", plan.host) or plan.host).strip() or DEFAULT_HOST
+    try:
+        port = int(_S.value("kiwi_port", plan.port))
+    except (TypeError, ValueError):
+        port = DEFAULT_PORT
+    plan.host = host
+    plan.port = port
+    plan.password = str(_S.value("kiwi_password", "") or "")
+    plan.tlimit_password = str(_S.value("kiwi_tlimit_password", "") or "")
+    if self is not None:
+        self._kiwi_plan = plan
+    return plan
+
+
+def _save_kiwi_plan(self, plan) -> None:
+    import json
+    from .visualizer import _SETTINGS as _S
+    if self is not None:
+        self._kiwi_plan = plan
+    _S.setValue("kiwi_slot_plan", json.dumps(plan.to_dict()))
+    _S.setValue("kiwi_host", plan.host)
+    _S.setValue("kiwi_port", int(plan.port))
+    _S.setValue("kiwi_password", plan.password)
+    _S.setValue("kiwi_tlimit_password", plan.tlimit_password)
+
+
+def _kiwi_sources(self) -> dict:
+    srcs = getattr(self, "_kiwi_sources", None)
+    if srcs is None:
+        srcs = {}
+        self._kiwi_sources = srcs
+    return srcs
+
+
+def _refresh_kiwi_users_max(self, plan) -> None:
+    """Read users_max from the Kiwi status page.  Does not occupy a slot."""
+    from urllib.request import urlopen
+    from .kiwi_slots import parse_kiwi_status
+    url = f"http://{plan.host}:{int(plan.port)}/status"
+    try:
+        with urlopen(url, timeout=1.5) as resp:
+            info = parse_kiwi_status(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return
+    n = info.get("users_max")
+    if n:
+        plan.set_users_max(n)
+        _save_kiwi_plan(self, plan)
+
+
+def _connect_kiwi_client(self):
+    """Load the slot plan (called from on_select_source_kiwi)."""
+    plan = _load_kiwi_plan(self)
+    _refresh_kiwi_users_max(self, plan)
+    _reconcile_kiwi_slots(self)
+
+
+def _start_kiwi_source(self) -> bool:
+    _load_kiwi_plan(self)
+    _reconcile_kiwi_slots(self)
+    srcs = _kiwi_sources(self)
+    self._kiwi_started = bool(srcs)
+    primary = _primary_kiwi_source(self)
+    self.kiwi_client = primary
+    return primary is not None or not _load_kiwi_plan(self).enabled_indices()
+
+
+def _primary_kiwi_source(self):
+    plan = _load_kiwi_plan(self)
+    idx = plan.primary_index()
+    if idx is None:
+        return None
+    return _kiwi_sources(self).get(idx)
+
+
+def _refresh_kiwi_slot_status(self) -> None:
+    plan = getattr(self, "_kiwi_plan", None)
+    if plan is None:
+        return
+    srcs = _kiwi_sources(self)
+    for i, slot in enumerate(plan.slots):
+        src = srcs.get(i)
+        if not slot.enabled or i >= plan.users_max:
+            if slot.status != "error" or not slot.message:
+                plan.mark_off(i)
+            continue
+        if src is None:
+            if slot.status not in ("error", "connecting"):
+                plan.mark_off(i)
+            continue
+        err = getattr(src, "last_error", "") or ""
+        status = getattr(src, "status", "")
+        if "in use" in err.lower() or "too_busy" in err.lower():
+            plan.mark_too_busy(i)
+        elif status == "error" or err:
+            plan.mark_error(i, err)
+        elif status == "ready":
+            plan.mark_receiving(i)
+        elif status in ("connecting", "idle"):
+            plan.mark_connecting(i)
+
+
+def _reconcile_kiwi_slots(self) -> None:
+    """Start, stop or retune Kiwi slots to match the window plan."""
+    from .kiwi_source import KiwiSDRSource, IDENT_USER
+    plan = _load_kiwi_plan(self)
+    srcs = _kiwi_sources(self)
+    running = {}
+    for i, src in list(srcs.items()):
+        if src is None:
+            srcs.pop(i, None)
+            continue
+        thread = getattr(src, "_thread", None)
+        alive = thread is not None and thread.is_alive()
+        status = getattr(src, "status", "")
+        if status == "error" or not alive:
+            err = getattr(src, "last_error", "") or ""
+            if "in use" in err.lower() or "too_busy" in err.lower():
+                plan.mark_too_busy(i)
+            elif err:
+                plan.mark_error(i, err)
+            try:
+                src.stop()
+            except Exception:
+                logger.debug("%s: ignored error", "_reconcile_kiwi_slots", exc_info=True)
+            srcs.pop(i, None)
+            continue
+        running[i] = float(getattr(src, "center_freq_mhz", 0.0) or 0.0)
+    for action in plan.reconcile(running):
+        if action.op == "stop":
+            src = srcs.pop(action.index, None)
+            if src is not None:
+                try:
+                    src.stop()
+                except Exception:
+                    logger.debug("%s: ignored error", "_reconcile_kiwi_slots", exc_info=True)
+            plan.mark_off(action.index)
+        elif action.op == "retune":
+            src = srcs.get(action.index)
+            if src is not None:
+                try:
+                    src.retune(action.freq_mhz)
+                    plan.mark_connecting(action.index)
+                except Exception as exc:
+                    plan.mark_error(action.index, str(exc))
+        elif action.op == "start":
+            # After a refusal, wait for the operator to change the row.
+            if plan.slots[action.index].status == "error":
+                continue
+            plan.mark_connecting(action.index)
+            try:
+                src = KiwiSDRSource(
+                    center_freq_mhz=action.freq_mhz,
+                    host=plan.host, port=plan.port,
+                    target_rate=rates.BASE_RATE,
+                    password=plan.password,
+                    tlimit_password=plan.tlimit_password,
+                    ident="%s-%d" % (IDENT_USER, action.index + 1),
+                )
+                src.start()
+                srcs[action.index] = src
+            except Exception as exc:
+                plan.mark_error(action.index, str(exc))
+                srcs.pop(action.index, None)
+    self.kiwi_client = _primary_kiwi_source(self)
+    self._kiwi_started = bool(srcs)
+    _refresh_kiwi_slot_status(self)
+
+
+def _stop_kiwi_source(self):
+    srcs = _kiwi_sources(self)
+    for i, src in list(srcs.items()):
+        try:
+            src.stop()
+        except Exception:
+            logger.debug("%s: ignored error", "_stop_kiwi_source", exc_info=True)
+        srcs.pop(i, None)
+        plan = getattr(self, "_kiwi_plan", None)
+        if plan is not None:
+            plan.mark_off(i)
+    self.kiwi_client = None
+    self._kiwi_started = False
+
 def _sdrconnect_settings():
     """SDRplay (SDRconnect) source settings from QSettings, with defaults."""
     from .visualizer import _SETTINGS as _S
@@ -1395,6 +1610,8 @@ def run_radio_source(self):
                     _stop_radio_source(self)
                 if getattr(self, '_sdrconnect_started', False):
                     _stop_sdrconnect_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 time.sleep(0.1)
                 continue
 
@@ -1407,6 +1624,8 @@ def run_radio_source(self):
                     _stop_airspy_source(self)
                 if getattr(self, '_rtlsdr_started', False):
                     _stop_rtlsdr_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 if getattr(self, '_usrp_started', False):
                     _stop_usrp_source(self)
                 if getattr(self, '_sdrangel_started', False):
@@ -1459,6 +1678,8 @@ def run_radio_source(self):
                     _stop_usrp_source(self)
                 if getattr(self, '_sdrangel_started', False):
                     _stop_sdrangel_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 if not _start_airspy_source(self):
                     time.sleep(1.0)
                     continue
@@ -1493,6 +1714,8 @@ def run_radio_source(self):
                     _stop_airspy_source(self)
                 if getattr(self, '_rtlsdr_started', False):
                     _stop_rtlsdr_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 if getattr(self, '_sdrangel_started', False):
                     _stop_sdrangel_source(self)
                 if not _start_usrp_source(self):
@@ -1528,6 +1751,8 @@ def run_radio_source(self):
                     _stop_airspy_source(self)
                 if getattr(self, '_rtlsdr_started', False):
                     _stop_rtlsdr_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 if getattr(self, '_usrp_started', False):
                     _stop_usrp_source(self)
                 if not _start_sdrangel_source(self):
@@ -1595,6 +1820,8 @@ def run_radio_source(self):
                     _stop_airspy_source(self)
                 if getattr(self, '_rtlsdr_started', False):
                     _stop_rtlsdr_source(self)
+                if getattr(self, '_kiwi_started', False):
+                    _stop_kiwi_source(self)
                 if getattr(self, '_usrp_started', False):
                     _stop_usrp_source(self)
                 if getattr(self, '_sdrangel_started', False):
@@ -1630,8 +1857,55 @@ def run_radio_source(self):
                     import traceback; traceback.print_exc()
                 continue
 
+
+            if self.source_mode == "kiwi":
+                if getattr(self, '_sdrconnect_started', False):
+                    _stop_sdrconnect_source(self)
+                if self._radio_started:
+                    _stop_radio_source(self)
+                if getattr(self, '_airspy_started', False):
+                    _stop_airspy_source(self)
+                if getattr(self, '_rtlsdr_started', False):
+                    _stop_rtlsdr_source(self)
+                if getattr(self, '_usrp_started', False):
+                    _stop_usrp_source(self)
+                if getattr(self, '_sdrangel_started', False):
+                    _stop_sdrangel_source(self)
+                if not _start_kiwi_source(self):
+                    time.sleep(1.0)
+                    continue
+                kc = _primary_kiwi_source(self)
+                if kc is None:
+                    time.sleep(0.5)
+                    continue
+                try:
+                    drained = 0
+                    while drained < 64:
+                        try:
+                            packet = kc.sample_queue.get_nowait()
+                        except queue.Empty:
+                            if drained == 0:
+                                try:
+                                    packet = kc.sample_queue.get(timeout=1.0)
+                                except queue.Empty:
+                                    break
+                            else:
+                                break
+                        chunk = _polarization_combine(np.asarray(packet.samples, dtype=np.complex64))
+                        # The first enabled slot feeds the decoder; keep the
+                        # engine centre on that slot so spots land on the right band.
+                        self.center_freq_mhz = kc.center_freq_mhz_actual
+                        self.process_iq_data(chunk, packet.timestamp_int, packet.timestamp_frac)
+                        drained += 1
+                except Exception as exc:
+                    print(f"[kiwi] queue/process error: {exc}", flush=True)
+                    import traceback; traceback.print_exc()
+                continue
+
             if getattr(self, '_sdrconnect_started', False):
                 _stop_sdrconnect_source(self)
+            if getattr(self, '_kiwi_started', False):
+                _stop_kiwi_source(self)
             if getattr(self, '_flex_restart_pending', False):
                 _restart_radio_client(self)
             if not _start_radio_source(self):
@@ -1824,6 +2098,7 @@ def run_radio_source(self):
     _stop_usrp_source(self)
     _stop_sdrangel_source(self)
     _stop_sdrconnect_source(self)
+    _stop_kiwi_source(self)
 
 
 def _get_tuned_frequency_mhz(self):
@@ -1848,6 +2123,10 @@ def _get_tuned_frequency_mhz(self):
     if self.source_mode == "sdrconnect":
         # The LO offset is mixed out in SDRconnectSource: output is centred on calling_freq.
         return self.calling_freq_mhz, "SDRplay", None
+    if self.source_mode == "kiwi":
+        kc = getattr(self, 'kiwi_client', None)
+        freq = kc.center_freq_mhz_actual if kc is not None else self.calling_freq_mhz
+        return freq, "KiwiSDR", getattr(kc, "bandwidth_hz", None)
 
     tuned_freq_mhz = None
     tuned_source = None
@@ -1945,6 +2224,8 @@ def closeEvent(self, event):
         _stop_airspy_source(self)
     if getattr(self, '_rtlsdr_started', False):
         _stop_rtlsdr_source(self)
+    if getattr(self, '_kiwi_started', False):
+        _stop_kiwi_source(self)
     if getattr(self, '_usrp_started', False):
         _stop_usrp_source(self)
     if getattr(self, '_sdrangel_started', False):

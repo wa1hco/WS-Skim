@@ -92,7 +92,7 @@ def msk144_band_for(freq_mhz):
 # Flex (it follows the SmartSDR pan; the pick here sets the dial the decode
 # list measures offsets from), the Airspy HF+ and SDRangel.
 # SDRplay radios (via SDRconnect) cover 1 kHz – 2 GHz, so every band.
-_HF  = {'radio', 'airspy', 'sdrangel', 'sdrconnect'}
+_HF  = {'radio', 'airspy', 'sdrangel', 'sdrconnect', 'kiwi'}
 _6M  = {'usrp', 'rtlsdr', 'radio', 'sdrangel', 'sdrconnect'}
 _VHF = {'usrp', 'rtlsdr', 'sdrangel', 'sdrconnect'}
 FT8_BANDS = [
@@ -227,7 +227,7 @@ def setup_ui(self):
     from .source_windows import (
         setup_iq_nb_window, setup_flex_window, setup_usrp_window,
         setup_airspy_window, setup_rtlsdr_window, setup_sdrangel_window,
-        setup_sdrconnect_window,
+        setup_sdrconnect_window, setup_kiwi_window,
     )
     from .reporting_window import setup_reporting_window
     from .transceiver_window import setup_transceiver_window
@@ -294,6 +294,14 @@ def setup_ui(self):
     self.source_action_group.addAction(self.source_sdrconnect_action)
     file_menu.addAction(self.source_sdrconnect_action)
 
+    self.source_kiwi_action = QtWidgets.QAction("KiwiSDR", self)
+    self.source_kiwi_action.setCheckable(True)
+    self.source_kiwi_action.setToolTip(
+        "A KiwiSDR on the network. WS Skim sets its frequency; each channel is about 12 kHz wide.")
+    self.source_kiwi_action.triggered.connect(self.on_select_source_kiwi)
+    self.source_action_group.addAction(self.source_kiwi_action)
+    file_menu.addAction(self.source_kiwi_action)
+
     self.source_wav_action = QtWidgets.QAction("WAV File", self)
     self.source_wav_action.setCheckable(True)
     self.source_wav_action.triggered.connect(self.on_select_source_wav)
@@ -332,11 +340,12 @@ def setup_ui(self):
     rtlsdr_action      = QtWidgets.QAction("RTL-SDR",              self)
     sdrangel_action    = QtWidgets.QAction("SDRangel",             self)
     sdrconnect_action  = QtWidgets.QAction("SDRplay (SDRconnect)", self)
+    kiwi_action        = QtWidgets.QAction("KiwiSDR",              self)
     # Toggle-style View entries — checked state mirrors window visibility.
     for act in (fg_action, det_action, sync_det_action, cand_map_action, iq_nb_action,
                 reporting_action, trx_action, map65_action, band_map_action,
                 flex_action, usrp_action, airspy_action, rtlsdr_action, sdrangel_action,
-                sdrconnect_action):
+                sdrconnect_action, kiwi_action):
         act.setCheckable(True)
         act.setChecked(True)
         view_menu.addAction(act)
@@ -807,6 +816,7 @@ def setup_ui(self):
     setup_rtlsdr_window(self,     rtlsdr_action)
     setup_sdrangel_window(self,   sdrangel_action)
     setup_sdrconnect_window(self, sdrconnect_action)
+    setup_kiwi_window(self,       kiwi_action)
     setup_screenshot_window(self, screenshot_action)
 
     # ── Wire View menu actions ────────────────────────────────────────────────
@@ -859,6 +869,9 @@ def setup_ui(self):
     sdrconnect_action.triggered.connect(
         lambda checked: self._sdrconnect_win.show() if checked else self._sdrconnect_win.hide()
     )
+    kiwi_action.triggered.connect(
+        lambda checked: self._kiwi_win.show() if checked else self._kiwi_win.hide()
+    )
     screenshot_action.triggered.connect(
         lambda checked: self._screenshot_win.show() if checked else self._screenshot_win.hide()
     )
@@ -879,6 +892,7 @@ def setup_ui(self):
         (self._rtlsdr_win,     'rtlsdr_geometry',     QtCore.QRect(450, 870, 360, 340)),
         (self._sdrangel_win,   'sdrangel_geometry',   QtCore.QRect(450, 100, 360, 400)),
         (self._sdrconnect_win, 'sdrconnect_geometry', QtCore.QRect(450, 100, 400, 560)),
+        (self._kiwi_win,       'kiwi_geometry',       QtCore.QRect(450, 80, 620, 620)),
         (self._screenshot_win, 'screenshot_geometry', QtCore.QRect(50,  50,  340, 440)),
     ]
     # Main window: now a compact status page.  Its old geometry (the tall
@@ -932,7 +946,7 @@ def setup_ui(self):
 
     # Radio windows start hidden
     for win in (self._flex_win, self._usrp_win, self._airspy_win, self._rtlsdr_win,
-                self._sdrangel_win, self._sdrconnect_win):
+                self._sdrangel_win, self._sdrconnect_win, self._kiwi_win):
         win.hide()
         if win._view_action is not None:
             win._view_action.setChecked(False)
@@ -983,6 +997,8 @@ def setup_ui(self):
         QtCore.QTimer.singleShot(0, self.on_select_source_sdrangel)
     elif _last_mode == 'sdrconnect':
         QtCore.QTimer.singleShot(0, self.on_select_source_sdrconnect)
+    elif _last_mode == 'kiwi':
+        QtCore.QTimer.singleShot(0, self.on_select_source_kiwi)
     elif _last_mode == 'wav':
         # Do not auto-start WAV playback on restart — user must explicitly
         # choose a file.  Auto-playing can cause a crash when a previous
@@ -1238,6 +1254,17 @@ def on_select_source_sdrconnect(self):
     self._receiver_label.setText("SDRplay")
 
 
+def on_select_source_kiwi(self):
+    from .runtime import _connect_kiwi_client
+    from .source_windows import show_source_window
+    _connect_kiwi_client(self)
+    self.source_mode = "kiwi"
+    self.selected_wav_path = None
+    self.source_kiwi_action.setChecked(True)
+    show_source_window(self, "kiwi")
+    self._receiver_label.setText("KiwiSDR")
+
+
 def _retune_active_source(self, freq_mhz: float):
     """Retune the currently streaming source to freq_mhz, if it supports it."""
     mode = getattr(self, 'source_mode', 'idle')
@@ -1263,6 +1290,9 @@ def _retune_active_source(self, freq_mhz: float):
         if sc is not None:
             # Output stays centred on calling_freq; the worker retunes the LO if needed.
             sc.retune(freq_mhz)
+    elif mode == 'kiwi':
+        # Slot frequencies are set in the KiwiSDR window, not by the band pulldown.
+        pass
     elif mode == 'radio':
         # Following SmartSDR's panadapter: the radio sets the centre.  With
         # WS Skim's own panadapter, steer it to the new band.
@@ -1294,6 +1324,7 @@ def on_band_changed(self, idx: int):
     self.source_rtlsdr_action.setEnabled('rtlsdr'    in supported)
     self.source_sdrangel_action.setEnabled('sdrangel' in supported)
     self.source_sdrconnect_action.setEnabled('sdrconnect' in supported)
+    self.source_kiwi_action.setEnabled('kiwi' in supported)
 
     # If the active source is now unsupported, uncheck it visually
     # (user must explicitly switch; we don't auto-stop the hardware).
@@ -1305,6 +1336,7 @@ def on_band_changed(self, idx: int):
         'rtlsdr':   getattr(self, 'source_rtlsdr_action',   None),
         'sdrangel': getattr(self, 'source_sdrangel_action', None),
         'sdrconnect': getattr(self, 'source_sdrconnect_action', None),
+        'kiwi':     getattr(self, 'source_kiwi_action',     None),
     }
     if mode in _mode_action and mode not in supported:
         act = _mode_action[mode]
