@@ -21,6 +21,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **One WS Skim at a time.**  If you start WS Skim while a copy is already
+  open, the existing window comes to the front and the new copy exits.
+  On some desktops the open window may only show as ready, and that is
+  left as-is.  If the open copy cannot be reached, a short message says
+  so.  Updating still restarts WS Skim after the old copy has closed.
+  The router is unchanged.
 
 - **KiwiSDR as a receiver.**  File → KiwiSDR (or View → KiwiSDR) talks to
   a KiwiSDR over the network, the same way kiwiclient does, without the

@@ -81,18 +81,21 @@ Bootstrap sequence
 2. Configure logging (root logger + ``flexclient`` namespace).
 3. Verify ``jt9`` (WSJT-X) is on ``PATH``.
 4. Create ``QApplication``; set ``quitOnLastWindowClosed = True``.
-5. Install ``SIGINT`` / ``SIGTERM`` handlers that close the main window via
+5. If another WS Skim is already running for this user, ask it to raise
+   its main window and exit.  Otherwise listen so a later launch can do
+   the same, and release that lock on quit.
+6. Install ``SIGINT`` / ``SIGTERM`` handlers that close the main window via
    ``QTimer.singleShot(0, ...)`` so ``closeEvent`` runs (stops radio / sources
    cleanly).  Posting through the Qt event queue keeps shutdown on the main
    thread even though Python delivers signals asynchronously.
-6. Instantiate and show ``WSSkimVisualizer``.
-7. Start a 500 ms Qt timer with a no-op slot.  Qt's C++ event loop blocks
+7. Instantiate and show ``WSSkimVisualizer``.
+8. Start a 500 ms Qt timer with a no-op slot.  Qt's C++ event loop blocks
    Python's GIL-based signal delivery; this timer forces the interpreter back
    into Python code periodically so that ``SIGINT`` (Ctrl-C) is noticed
    promptly rather than waiting for the next Qt event.
-8. Keep a reference to the window on ``app._window`` to prevent premature
+9. Keep a reference to the window on ``app._window`` to prevent premature
    garbage collection by the Python runtime.
-9. Enter the Qt event loop via ``app.exec_()``.
+10. Enter the Qt event loop via ``app.exec_()``.
 """
 
 import argparse
@@ -205,6 +208,21 @@ def main():
     prepare_process()  # Windows AppUserModelID + X11 WM_CLASS; before QApplication
     app = QtWidgets.QApplication(sys.argv)
     apply_app_identity(app)
+
+    from ws_skim.single_instance import (
+        apply_pending_raise,
+        claim_or_handoff,
+        show_handoff_failed_message,
+    )
+    claim = claim_or_handoff(app=app)
+    if not claim.is_primary:
+        if claim.failed:
+            show_handoff_failed_message()
+            sys.exit(1)
+        return
+    app._instance_guard = claim.guard
+    app.aboutToQuit.connect(claim.guard.close)
+
     if jt9_path is None:
         # Not fatal: the SPD decoder is primary; jt9 is only the fallback.
         # Started from an icon there is no console, so say it in a dialog.
@@ -243,6 +261,7 @@ def main():
     timer.timeout.connect(lambda: None)
 
     app._window = window
+    apply_pending_raise(app)
 
     sys.exit(app.exec_())
 
