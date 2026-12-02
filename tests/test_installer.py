@@ -68,6 +68,43 @@ def test_buildinfo_without_hash_is_plain_version(tmp_path):
     assert buildinfo.version_string(tmp_path) == __version__
 
 
+def test_display_version_uses_the_release_tag(tmp_path):
+    (tmp_path / "RELEASE").write_text("v0.1.4-test.35\n", encoding="utf-8")
+    (tmp_path / "BUILD").write_text("abc1234\n", encoding="utf-8")
+    assert buildinfo.display_version(tmp_path) == "0.1.4-test.35"
+
+
+def test_display_version_accepts_a_tag_without_the_leading_v(tmp_path):
+    (tmp_path / "RELEASE").write_text("0.1.4-test.35\n", encoding="utf-8")
+    assert buildinfo.display_version(tmp_path) == "0.1.4-test.35"
+
+
+def test_display_version_falls_back_to_the_build_hash(tmp_path):
+    (tmp_path / "BUILD").write_text("abc1234\n", encoding="utf-8")
+    assert buildinfo.display_version(tmp_path) == f"{__version__} (abc1234)"
+
+
+def test_display_version_without_release_or_hash_is_plain(tmp_path):
+    assert buildinfo.display_version(tmp_path) == __version__
+
+
+def test_window_titles_and_about_use_display_version():
+    for rel in ("ws_skim/ui.py", "ws_skim/displays.py", "ws_skim.py",
+                "ws_skim/status_panel.py", "ws_skim/update_ui.py"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "display_version" in text
+        assert "v{__version__}" not in text
+
+
+def test_status_panel_version_text_prefixes_display_version(monkeypatch):
+    monkeypatch.setattr("ws_skim.buildinfo.display_version", lambda: "0.1.4-test.35")
+    monkeypatch.setattr("ws_skim.buildinfo.version_string", lambda: "0.1.4 (abc1234)")
+    from ws_skim.status_panel import version_text
+    ver, build = version_text()
+    assert ver == "v0.1.4-test.35"
+    assert build == "0.1.4 (abc1234)"
+
+
 # ── staging ──────────────────────────────────────────────────────────────
 
 @needs_git

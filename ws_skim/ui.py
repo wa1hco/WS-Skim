@@ -45,7 +45,7 @@ import subprocess
 from PyQt5 import QtWidgets, QtCore
 import pyqtgraph as pg
 
-from . import __version__
+from .buildinfo import display_version
 from .widgets import ClickableImageItem
 from .plot_style import (
     AXIS_LEFT_WIDTH, RULER_MAX_HEIGHT, RULER_MIN_HEIGHT, style_plot,
@@ -235,7 +235,7 @@ def setup_ui(self):
     from .screenshot_window import setup_screenshot_window
     from .band_map_window import setup_band_map_window
 
-    self.setWindowTitle(f'WS Skim v{__version__}  —  {self.center_freq_mhz:.3f} MHz')
+    self.setWindowTitle(f'WS Skim v{display_version()}  —  {self.center_freq_mhz:.3f} MHz')
     self.setGeometry(50, 50, 520, 560)
 
     # ── Menu bar ──────────────────────────────────────────────────────────────
@@ -1364,14 +1364,21 @@ def on_band_changed(self, idx: int):
 
 
 def _on_about(self):
-    from .buildinfo import version_string
+    from .buildinfo import display_version, version_string
+    ver = display_version()
+    build = version_string()
     detail = _get_version_string()
-    detail_html = f"<br><small>{detail}</small>" if detail != "unknown" else ""
+    extra = []
+    if build and build != ver:
+        extra.append(build)
+    if detail and detail != "unknown":
+        extra.append(detail)
+    detail_html = "<br><small>" + "<br>".join(extra) + "</small>" if extra else ""
     QtWidgets.QMessageBox.about(
         self,
         "About WS Skim",
         f"<b>WS Skim</b> — wideband weak-signal skimmer (formerly map144)<br><br>"
-        f"<b>Version:</b> {version_string()}{detail_html}<br><br>"
+        f"<b>Version:</b> {ver}{detail_html}<br><br>"
         f"Copyright &copy; 2026 Jeff Millar, WA1HCO<br>"
         f"GNU General Public License v3",
     )

@@ -159,8 +159,8 @@ def _configure_logging(level_name: str):
 
     # Version banner first so every log file carries the version that
     # produced it — even when the user doesn't think to mention it.
-    from ws_skim.buildinfo import version_string
-    print(f"[ws-skim] starting WS Skim v{version_string()}", flush=True)
+    from ws_skim.buildinfo import display_version
+    print(f"[ws-skim] starting WS Skim v{display_version()}", flush=True)
     print(f"[ws-skim] log file: {log_path}", flush=True)
 
 

@@ -79,7 +79,7 @@ import time
 import numpy as np
 from PyQt5 import QtCore
 
-from . import __version__
+from .buildinfo import display_version
 
 _MSG_COL_WIDTH = 13   # matches WSJT-X displaytext.cpp WORD1_WIDTH / WORD2_WIDTH
                       # worst-case callsign: <...>/AB1CDE = 12 chars → fits with 1-space pad
@@ -708,10 +708,10 @@ def update_displays(self):
 
     if tuned_freq_mhz is not None:
         self.tuned_freq_label.setText(f"{tuned_freq_mhz:.3f} MHz")
-        self.setWindowTitle(f'WS Skim v{__version__}  —  {tuned_freq_mhz:.3f} MHz')
+        self.setWindowTitle(f'WS Skim v{display_version()}  —  {tuned_freq_mhz:.3f} MHz')
     else:
         self.tuned_freq_label.setText(f"{self.center_freq_mhz:.3f} MHz")
-        self.setWindowTitle(f'WS Skim v{__version__}  —  {self.center_freq_mhz:.3f} MHz')
+        self.setWindowTitle(f'WS Skim v{display_version()}  —  {self.center_freq_mhz:.3f} MHz')
 
     if self.spec_staging_filled and len(self.spectrogram_data) > 0:
         # Recompute power stats only once per second (every 10 frames) and

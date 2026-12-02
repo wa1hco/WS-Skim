@@ -291,20 +291,17 @@ def _dot(level: str, percent: int | None = None) -> str:
 
 
 def version_text() -> tuple[str, str]:
-    """``("v0.1.4-test.16", "0.1.4 (46ba0c9)")``: the release tag this copy
-    was installed from when known, else the version; and the build."""
+    """``("v0.1.4-test.16", "0.1.4 (46ba0c9)")``: the version shown to the
+    user, and the build string (package version plus hash)."""
     from . import __version__
     try:
-        from .buildinfo import version_string
+        from .buildinfo import display_version, version_string
+        ver = display_version()
         build = version_string()
     except Exception:
+        ver = __version__
         build = __version__
-    try:
-        from .update_check import installed_tag
-        tag = installed_tag()
-    except Exception:
-        tag = ""
-    return (tag if tag else f"v{__version__}"), build
+    return f"v{ver}", build
 
 
 def build_status_panel(self) -> QtWidgets.QWidget:

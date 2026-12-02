@@ -66,6 +66,11 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Changed
 
+- **The window title shows the full release.**  An installed copy says
+  “WS Skim v0.1.4-test.35” (or whichever release you installed), not
+  just “v0.1.4”.  Help → About, the version on the status panel, the
+  startup log line, and the update dialogs use the same text.
+
 - **SDRconnect auto-start when the RSPduo is selected.**  If SDRconnect
   is not already answering, WS Skim starts it — the headless WebSocket
   program when it is installed, otherwise the normal window.  The

@@ -13,6 +13,7 @@ A git checkout asks git directly.  Kept free of Qt/numpy imports.
 
 from __future__ import annotations
 
+import functools
 import subprocess
 from pathlib import Path
 
@@ -44,3 +45,31 @@ def version_string(root: Path = ROOT) -> str:
     """``0.1.4 (51b9fd9)``, or just ``0.1.4`` when no hash is available."""
     h = git_hash(root)
     return f"{__version__} ({h})" if h else __version__
+
+
+def display_version(root: Path | None = None) -> str:
+    """Version shown in titles and About, with no leading ``v``.
+
+    An installed copy uses the ``RELEASE`` tag (``0.1.4-test.35`` from
+    ``v0.1.4-test.35``).  A checkout without that file uses
+    :func:`version_string` — ``0.1.4 (51b9fd9)`` when a short git hash
+    is cheap to get, otherwise just ``0.1.4``.
+
+    The result is cached per root because the main window title is
+    refreshed as the radio tunes.
+    """
+    path = ROOT if root is None else Path(root)
+    return _display_version_cached(str(path.resolve()))
+
+
+@functools.lru_cache(maxsize=16)
+def _display_version_cached(root_s: str) -> str:
+    root = Path(root_s)
+    try:
+        from .update_check import installed_tag
+        tag = installed_tag(root)
+    except Exception:
+        tag = ""
+    if tag:
+        return tag.removeprefix("v").removeprefix("V")
+    return version_string(root)

@@ -25,6 +25,7 @@ import logging
 from PyQt5 import QtCore, QtWidgets
 
 from . import update_check as uc
+from .buildinfo import display_version
 from .user_paths import SETTINGS
 
 log = logging.getLogger(__name__)
@@ -33,6 +34,11 @@ log = logging.getLogger(__name__)
 STARTUP_CHECK_DELAY_MS = 15_000
 _SKIP_KEY = "updates/skip_tag"
 _AUTO_KEY = "updates/auto_check"
+
+
+def _installed_label() -> str:
+    """``WS Skim v0.1.4-test.35``, from the same helper the window title uses."""
+    return f"WS Skim v{display_version()}"
 
 
 class _CheckThread(QtCore.QThread):
@@ -122,7 +128,7 @@ def _on_check_done(win, release, err, manual, current) -> None:
         log.info("update check: %s is current", current)
         if manual:
             QtWidgets.QMessageBox.information(
-                win, "Check for Updates", f"WS Skim {current} is the newest version.")
+                win, "Check for Updates", f"{_installed_label()} is the newest version.")
         return
     log.info("update check: %s available (have %s)", release.tag, current)
     if not manual and str(SETTINGS.value(_SKIP_KEY, "")) == release.tag:
@@ -141,7 +147,7 @@ def _offer(win, release, current) -> None:
     kind = "test release" if release.prerelease else "release"
     box.setText(
         f"<b>WS Skim {html.escape(release.tag)}</b> is available "
-        f"(a {kind}). You have {html.escape(current)}.<br><br>"
+        f"(a {kind}). You have v{html.escape(display_version())}.<br><br>"
         f'<a href="{html.escape(release.html_url)}">Release notes on GitHub</a>')
     if notes:
         box.setInformativeText(notes)
