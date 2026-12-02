@@ -2,8 +2,10 @@
 #
 # - Pull requests that touch install/packaging files: build + test only.
 # - A version tag (v0.1.4, v0.1.4-test, ...): build + test, then publish a
-#   GitHub release with both installers.  Tags with a "-suffix" are marked
-#   prerelease.  Only a tag changes what users install.
+#   GitHub release.  Test tags are Linux-only unless Windows is opted in
+#   (docs/dev/releasing.md).  A final vX.Y.Z tag (no suffix) still builds
+#   both installers.  SHA256SUMS.txt lists whatever was built.  Tags with
+#   a "-suffix" are marked prerelease.  Only a tag changes what users install.
 # - A release published in the GitHub web UI or app (which creates its tag):
 #   same build + test, then the installers are attached to that release.
 #   This is how to release from a phone.
@@ -29,6 +31,11 @@ on:
       - "ws_skim/jt9_guide.py"
       - ".github/workflows/installers.yml"
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Also build and test the Windows installer
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,6 +122,17 @@ jobs:
           if-no-files-found: error
 
   windows:
+    # Off by default on test tags; keep this `if` in sync with ci.yml.
+    # Opt-in: workflow_dispatch input "windows", [windows] in the commit
+    # or pull-request title, "windows" in the tag/branch name, or a final
+    # vX.Y.Z tag (no suffix).  See docs/dev/releasing.md.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.windows)
+      || contains(github.event.head_commit.message, '[windows]')
+      || contains(github.event.pull_request.title, '[windows]')
+      || contains(github.ref_name, 'windows')
+      || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+          && !contains(github.ref_name, '-'))
     name: Windows installer
     runs-on: windows-latest
     steps:
@@ -207,7 +225,12 @@ jobs:
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # always() so a skipped Windows job does not skip publishing.
+    if: >-
+      always() && !cancelled() &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.linux.result == 'success' &&
+      (needs.windows.result == 'success' || needs.windows.result == 'skipped')
     needs: [linux, windows]
     runs-on: ubuntu-24.04
     permissions:
@@ -224,9 +247,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd dist
-          sha256sum WS-Skim-Setup.exe ws-skim-linux-install.sh > SHA256SUMS.txt
+          test -f ws-skim-linux-install.sh
+          FILES="ws-skim-linux-install.sh"
+          if [ -f WS-Skim-Setup.exe ]; then
+            FILES="WS-Skim-Setup.exe $FILES"
+          fi
+          sha256sum $FILES > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          FILES="WS-Skim-Setup.exe ws-skim-linux-install.sh SHA256SUMS.txt"
+          FILES="$FILES SHA256SUMS.txt"
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Release already made by hand (web UI / app): attach the files.
             echo "Release $TAG exists; uploading installers to it."

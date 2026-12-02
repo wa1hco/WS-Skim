@@ -61,11 +61,24 @@ def test_parse_skips_drafts_and_releases_without_installers():
     assert got[0].prerelease
 
 
-def test_parse_requires_both_installers():
-    for missing in (uc.LINUX_ASSET, uc.WINDOWS_ASSET, uc.SUMS_ASSET):
-        assets = tuple(a for a in (uc.LINUX_ASSET, uc.WINDOWS_ASSET, uc.SUMS_ASSET) if a != missing)
-        for platform_asset in (uc.LINUX_ASSET, uc.WINDOWS_ASSET):
-            assert uc.parse_releases([_rel("v0.1.4-test.3", assets=assets)], platform_asset) == []
+def test_parse_requires_this_platform_installer_and_checksums():
+    # Linux-only test releases are offered to Linux, not to Windows.
+    linux_only = (uc.LINUX_ASSET, uc.SUMS_ASSET)
+    assert uc.parse_releases([_rel("v0.1.4-test.3", assets=linux_only)],
+                             uc.LINUX_ASSET)[0].tag == "v0.1.4-test.3"
+    assert uc.parse_releases([_rel("v0.1.4-test.3", assets=linux_only)],
+                             uc.WINDOWS_ASSET) == []
+    # Windows-only is the other way around.
+    windows_only = (uc.WINDOWS_ASSET, uc.SUMS_ASSET)
+    assert uc.parse_releases([_rel("v0.1.4-test.3", assets=windows_only)],
+                             uc.WINDOWS_ASSET)[0].tag == "v0.1.4-test.3"
+    assert uc.parse_releases([_rel("v0.1.4-test.3", assets=windows_only)],
+                             uc.LINUX_ASSET) == []
+    # Checksums are required on every platform.
+    for platform_asset in (uc.LINUX_ASSET, uc.WINDOWS_ASSET):
+        assets = (uc.LINUX_ASSET, uc.WINDOWS_ASSET)
+        assert uc.parse_releases([_rel("v0.1.4-test.3", assets=assets)],
+                                 platform_asset) == []
 
 
 def test_pick_update_prerelease_rules():

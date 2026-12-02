@@ -17,11 +17,34 @@ Pushing a tag `v*` runs `.github/workflows/installers.yml`:
    `WS-Skim-Setup.exe` with Inno Setup 6. The job installs it silently
    on a clean Windows runner, checks the desktop and Start-menu
    shortcuts and the Python environment, then uninstalls.
-3. **Release:** if both pass, a GitHub release is created for the tag
-   with both installers and `SHA256SUMS.txt`. Tags with a suffix
-   (`v0.1.4-test`, `v0.2.0-rc.1`) are marked **prerelease**. If the
-   release already exists (made by hand in the web UI or app), the files
-   are attached to it instead.
+3. **Release:** if the jobs that ran pass, a GitHub release is created
+   for the tag with the installers that were built and `SHA256SUMS.txt`
+   (which lists only those files). A Linux-only test tag therefore
+   publishes `ws-skim-linux-install.sh` and `SHA256SUMS.txt`. Tags with
+   a suffix (`v0.1.4-test`, `v0.2.0-rc.1`) are marked **prerelease**. If
+   the release already exists (made by hand in the web UI or app), the
+   files are attached to it instead.
+
+## Windows is opt-in for test work
+
+Test releases and ordinary CI on `main` skip the Windows test job and
+the `WS-Skim-Setup.exe` build, so a typical test tag finishes in about
+ten minutes. The Windows jobs are still in the workflows; they just
+do not run until you turn them on, or until you push a final `vX.Y.Z`
+tag (no suffix), which always includes Windows.
+
+To include Windows:
+
+- Re-run **CI** or **Installers** from the Actions tab with **Also run
+  the Windows tests** / **Also build and test the Windows installer**
+  checked (`windows: true`).
+- Or put `[windows]` in the commit message (and in a pull-request
+  title, if any) before you push or tag.
+- Or put `windows` in the tag name, for example `v0.1.4-test.35-windows`.
+
+The in-app updater offers a Linux-only release to Linux copies, and
+ignores it on Windows until a release that includes `WS-Skim-Setup.exe`
+is published.
 
 The same build and install tests run on pull requests that touch
 `scripts/`, `packaging/` or the other installer inputs listed in the
@@ -54,8 +77,9 @@ prereleases only to copies installed from a prerelease. Update Now
 downloads the platform installer, verifies it against `SHA256SUMS.txt`,
 and hands off to a helper script that waits for WS Skim to exit, runs
 the installer silently over the same folder (`/SILENT` on Windows,
-`--dest <folder>` on Linux) and starts WS Skim again. A release only
-counts once both installers and `SHA256SUMS.txt` are attached.
+`--dest <folder>` on Linux) and starts WS Skim again. A release counts
+for a given computer once that platform's installer and `SHA256SUMS.txt`
+are attached.
 
 ## Cutting a release
 
@@ -71,7 +95,8 @@ counts once both installers and `SHA256SUMS.txt` are attached.
 3. Watch the **Installers** workflow. When it finishes, the release
    appears on the Releases page.
 4. For a test release, install it on a clean machine and check that
-   the desktop icon appears (and the Start-menu entry on Windows).
+   the desktop icon appears. A Linux-only test tag has no Start-menu
+   entry to check; turn Windows on (see above) if you need `Setup.exe`.
 
 ### From a phone (GitHub app or website)
 
@@ -81,10 +106,13 @@ counts once both installers and `SHA256SUMS.txt` are attached.
 3. Tick **Set as a pre-release** for a test build, then **Publish**.
 
 Publishing creates the tag and starts the same **Installers** workflow.
-When both installers pass their clean-machine tests (about 3 minutes),
-they and `SHA256SUMS.txt` are attached to the release you made. If the
-tests fail, the release stays without installers: delete it and its
-tag, fix the problem, and publish again.
+When the jobs that ran pass their clean-machine tests, the installers
+that were built and `SHA256SUMS.txt` are attached to the release you
+made. If the tests fail, the release stays without installers: delete
+it and its tag, fix the problem, and publish again. To attach
+`WS-Skim-Setup.exe` to a test release, turn Windows on as described
+above, then publish again (delete the tag first if the workflow already
+ran without Windows).
 
 If a tag build fails, fix the problem, delete the tag
 (`git push --delete origin <tag>` and `git tag -d <tag>`) and tag again.

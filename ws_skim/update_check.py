@@ -135,8 +135,11 @@ def parse_releases(data: list, asset_name: str) -> list[Release]:
         assets = {a.get("name"): a for a in r.get("assets") or [] if isinstance(a, dict)}
         inst = assets.get(asset_name)
         sums = assets.get(SUMS_ASSET)
-        if not all(assets.get(n) for n in (WINDOWS_ASSET, LINUX_ASSET, SUMS_ASSET)):
-            continue          # not every installer attached (yet): incomplete
+        # A test release may include only the Linux installer.  Offer the
+        # update when this platform's installer and the checksums are both
+        # attached; skip it on a platform whose file is missing.
+        if not inst or not sums:
+            continue
         out.append(Release(
             tag=tag,
             name=r.get("name") or tag,

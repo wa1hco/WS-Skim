@@ -2,6 +2,9 @@
 # Installs the Python requirements (not GPU extras, not UHD) and runs
 # pytest. jt9 / WSJT-X are not installed on the runner; tests that need
 # them must skip, not fail.
+#
+# The Windows test job is off by default (test releases are Linux-only).
+# How to turn it on is in docs/dev/releasing.md.
 
 name: CI
 
@@ -10,6 +13,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Also run the Windows tests
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -119,6 +127,17 @@ jobs:
   windows:
     # From PR #6: parse the PowerShell scripts and run the tests that apply
     # on Windows.  The full Windows install test is in installers.yml.
+    # Off by default; keep this `if` in sync with installers.yml.
+    # Opt-in: workflow_dispatch input "windows", [windows] in the commit
+    # or pull-request title, "windows" in the tag/branch name, or a final
+    # vX.Y.Z tag (no suffix).  See docs/dev/releasing.md.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.windows)
+      || contains(github.event.head_commit.message, '[windows]')
+      || contains(github.event.pull_request.title, '[windows]')
+      || contains(github.ref_name, 'windows')
+      || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+          && !contains(github.ref_name, '-'))
     name: test (Windows, Python 3.12)
     runs-on: windows-latest
     steps:
