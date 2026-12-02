@@ -38,7 +38,7 @@ To include Windows:
 - Re-run **CI** or **Installers** from the Actions tab with **Also run
   the Windows tests** / **Also build and test the Windows installer**
   checked (`windows: true`).
-- Or put `[windows]` in the commit message (and in a pull-request
+- Or put `[include-windows]` in the commit message (and in a pull-request
   title, if any) before you push or tag.
 - Or put `windows` in the tag name, for example `v0.1.4-test.35-windows`.
 

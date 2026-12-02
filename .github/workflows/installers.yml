@@ -123,13 +123,13 @@ jobs:
 
   windows:
     # Off by default on test tags; keep this `if` in sync with ci.yml.
-    # Opt-in: workflow_dispatch input "windows", [windows] in the commit
+    # Opt-in: workflow_dispatch input "windows", [include-windows] in the commit
     # or pull-request title, "windows" in the tag/branch name, or a final
     # vX.Y.Z tag (no suffix).  See docs/dev/releasing.md.
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.windows)
-      || contains(github.event.head_commit.message, '[windows]')
-      || contains(github.event.pull_request.title, '[windows]')
+      || contains(github.event.head_commit.message, '[include-windows]')
+      || contains(github.event.pull_request.title, '[include-windows]')
       || contains(github.ref_name, 'windows')
       || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
           && !contains(github.ref_name, '-'))
