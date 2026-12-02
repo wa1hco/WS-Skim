@@ -70,18 +70,23 @@ def test_band_map_window_draws_bundled_outlines_without_adif(monkeypatch, tmp_pa
     action = QtWidgets.QAction("Band Map", _APP)
     action.setCheckable(True)
     win = bmw.setup_band_map_window(parent, action)
+    # Keep the PlotWidget off the screen and skip paints.  Loading the
+    # bundled world outline and then pumping the event loop (show, or
+    # deleteLater plus processEvents) can SIGSEGV Qt's offscreen path
+    # on the Linux Python 3.12 CI runner.
+    win.setAttribute(QtCore.Qt.WA_DontShowOnScreen, True)
+    win.setUpdatesEnabled(False)
+    win._bm_plot.setUpdatesEnabled(False)
     try:
         assert win._bm_base_lon.size > 100
         assert np.isfinite(win._bm_base_lon).sum() > 100
         # _band_map_tick returns before redraw when the window is hidden.
-        # Call redraw directly instead of win.show(): exposing a PlotWidget
-        # with the bundled world outline can SIGSEGV Qt's offscreen paint
-        # path on the Linux Python 3.12 CI runner.
         bmw._band_map_redraw(win, 0.0)
         assert win._bm_base_drawn is True
         xs, ys = win._bm_basemap.getData()
         assert xs is not None and len(xs) > 100
     finally:
         win._bm_timer.stop()
-        win.deleteLater()
-        _APP.processEvents()
+        win._bm_basemap.setData([], [])
+        win._bm_plot.setParent(None)
+        win.close()
