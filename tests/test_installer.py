@@ -97,6 +97,8 @@ def test_window_titles_and_about_use_display_version():
 
 
 def test_status_panel_version_text_prefixes_display_version(monkeypatch):
+    # This file also runs on the Python 3.13 refusal job, which has no Qt.
+    pytest.importorskip("PyQt5")
     monkeypatch.setattr("ws_skim.buildinfo.display_version", lambda: "0.1.4-test.35")
     monkeypatch.setattr("ws_skim.buildinfo.version_string", lambda: "0.1.4 (abc1234)")
     from ws_skim.status_panel import version_text
