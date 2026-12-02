@@ -40,10 +40,15 @@ Start-up
 If nothing listens on a localhost port and auto-start is on (the default),
 SDRconnect is launched — the headless WebSocket program when it is
 installed (SDRconnect 1.0.7 or later), otherwise the normal program.
-WS Skim then waits for the WebSocket to answer before connecting.  A
-copy that is already running is used as-is; a second copy is never
-started.  SDRconnect is never stopped when WS Skim closes or switches
-source, whether WS Skim started it or the operator did.
+The headless program waits on the console (``[Press CTRL+C to exit]``),
+so its stdin is a pipe that stays open after WS Skim itself exits;
+closing stdin would look like EOF and the program would quit.  If
+headless exits within a few seconds, the normal SDRconnect window is
+started once.  WS Skim then waits for the WebSocket to answer before
+connecting.  A copy that is already running is used as-is; a second
+copy is never started, and a failed start is not retried in a loop.
+SDRconnect is never stopped when WS Skim closes or switches source,
+whether WS Skim started it or the operator did.
 
 Threading
 ---------
@@ -85,6 +90,34 @@ STARTING_MSG = "Starting SDRconnect…"
 STARTED_NO_ANSWER_MSG = (
     "SDRconnect started, but it is not answering.  "
     "If its window is open, press Play and turn on WebSocket Server (⋯ menu)."
+)
+HEADLESS_EXITED_MSG = (
+    "SDRconnect headless exited – opening SDRconnect window"
+)
+#: Headless usually dies in 1–2 s when its stdin hits EOF; after this
+#: grace period a later exit is not treated as that start-up failure.
+_HEADLESS_GRACE_S = 5.0
+#: Do not launch the same program kind on the same port again so soon
+#: (stops a tight relaunch loop if the source object is recreated).
+_LAUNCH_COOLDOWN_S = 60.0
+# (host, port, kind) -> monotonic time of last launch attempt
+_recent_launch_kinds: dict[tuple[str, int, str], float] = {}
+
+# Tiny detached wrapper: start the program with the read end of a pipe
+# as stdin, and keep the write end open until the program exits.  A
+# .NET console ReadLine then waits instead of seeing EOF.  The wrapper
+# is a new session so it survives when WS Skim exits.  Kept self-
+# contained (no ws_skim import) so it starts without the package path.
+_STDIN_KEEPALIVE_WRAPPER = (
+    "import os, sys, subprocess\n"
+    "r, w = os.pipe()\n"
+    "child = subprocess.Popen(sys.argv[1:], stdin=r, stdout=sys.stdout,"
+    " stderr=sys.stderr, close_fds=True)\n"
+    "os.close(r)\n"
+    "try:\n"
+    "    raise SystemExit(child.wait())\n"
+    "finally:\n"
+    "    os.close(w)\n"
 )
 
 LAUNCH_MODES = ("headless", "window", "never", "auto")
@@ -381,11 +414,71 @@ def _is_local(host: str) -> bool:
     return host.strip().lower() in ("127.0.0.1", "localhost", "::1", "")
 
 
-def launch_sdrconnect(mode: str, port: int) -> Optional[subprocess.Popen]:
+def _launch_on_cooldown(host: str, port: int, kind: str) -> bool:
+    now = time.monotonic()
+    t = _recent_launch_kinds.get((host, int(port), kind))
+    return t is not None and (now - t) < _LAUNCH_COOLDOWN_S
+
+
+def _mark_launch(host: str, port: int, kind: str) -> None:
+    _recent_launch_kinds[(host, int(port), kind)] = time.monotonic()
+
+
+def reset_launch_cooldowns() -> None:
+    """Clear the relaunch guard (for tests)."""
+    _recent_launch_kinds.clear()
+
+
+def _open_sdrconnect_log():
+    try:
+        from .user_paths import config_dir
+        log_path = Path(config_dir()) / "sdrconnect.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        return open(log_path, "ab")
+    except Exception:
+        return subprocess.DEVNULL
+
+
+def _popen_kwargs(cwd: str, log, *, hidden: bool) -> dict:
+    """Detached child; hidden=True also hides a Windows console."""
+    kw = dict(stdout=log, stderr=subprocess.STDOUT, cwd=cwd, close_fds=True)
+    if sys.platform.startswith("win"):
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+        if hidden:
+            flags |= getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        else:
+            # Windowed SDRconnect: give it a fresh process group, and a
+            # console if the runtime wants one, without a second copy.
+            flags |= getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+        kw["creationflags"] = flags
+    else:
+        kw["start_new_session"] = True
+    return kw
+
+
+def _popen_with_held_stdin(args: list, cwd: str, log) -> subprocess.Popen:
+    """Start ``args`` so stdin stays open after this process exits.
+
+    A wrapper in a new session holds the write end of a pipe and waits
+    on the program.  That is what stops SDRconnect_headless from seeing
+    EOF on a closed stdin and quitting after ``[Press CTRL+C to exit]``.
+    """
+    py = sys.executable or "python3"
+    wrap = [py, "-c", _STDIN_KEEPALIVE_WRAPPER, *args]
+    kw = _popen_kwargs(cwd, log, hidden=True)
+    kw["stdin"] = subprocess.DEVNULL
+    return subprocess.Popen(wrap, **kw)
+
+
+def launch_sdrconnect(mode: str, port: int,
+                      host: str = DEFAULT_HOST) -> Optional[subprocess.Popen]:
     """Start SDRconnect detached.  Returns the Popen, or None if not found.
 
     ``mode`` may be ``headless``, ``window``, or ``auto`` (prefer headless,
     fall back to the normal program).  ``never`` returns None.
+    Headless is started with a pipe for stdin that remains open, so the
+    program's console wait does not see EOF.  The Popen has
+    ``_ws_skim_launch_kind`` set to ``headless`` or ``window``.
     """
     if mode == "never":
         return None
@@ -403,27 +496,33 @@ def launch_sdrconnect(mode: str, port: int) -> Optional[subprocess.Popen]:
             used = "window"
         if exe is None:
             return None
+    if _launch_on_cooldown(host, port, used):
+        print(f"[sdrconnect] not relaunching {used} on port {int(port)} "
+              f"(recent attempt still in cooldown)", flush=True)
+        return None
     args = [exe]
     if used == "headless":
         args.append(f"--websocket_port={int(port)}")
+    logf = _open_sdrconnect_log()
+    cwd = str(Path(exe).parent)
     try:
-        from .user_paths import config_dir
-        log_path = Path(config_dir()) / "sdrconnect.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        log = open(log_path, "ab")
+        if used == "headless":
+            proc = _popen_with_held_stdin(args, cwd, logf)
+        else:
+            kw = _popen_kwargs(cwd, logf, hidden=False)
+            kw["stdin"] = subprocess.DEVNULL
+            proc = subprocess.Popen(args, **kw)
     except Exception:
-        log = subprocess.DEVNULL
-    kw = dict(stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-              cwd=str(Path(exe).parent))
-    if sys.platform.startswith("win"):
-        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
-        if mode == "headless":
-            flags |= getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        kw["creationflags"] = flags
-    else:
-        kw["start_new_session"] = True
-    proc = subprocess.Popen(args, **kw)
-    print(f"[sdrconnect] launched {Path(exe).name} (pid {proc.pid})", flush=True)
+        if logf is not subprocess.DEVNULL:
+            try:
+                logf.close()
+            except Exception:
+                log.debug("%s: ignored error", "launch_sdrconnect", exc_info=True)
+        raise
+    proc._ws_skim_launch_kind = used  # type: ignore[attr-defined]
+    _mark_launch(host, port, used)
+    print(f"[sdrconnect] launched {Path(exe).name} ({used}, pid {proc.pid})",
+          flush=True)
     return proc
 
 
@@ -534,6 +633,10 @@ class SDRconnectSource:
         self._anchor_wall0 = 0.0
         self._proc: Optional[subprocess.Popen] = None
         self._launch_t = 0.0
+        self._launch_kind: Optional[str] = None
+        self._window_fallback_done = False
+        self._launch_finished = False
+        self.headless_grace_s = _HEADLESS_GRACE_S
 
     # ── Public API ────────────────────────────────────────────────────────
 
@@ -589,24 +692,47 @@ class SDRconnectSource:
 
     # ── Launch handling ───────────────────────────────────────────────────
 
+    def _record_proc(self, proc: Optional[subprocess.Popen], kind: Optional[str]) -> bool:
+        self._proc = proc
+        if proc is None:
+            return False
+        self._launch_kind = kind or getattr(proc, "_ws_skim_launch_kind", None)
+        self.launched_pid = proc.pid
+        self._launch_t = time.monotonic()
+        return True
+
     def _maybe_launch(self) -> bool:
         """Launch SDRconnect once if allowed.  True if a process is (now) ours."""
         if self._proc is not None and self._proc.poll() is None:
             return True
         if not self.autostart or not _is_local(self.host):
             return False
-        if self._proc is not None:      # ours exited — don't loop relaunching
+        early_headless_death = (
+            self._proc is not None
+            and self._launch_kind == "headless"
+            and not self._window_fallback_done
+            and (time.monotonic() - self._launch_t) < self.headless_grace_s
+        )
+        if early_headless_death:
+            self._window_fallback_done = True
+            try:
+                proc = launch_sdrconnect("window", self.port, host=self.host)
+            except Exception as exc:
+                print(f"[sdrconnect] windowed fallback failed: {exc}", flush=True)
+                proc = None
+            ok = self._record_proc(proc, "window")
+            self._set_status("launching", HEADLESS_EXITED_MSG)
+            return ok
+        if self._proc is not None or self._launch_finished:
+            # Already tried — do not loop relaunching, even after stop().
             return False
         try:
-            self._proc = launch_sdrconnect(self.launch, self.port)
+            proc = launch_sdrconnect(self.launch, self.port, host=self.host)
         except Exception as exc:
             print(f"[sdrconnect] launch failed: {exc}", flush=True)
-            self._proc = None
-        if self._proc is None:
-            return False
-        self.launched_pid = self._proc.pid
-        self._launch_t = time.monotonic()
-        return True
+            proc = None
+        self._launch_finished = True
+        return self._record_proc(proc, None)
 
     def _stop_launched(self):
         """Intentionally does nothing: SDRconnect is left running."""
@@ -620,7 +746,8 @@ class SDRconnectSource:
             if _is_local(self.host) and not port_open(self.host, self.port):
                 ours = self._maybe_launch()
                 if ours and time.monotonic() - self._launch_t < self.launch_wait_s:
-                    self._set_status("launching", STARTING_MSG)
+                    if self.status_text != HEADLESS_EXITED_MSG:
+                        self._set_status("launching", STARTING_MSG)
                     self._stop.wait(0.5)
                     continue
                 if self.autostart and preferred_sdrconnect() is None:

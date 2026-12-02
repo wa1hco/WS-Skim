@@ -36,9 +36,23 @@ from websockets.exceptions import ConnectionClosed  # noqa: E402
 from websockets.sync.server import serve  # noqa: E402
 
 from ws_skim import sdrconnect_source as sc_mod  # noqa: E402
+import os
+import signal
+import subprocess
+import sys
+import textwrap
+
 from ws_skim.sdrconnect_source import (  # noqa: E402
     Decimator, PolyphaseResampler, SDRconnectSource, UNREACHABLE_MSG,
+    HEADLESS_EXITED_MSG,
 )
+
+
+@pytest.fixture(autouse=True)
+def _clear_sdrconnect_launch_cooldowns():
+    sc_mod.reset_launch_cooldowns()
+    yield
+    sc_mod.reset_launch_cooldowns()
 
 
 def _free_port() -> int:
@@ -445,8 +459,12 @@ def test_launch_headless_uses_websocket_port(monkeypatch, tmp_path):
     src.start()
     assert _wait(lambda: any(isinstance(c, tuple) for c in calls), 5)
     args, kw = next(c for c in calls if isinstance(c, tuple))
-    assert args == [str(exe), f"--websocket_port={port}"]
+    assert args[0] == (sys.executable or "python3")
+    assert args[1] == "-c"
+    assert "os.pipe()" in args[2]
+    assert args[3:] == [str(exe), f"--websocket_port={port}"]
     assert kw.get("start_new_session") or kw.get("creationflags")
+    assert kw.get("stdin") is subprocess.DEVNULL
     assert _wait(lambda: src.status == "unreachable", 5)
     src.stop()
     assert "terminate" not in calls
@@ -579,3 +597,220 @@ def test_running_sdrconnect_is_used_not_relaunched(monkeypatch):
     finally:
         src.stop()
         srv.stop()
+
+
+# ── Headless stdin keepalive and early-exit fallback ────────────────────────
+
+_STAY_ALIVE_STUB = (
+    "import sys, time, pathlib\n"
+    "pathlib.Path(sys.argv[0] + '.pid').write_text(str(__import__('os').getpid()))\n"
+    "sys.stdout.write('[Press CTRL+C to exit]\\n')\n"
+    "sys.stdout.flush()\n"
+    "sys.stdin.readline()\n"
+    "sys.exit(0)\n"
+)
+
+_EXIT_NOW_STUB = (
+    "import sys\n"
+    "sys.stdout.write('[Press CTRL+C to exit]\\n')\n"
+    "sys.stdout.flush()\n"
+    "sys.exit(0)\n"
+)
+
+_WINDOW_STAY_STUB = (
+    "import sys, time\n"
+    "time.sleep(30)\n"
+)
+
+
+def _write_stub(tmp_path, name, body):
+    """Return a path launch_sdrconnect can exec on Linux or Windows."""
+    script = tmp_path / (name + ".py")
+    script.write_text(body)
+    if sys.platform.startswith("win"):
+        exe = tmp_path / (name + ".cmd")
+        exe.write_text(f'@echo off\r\n"{sys.executable}" "{script}" %*\r\n')
+    else:
+        exe = tmp_path / name
+        exe.write_text(
+            "#!/bin/sh\n"
+            f'exec "{sys.executable}" "{script}" "$@"\n'
+        )
+        exe.chmod(0o755)
+    return exe
+
+
+def _kill_launched(proc):
+    if proc is None:
+        return
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError):
+        proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except Exception:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+
+def test_headless_stays_up_when_stdin_is_held(monkeypatch, tmp_path):
+    """A console ReadLine stub exits on EOF, but our launch keeps stdin open."""
+    exe = _write_stub(tmp_path, "SDRconnect_headless", _STAY_ALIVE_STUB)
+    monkeypatch.setattr(sc_mod, "find_sdrconnect",
+                        lambda headless=True: str(exe) if headless else None)
+    monkeypatch.setattr(sc_mod, "preferred_sdrconnect",
+                        lambda: (str(exe), "headless"))
+    port = _free_port()
+    proc = sc_mod.launch_sdrconnect("headless", port)
+    try:
+        assert proc is not None
+        time.sleep(0.6)
+        assert proc.poll() is None, "headless stub exited; stdin was not held open"
+    finally:
+        _kill_launched(proc)
+
+
+def test_headless_survives_after_the_launcher_exits(monkeypatch, tmp_path):
+    """The held-stdin wrapper is in its own session, so it outlives Skim."""
+    exe = _write_stub(tmp_path, "SDRconnect_headless", _STAY_ALIVE_STUB)
+    marker = tmp_path / "wrapper.pid"
+    launcher = tmp_path / "fake_skim.py"
+    repo = Path(__file__).resolve().parents[1]
+    launcher.write_text(textwrap.dedent(f"""
+        import sys
+        sys.path.insert(0, {str(repo)!r})
+        from ws_skim.sdrconnect_source import _popen_with_held_stdin
+        proc = _popen_with_held_stdin(
+            [{str(exe)!r}, "--websocket_port=5454"],
+            {str(tmp_path)!r},
+            sys.stdout,
+        )
+        open({str(marker)!r}, "w").write(str(proc.pid))
+    """))
+    subprocess.run([sys.executable, str(launcher)], check=True, timeout=10)
+    pid = int(marker.read_text().strip())
+    try:
+        time.sleep(0.6)
+        # Still running after the fake Skim process has exited.
+        os.kill(pid, 0)
+    finally:
+        class _P:
+            def __init__(self, pid):
+                self.pid = pid
+            def poll(self):
+                try:
+                    os.kill(self.pid, 0)
+                    return None
+                except OSError:
+                    return 1
+            def terminate(self):
+                try:
+                    os.kill(self.pid, signal.SIGTERM)
+                except OSError:
+                    pass
+            def wait(self, timeout=None):
+                deadline = time.time() + (timeout or 1)
+                while time.time() < deadline:
+                    if self.poll() is not None:
+                        return 0
+                    time.sleep(0.05)
+                raise subprocess.TimeoutExpired("wrapper", timeout)
+            def kill(self):
+                try:
+                    os.kill(self.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        _kill_launched(_P(pid))
+
+
+def test_headless_early_exit_opens_the_window_once(monkeypatch, tmp_path):
+    headless_exe = _write_stub(tmp_path, "SDRconnect_headless", _EXIT_NOW_STUB)
+    windowed = _write_stub(tmp_path, "SDRconnect", _WINDOW_STAY_STUB)
+    launches = []
+
+    def find_exe(headless=True):
+        return str(headless_exe) if headless else str(windowed)
+
+    monkeypatch.setattr(sc_mod, "find_sdrconnect", find_exe)
+    monkeypatch.setattr(sc_mod, "preferred_sdrconnect",
+                        lambda: (str(headless_exe), "headless"))
+    real_launch = sc_mod.launch_sdrconnect
+
+    def wrapped(mode, port, host="127.0.0.1"):
+        proc = real_launch(mode, port, host=host)
+        launches.append((mode, None if proc is None else getattr(
+            proc, "_ws_skim_launch_kind", mode)))
+        return proc
+
+    monkeypatch.setattr(sc_mod, "launch_sdrconnect", wrapped)
+    src = SDRconnectSource(port=_free_port(), autostart=True, launch_wait_s=2.0)
+    src.headless_grace_s = 2.0
+    try:
+        src.start()
+        assert _wait(lambda: src.status_text == HEADLESS_EXITED_MSG
+                     and src._launch_kind == "window", 5)
+        kinds = [k for _, k in launches]
+        assert kinds.count("headless") == 1
+        assert kinds.count("window") == 1
+        time.sleep(0.8)
+        assert src._proc is not None and src._proc.poll() is None
+        # Still only one of each after the worker keeps looping.
+        assert [k for _, k in launches].count("headless") == 1
+        assert [k for _, k in launches].count("window") == 1
+    finally:
+        _kill_launched(src._proc)
+        src.stop()
+
+
+def test_failed_starts_are_not_retried_in_a_loop(monkeypatch, tmp_path):
+    headless = _write_stub(tmp_path, "SDRconnect_headless", _EXIT_NOW_STUB)
+    windowed = _write_stub(tmp_path, "SDRconnect", _EXIT_NOW_STUB)
+    hpath, wpath = str(headless), str(windowed)
+    monkeypatch.setattr(sc_mod, "find_sdrconnect",
+                        lambda headless=True: hpath if headless else wpath)
+    monkeypatch.setattr(sc_mod, "preferred_sdrconnect",
+                        lambda: (hpath, "headless"))
+    launches = []
+    real_launch = sc_mod.launch_sdrconnect
+
+    def wrapped(mode, port, host="127.0.0.1"):
+        proc = real_launch(mode, port, host=host)
+        launches.append(getattr(proc, "_ws_skim_launch_kind", mode) if proc else mode)
+        return proc
+
+    monkeypatch.setattr(sc_mod, "launch_sdrconnect", wrapped)
+    port = _free_port()
+    src = SDRconnectSource(port=port, autostart=True, launch_wait_s=1.0)
+    src.headless_grace_s = 1.0
+    try:
+        src.start()
+        assert _wait(lambda: "headless" in launches and "window" in launches, 5)
+        time.sleep(1.2)
+        assert launches.count("headless") == 1
+        assert launches.count("window") == 1
+        # A new source on the same port must not immediately relaunch.
+        src2 = SDRconnectSource(port=port, autostart=True, launch_wait_s=0.4)
+        src2.headless_grace_s = 0.4
+        src2.start()
+        time.sleep(0.8)
+        src2.stop()
+        assert launches.count("headless") == 1
+        assert launches.count("window") == 1
+    finally:
+        _kill_launched(src._proc)
+        src.stop()

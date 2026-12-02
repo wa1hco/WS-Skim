@@ -8,7 +8,19 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Fixed
+
+- **SDRconnect's no-window program stays running after WS Skim starts it.**
+  That program waits for a key press (it prints “[Press CTRL+C to exit]”).
+  WS Skim was closing its input, so it treated that as the key and quit
+  after a second or two, and then was started again.  The input is now
+  kept open, including after WS Skim itself exits.  If the no-window
+  program still exits within a few seconds, WS Skim opens the normal
+  SDRconnect window once and says so, instead of starting it over and
+  over.
+
 ### Added
+
 
 - **KiwiSDR as a receiver.**  File → KiwiSDR (or View → KiwiSDR) talks to
   a KiwiSDR over the network, the same way kiwiclient does, without the
