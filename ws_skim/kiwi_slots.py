@@ -290,7 +290,7 @@ class KiwiSlotPlan:
         return [i for i, s in enumerate(self.visible_slots()) if s.enabled]
 
     def primary_index(self) -> int | None:
-        """The first enabled visible slot, which feeds Skim's decoder."""
+        """The first enabled visible slot, which feeds the main decoder."""
         enabled = self.enabled_indices()
         return enabled[0] if enabled else None
 

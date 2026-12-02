@@ -386,3 +386,77 @@ def test_legend_updates_when_modes_change(qapp, monkeypatch):
     assert "FT8" in html and "Q65-60A" in html
     for hidden in ("FT4", "MSK144", "JT65", "JT4"):
         assert hidden not in html
+
+
+# ── Occupied bandwidth (narrow sources such as KiwiSDR) ────────────────────
+
+def test_occupied_spectrum_crops_fftshifted_row_to_passband():
+    from ws_skim.waterfall import occupied_spectrum
+    n, fs, bw = 2048, 48000.0, 12000.0
+    mag = np.arange(n, dtype=np.float32)
+    cropped, out_fs = occupied_spectrum(mag, fs, bw)
+    assert out_fs == bw
+    assert cropped.shape == (512,)
+    # fftshifted DC is at n//2; the crop is the centred 12 kHz.
+    assert cropped[0] == mag[(n - 512) // 2]
+    assert cropped[-1] == mag[(n - 512) // 2 + 511]
+    # No crop when bandwidth is missing or as wide as the sample rate.
+    same, same_fs = occupied_spectrum(mag, fs, None)
+    assert same is mag and same_fs == fs
+    wide, wide_fs = occupied_spectrum(mag, fs, fs)
+    assert wide is mag and wide_fs == fs
+
+
+def test_empty_skirts_no_longer_saturate_colour_scale():
+    """A 12 kHz passband in a 48 kHz FFT looked blown out near FT8.
+
+    Colour scaling used the 30th percentile of every bin.  After a 4×
+    upsample the outer three-quarters of the row are nearly empty, so
+    that percentile sat on the skirts and the real 12 kHz exceeded the
+    30 dB range.  Cropping to the occupied width fixes it.
+    """
+    from ws_skim.waterfall import occupied_spectrum
+    n, fs, bw = 2048, 48000.0, 12000.0
+    mag = np.full(n, 1e-8, dtype=np.float32)          # interpolation skirts
+    n_occ = int(round(n * bw / fs))
+    start = (n - n_occ) // 2
+    mag[start:start + n_occ] = 3e-5                    # passband noise
+    mag[start + n_occ // 3:start + n_occ // 3 + n_occ // 8] = 3e-4  # FT8 area
+    db_full = (20.0 * np.log10(mag + 1e-20)).reshape(1, -1)
+    _lo, hi = ba.color_levels(db_full)
+    # The whole passband, noise included, sat above the old scale.
+    assert db_full[0, start] > hi
+
+    cropped, out_fs = occupied_spectrum(mag, fs, bw)
+    assert out_fs == bw
+    db = (20.0 * np.log10(cropped + 1e-20)).reshape(1, -1)
+    lo2, hi2 = ba.color_levels(db)
+    assert lo2 < np.median(db) < hi2
+    assert db.min() >= lo2 - 5
+    assert db.max() <= hi2 + 1
+
+
+def test_push_spectrum_uses_occupied_bandwidth(qapp, monkeypatch):
+    eng, win, _s = _window(qapp, monkeypatch)
+    eng.bandwidth_hz = 12000
+    eng.sample_rate = FS
+    n = 2048
+    mag = np.full(n, 1e-5, dtype=np.float32)
+    ba.push_spectrum(eng, mag, T0)
+    # push_spectrum needs a wanted waterfall and enough time for a row;
+    # check the cropped geometry via a direct BandWaterfall too.
+    wf = ba.BandWaterfall(span_s=60.0)
+    from ws_skim.waterfall import occupied_spectrum
+    row, fs = occupied_spectrum(mag, FS, 12000)
+    hop = (n // 2) / FS
+    t = T0
+    while t < T0 + 2.0:
+        wf.push(row, t, CENTER, fs)
+        t += hop
+    snap = wf.snapshot()
+    assert snap is not None
+    _rows, _t0, _t1, f0, f1 = snap
+    # BandWaterfall edges are half a bin past ±fs/2.
+    df = 12000.0 / 512.0
+    assert f1 - f0 == pytest.approx(0.012, abs=1e-6)
+    assert f0 == pytest.approx(CENTER - (6000.0 + df / 2.0) / 1e6, abs=1e-9)

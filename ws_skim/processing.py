@@ -2243,9 +2243,13 @@ def _stage_display(self, rec: ChunkRecord, blk: BlankedChunk) -> None:
                 current_wall_time = self._sbuf_t0
 
                 if _ba_wanted:
-                    _ba_wf.push(magnitude, current_wall_time,
+                    from .waterfall import occupied_spectrum
+                    _ba_row, _ba_fs = occupied_spectrum(
+                        magnitude, float(self.sample_rate),
+                        getattr(self, 'bandwidth_hz', None))
+                    _ba_wf.push(_ba_row, current_wall_time,
                                 float(getattr(self, 'center_freq_mhz', 0.0)),
-                                float(self.sample_rate))
+                                _ba_fs)
 
                 if _fg_visible:
                     # ── Accumulated spectrogram ───────────────────────────────────────

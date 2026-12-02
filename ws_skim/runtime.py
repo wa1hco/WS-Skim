@@ -519,9 +519,13 @@ def _reconcile_kiwi_slots(self) -> None:
     self.kiwi_client = _primary_kiwi_source(self)
     self._kiwi_started = bool(srcs)
     _refresh_kiwi_slot_status(self)
+    from . import kiwi_rx
+    kiwi_rx.reconcile_engines(self)
 
 
 def _stop_kiwi_source(self):
+    from . import kiwi_rx
+    kiwi_rx.stop_all(self)
     srcs = _kiwi_sources(self)
     for i, src in list(srcs.items()):
         try:
@@ -1903,9 +1907,13 @@ def run_radio_source(self):
                             else:
                                 break
                         chunk = _polarization_combine(np.asarray(packet.samples, dtype=np.complex64))
-                        # The first enabled slot feeds the decoder; keep the
-                        # engine centre on that slot so spots land on the right band.
+                        # The first enabled slot feeds the main engine; other
+                        # enabled slots have their own engines (kiwi_rx).
                         self.center_freq_mhz = kc.center_freq_mhz_actual
+                        self.calling_freq_mhz = kc.center_freq_mhz_actual
+                        bw = getattr(kc, "bandwidth_hz", None)
+                        if bw:
+                            self.bandwidth_hz = int(bw)
                         self.process_iq_data(chunk, packet.timestamp_int, packet.timestamp_frac)
                         drained += 1
                 except Exception as exc:

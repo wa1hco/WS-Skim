@@ -303,8 +303,13 @@ def push_spectrum(eng, magnitude, t: float) -> None:
     wf = getattr(eng, "_band_wf", None)
     if wf is None:
         return
-    wf.push(magnitude, t, float(getattr(eng, "center_freq_mhz", 0.0)),
-            float(getattr(eng, "sample_rate", 48000.0)))
+    from .waterfall import occupied_spectrum
+    row, fs = occupied_spectrum(
+        magnitude,
+        float(getattr(eng, "sample_rate", 48000.0)),
+        getattr(eng, "bandwidth_hz", None),
+    )
+    wf.push(row, t, float(getattr(eng, "center_freq_mhz", 0.0)), fs)
 
 
 # ── Detections ─────────────────────────────────────────────────────────────
@@ -931,8 +936,12 @@ class _Pane:
 
 
 def _panes(win) -> list:
+    out = [win]
     p2 = getattr(win, "_ba_pane2", None)
-    return [win] + ([p2] if p2 is not None else [])
+    if p2 is not None:
+        out.append(p2)
+    out.extend(getattr(win, "_ba_kiwi_panes", None) or [])
+    return out
 
 
 def _update_wanted(win) -> None:
@@ -948,9 +957,8 @@ def _update_wanted(win) -> None:
 def set_highlighted_calls(win, calls) -> None:
     """Calls whose markers get a black outline (hook for a 'needed' list)."""
     win._ba_highlight = {str(c).upper() for c in (calls or []) if str(c).strip()}
-    p2 = getattr(win, "_ba_pane2", None)
-    if p2 is not None:
-        p2._ba_highlight = win._ba_highlight
+    for pane in _panes(win):
+        pane._ba_highlight = win._ba_highlight
     redraw(win)
 
 
@@ -959,8 +967,11 @@ def note_decode_record(win, rec: dict) -> None:
     if win is None:
         return
     pane = win
-    if rec.get("rx") == 2 and getattr(win, "_ba_pane2", None) is not None:
-        pane = win._ba_pane2
+    rx = rec.get("rx")
+    for extra in _panes(win)[1:]:
+        if extra._ba_rx == rx and not extra._ba_box.isHidden():
+            pane = extra
+            break
     try:
         pane._ba_store.add(detection_from_record(rec))
     except Exception:
@@ -1001,11 +1012,92 @@ def _sync_pane2(eng, win) -> None:
         _collect(p2, p2._ba_eng)
 
 
+def _band_title(freq_mhz: float) -> str:
+    try:
+        f = float(freq_mhz)
+    except (TypeError, ValueError):
+        return "KiwiSDR"
+    from .wsjtx_udp import band_label
+    return f"{band_label(int(round(f * 1e6)))}  {f:.3f}"
+
+
+def _ensure_kiwi_panes(win, n: int) -> list:
+    """Create extra Band Activity panes so each enabled Kiwi slot has one."""
+    extras = getattr(win, "_ba_kiwi_panes", None)
+    if extras is None:
+        extras = []
+        win._ba_kiwi_panes = extras
+    splitter = getattr(win, "_ba_splitter", None)
+    if splitter is None:
+        return extras
+    span_s = win._ba_spin.value() * 60.0
+    while len(extras) < n:
+        plot, img, markers = _make_plot(time_label=False)
+        box = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(box)
+        lay.setContentsMargins(0, 2, 0, 0)
+        lay.setSpacing(2)
+        status = QtWidgets.QLabel("KiwiSDR")
+        lay.addWidget(status)
+        lay.addWidget(plot, stretch=1)
+        splitter.addWidget(box)
+        wf = BandWaterfall(span_s)
+        pane = _Pane(win, plot, img, markers, wf, status, box)
+        extras.append(pane)
+        plot.scene().sigMouseMoved.connect(lambda pos, p=pane: _hover(p, pos))
+    return extras
+
+
+def _sync_kiwi_panes(eng, win) -> None:
+    """One Band Activity pane per enabled KiwiSDR slot."""
+    from .kiwi_rx import slot_views
+
+    is_kiwi = getattr(eng, "source_mode", "") == "kiwi"
+    views = slot_views(eng) if is_kiwi else []
+    p2 = getattr(win, "_ba_pane2", None)
+    if is_kiwi and p2 is not None and not p2._ba_box.isHidden():
+        p2._ba_box.hide()
+
+    extras_needed = views[1:] if is_kiwi else []
+    panes = _ensure_kiwi_panes(win, len(extras_needed))
+    wfs = getattr(eng, "_kiwi_band_wfs", None)
+    if wfs is None:
+        wfs = {}
+        eng._kiwi_band_wfs = wfs
+    for pane, (index, slot_eng, freq) in zip(panes, extras_needed):
+        # Keep one waterfall buffer per slot index across pane reuse.
+        wf = wfs.get(index)
+        if wf is None:
+            wf = pane._ba_wf
+            wfs[index] = wf
+        elif pane._ba_wf is not wf:
+            pane._ba_wf = wf
+        pane._ba_eng = slot_eng
+        pane._ba_rx = getattr(slot_eng, "rx_id", None)
+        if slot_eng is not None:
+            slot_eng._band_wf = pane._ba_wf
+            _collect(pane, slot_eng)
+        pane._ba_label = _band_title(freq)
+        if pane._ba_box.isHidden():
+            pane._ba_box.setVisible(True)
+    for pane in panes[len(extras_needed):]:
+        if not pane._ba_box.isHidden():
+            pane._ba_box.hide()
+        pane._ba_eng = None
+        pane._ba_label = None
+
+    if is_kiwi and views:
+        win._ba_label = _band_title(views[0][2])
+    else:
+        win._ba_label = None
+
+
 def tick(eng, win, now: float | None = None) -> None:
     """Once a second: collect FT8/FT4 periods; repaint while visible."""
     try:
         _collect(win, eng)
         _sync_pane2(eng, win)
+        _sync_kiwi_panes(eng, win)
         if win.isVisible():
             redraw(win, now=now)
         else:
@@ -1036,7 +1128,8 @@ def _x_span(win, snap) -> tuple[float, float] | None:
         return span
     eng = getattr(win, "_ba_eng", None)
     center = getattr(eng, "center_freq_mhz", None)
-    fs = getattr(eng, "sample_rate", None)
+    bw = getattr(eng, "bandwidth_hz", None)
+    fs = bw if bw else getattr(eng, "sample_rate", None)
     try:
         if center and fs:
             return float(center) - float(fs) / 2e6, float(center) + float(fs) / 2e6
@@ -1054,9 +1147,9 @@ def _x_span(win, snap) -> tuple[float, float] | None:
 def redraw(win, now: float | None = None) -> None:
     """Repaint the window's panes (both receivers share the time axis)."""
     t_top = _redraw_pane(win, now)
-    p2 = getattr(win, "_ba_pane2", None)
-    if p2 is not None and p2._ba_box.isVisible():
-        _redraw_pane(p2, t_top if now is None else now)
+    for pane in _panes(win)[1:]:
+        if pane._ba_box.isVisible():
+            _redraw_pane(pane, t_top if now is None else now)
 
 
 def _redraw_pane(win, now: float | None = None) -> float:
@@ -1139,17 +1232,22 @@ def _update_status(win, snap, show_wf: bool, show_det: bool) -> None:
     if not parts:
         parts.append("Tick Waterfall or Detections to show the band")
     text = "  ·  ".join(parts)
-    rx = getattr(win, "_ba_rx", 1)
-    if rx == 2 or getattr(win, "_ba_pane2", None) is not None and not win._ba_pane2._ba_box.isHidden():
-        name = f"Tuner {rx}"
-        eng = getattr(win, "_ba_eng", None)
-        f = getattr(eng, "calling_freq_mhz", None)
-        if f:
-            from .wsjtx_udp import band_label
-            name += f" — {band_label(int(round(float(f) * 1e6)))} {float(f):.3f}"
-        if eng is None and rx == 2:
-            text = "waiting for Tuner 2…"
-        text = f"{name}:  {text}"
+    label = getattr(win, "_ba_label", None)
+    if label:
+        text = f"{label}:  {text}"
+    else:
+        rx = getattr(win, "_ba_rx", 1)
+        pane2 = getattr(win, "_ba_pane2", None)
+        if rx == 2 or pane2 is not None and not pane2._ba_box.isHidden():
+            name = f"Tuner {rx}"
+            eng = getattr(win, "_ba_eng", None)
+            f = getattr(eng, "calling_freq_mhz", None)
+            if f:
+                from .wsjtx_udp import band_label
+                name += f" — {band_label(int(round(float(f) * 1e6)))} {float(f):.3f}"
+            if eng is None and rx == 2:
+                text = "waiting for Tuner 2…"
+            text = f"{name}:  {text}"
     win._ba_status.setText(text)
 
 

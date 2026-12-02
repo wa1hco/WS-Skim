@@ -140,6 +140,17 @@ SOURCE_TAGS = {
     "sdrconnect2": "RSP2",
     "sdrplay": "RSP1",
     "wav": "WAV",
+    # KiwiSDR slots: kiwi / kiwi1 is the first enabled slot (main engine).
+    "kiwi": "KIWI1",
+    "kiwi1": "KIWI1",
+    "kiwi2": "KIWI2",
+    "kiwi3": "KIWI3",
+    "kiwi4": "KIWI4",
+    "kiwi5": "KIWI5",
+    "kiwi6": "KIWI6",
+    "kiwi7": "KIWI7",
+    "kiwi8": "KIWI8",
+    "kiwisdr": "KIWI1",
 }
 
 # Same lower-edge table WS Hub uses (wims.core.bands._BANDS) so the id's

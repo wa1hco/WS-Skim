@@ -10,6 +10,14 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **KiwiSDR Band Activity no longer looks over-saturated.**  Each Kiwi
+  slot is about 12 kHz wide, but the decoder runs at 48 kHz, so the
+  waterfall had empty skirts on either side of the real passband.  The
+  colour scale was reading those skirts as the noise floor, which made
+  the FT8 area look blown out.  The view now shows only the 12 kHz
+  each slot actually receives, the same width the Kiwi's own waterfall
+  uses.
+
 - **SDRconnect's no-window program stays running after WS Skim starts it.**
   That program waits for a key press (it prints “[Press CTRL+C to exit]”).
   WS Skim was closing its input, so it treated that as the key and quit
@@ -37,10 +45,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   frequency.  Changes take effect immediately and are saved.  If the
   Kiwi has no free channel, that row says so.  Each slot is about
   12 kHz wide; a stock Kiwi covers 0–30 MHz only.  Click-to-work still
-  uses your transceiver through hamlib, not these slots.  This version
-  decodes the first slot you enable; decoding several slots at once
-  will come next.  Optional user and time-limit passwords are in that
-  window; they are never written to the log.
+  uses your transceiver through hamlib, not these slots.  Every slot
+  you enable is decoded at the same time, and Band Activity shows one
+  pane per slot, labelled with its band.  Optional user and time-limit
+  passwords are in that window; they are never written to the log.
 
 - **Same-band click-to-work through your existing radio and WSJT-X.**
   Double-click a station in the roster and, when that station is on the

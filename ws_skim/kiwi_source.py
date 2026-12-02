@@ -30,8 +30,8 @@ A 3 kHz FT8 or FT4 sub-band fits inside the 12 kHz channel when the
 centre is the usual USB dial.  Q65, JT65 and JT4 also fit when the
 dial is in view.  A stock Kiwi covers 0–30 MHz only (no 6 m or 2 m).
 MSK144 meteor-scatter calling frequencies are typically wider than one
-channel.  Multi-channel use (several bands at once, like DigiSkimmer
-on a Kiwi with eight slots) is a later step.
+channel.  Each enabled slot is its own 12 kHz receiver, decoded at
+the same time (see ``kiwi_rx``).
 """
 from __future__ import annotations
 

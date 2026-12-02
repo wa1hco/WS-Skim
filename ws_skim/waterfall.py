@@ -38,6 +38,39 @@ def fft_row(block: np.ndarray, window: np.ndarray, window_gain: float,
     return magnitude, power_db
 
 
+def occupied_spectrum(mag, sample_rate: float, bandwidth_hz: float | None):
+    """Crop an fftshifted magnitude row to the occupied RF width.
+
+    Bin 0 is ``-sample_rate/2``, the centre bin is DC.  A source whose
+    usable bandwidth is narrower than the sample rate (a 12 kHz KiwiSDR
+    stream upsampled to 48 kHz) only has energy in the middle.  Colour
+    scaling on the full row treats the empty skirts as the noise floor,
+    so the passband looks over-saturated.
+    """
+    fs = float(sample_rate)
+    arr = mag
+    if arr is None:
+        return arr, fs
+    try:
+        n = int(arr.shape[-1])
+    except (AttributeError, IndexError, TypeError):
+        return arr, fs
+    if n <= 0:
+        return arr, fs
+    if bandwidth_hz is None:
+        return arr, fs
+    try:
+        bw = float(bandwidth_hz)
+    except (TypeError, ValueError):
+        return arr, fs
+    if not (0.0 < bw < fs * 0.999):
+        return arr, fs
+    n_occ = max(1, int(round(n * bw / fs)))
+    n_occ = min(n, n_occ)
+    start = (n - n_occ) // 2
+    return arr[..., start:start + n_occ], bw
+
+
 def row_index(wall: float, period_s: float, blocks_per_sec: float, n_rows: int) -> int:
     """Row of the 15-s waterfall that a block starting at ``wall`` lands on.
 
