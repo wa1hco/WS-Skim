@@ -640,6 +640,27 @@ def _write_stub(tmp_path, name, body):
     return exe
 
 
+def _pid_alive(pid: int) -> bool:
+    """True if *pid* is still running.  ``os.kill(pid, 0)`` is not valid on Windows."""
+    if os.name == "nt":
+        import ctypes
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        return False
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    else:
+        return True
+
+
 def _kill_launched(proc):
     if proc is None:
         return
@@ -707,17 +728,13 @@ def test_headless_survives_after_the_launcher_exits(monkeypatch, tmp_path):
     try:
         time.sleep(0.6)
         # Still running after the fake Skim process has exited.
-        os.kill(pid, 0)
+        assert _pid_alive(pid), f"wrapper pid {pid} exited after the launcher returned"
     finally:
         class _P:
             def __init__(self, pid):
                 self.pid = pid
             def poll(self):
-                try:
-                    os.kill(self.pid, 0)
-                    return None
-                except OSError:
-                    return 1
+                return None if _pid_alive(self.pid) else 1
             def terminate(self):
                 try:
                     os.kill(self.pid, signal.SIGTERM)
@@ -732,7 +749,7 @@ def test_headless_survives_after_the_launcher_exits(monkeypatch, tmp_path):
                 raise subprocess.TimeoutExpired("wrapper", timeout)
             def kill(self):
                 try:
-                    os.kill(self.pid, signal.SIGKILL)
+                    os.kill(self.pid, signal.SIGTERM)
                 except OSError:
                     pass
         _kill_launched(_P(pid))
@@ -795,11 +812,13 @@ def test_failed_starts_are_not_retried_in_a_loop(monkeypatch, tmp_path):
 
     monkeypatch.setattr(sc_mod, "launch_sdrconnect", wrapped)
     port = _free_port()
-    src = SDRconnectSource(port=port, autostart=True, launch_wait_s=1.0)
-    src.headless_grace_s = 1.0
+    # Give Windows enough time for the wrapper + .cmd stub to exit so
+    # the early-death fallback still fires (1 s was too tight there).
+    src = SDRconnectSource(port=port, autostart=True, launch_wait_s=3.0)
+    src.headless_grace_s = 3.0
     try:
         src.start()
-        assert _wait(lambda: "headless" in launches and "window" in launches, 5)
+        assert _wait(lambda: "headless" in launches and "window" in launches, 8)
         time.sleep(1.2)
         assert launches.count("headless") == 1
         assert launches.count("window") == 1
