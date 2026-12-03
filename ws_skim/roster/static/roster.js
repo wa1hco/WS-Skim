@@ -613,10 +613,23 @@ function renderState(s) {
   }
 }
 
+function pullState() {
+  // The EventSource path can stay "live" without ever delivering a body
+  // (a large snapshot on /events was ~580 KB with seven bands running).
+  // /api/state is the same payload over a normal fetch, so the table is
+  // filled even when onmessage never fires.
+  return fetch("/api/state")
+    .then(r => r.json())
+    .then(renderState)
+    .catch(() => {});
+}
+
 function connect() {
   rosSyncNeedControl();
   rosSyncMaxAgeControl();
   rosSyncModeChecks();
+  pullState();
+  setInterval(pullState, 1000);
   const es = new EventSource("/events");
   let dropped = false;
   es.onopen = () => {
@@ -624,9 +637,10 @@ function connect() {
     // shows the new version's page instead of WS Skim opening a second one.
     if (dropped) { location.reload(); return; }
     $("conn").textContent = "● live"; $("conn").className = "up";
+    pullState();
   };
   es.onmessage = (e) => {
-    try { renderState(JSON.parse(e.data)); } catch (_) {}
+    try { renderState(JSON.parse(e.data)); } catch (_) { pullState(); }
   };
   es.onerror = () => { dropped = true; $("conn").textContent = "● disconnected"; $("conn").className = "down"; };
 }

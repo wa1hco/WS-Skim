@@ -171,7 +171,25 @@ def test_snapshot_includes_live_modes(session):
     assert srv.snapshot()["live_modes"] == ["FT8", "Q65"]
 
 
+def test_roster_js_fetches_state_even_if_sse_is_quiet():
+    """The roster page must not depend only on EventSource for its first paint.
+
+    A live session with seven Kiwi slots pushed ~580 KB snapshots on /events.
+    The Chrome app window stayed on "no decodes yet…" and "Log: looking…"
+    while /api/state already listed hundreds of stations.
+    """
+    js = (STATIC / "roster.js").read_text()
+    # pullState() loads /api/state on connect and on a 1 s timer, so a quiet
+    # EventSource still fills the table.
+    assert "function pullState(" in js
+    after = js.split("function connect() {", 1)[1]
+    assert 'fetch("/api/state")' in js
+    assert "pullState()" in after
+    assert "setInterval(pullState, 1000)" in after
+
+
 def test_roster_js_rebuilds_mode_filters_from_live_modes():
+
     js = (STATIC / "roster.js").read_text()
     assert "rosSyncLiveModes" in js and "rosModeFamily" in js
     assert "selectedModes.has(rosModeFamily(c.mode))" in js

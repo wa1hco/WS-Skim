@@ -28,6 +28,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **The roster window can stay on "no decodes yet…" even while Skim is
+  decoding.**  The page only listened for large live updates over
+  EventSource; the connection could show as live while the table never
+  filled.  It now also reads the same snapshot over a normal request,
+  once a second, so the calls appear.
+
 - **KiwiSDR band noise no longer drops when a strong FT8 or FT4
   signal appears.**  Skim had been turning the Kiwi's AGC on, which
   pulled the gain — and the noise floor — down around loud signals.
