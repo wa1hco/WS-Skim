@@ -207,8 +207,18 @@ def _apply_primary(main, src, index: int) -> None:
         main.calling_freq_mhz = dial_near(freq)
 
 
+#: One reconcile at a time: two callers that both find a slot without a
+#: decoder would each build one, and both would drain the slot's samples.
+_LOCK = threading.RLock()
+
+
 def reconcile_engines(main) -> None:
-    """Start, stop and retune per-slot decoders (radio thread)."""
+    """Start, stop and retune per-slot decoders (any thread, one at a time)."""
+    with _LOCK:
+        _reconcile_engines(main)
+
+
+def _reconcile_engines(main) -> None:
     plan = getattr(main, "_kiwi_plan", None)
     srcs = dict(getattr(main, "_kiwi_sources", None) or {})
     enabled = set(plan.enabled_indices()) if plan is not None else set()
@@ -245,6 +255,11 @@ def reconcile_engines(main) -> None:
 
 
 def stop_all(main) -> None:
+    with _LOCK:
+        _stop_all(main)
+
+
+def _stop_all(main) -> None:
     rx = getattr(main, "_kiwi_rx", None)
     main._kiwi_rx = {}
     if rx:

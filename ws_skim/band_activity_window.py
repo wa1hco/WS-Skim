@@ -109,10 +109,11 @@ WATERFALL_CMAP = pg.ColorMap(
               [15, 25, 70, 255]], dtype=np.ubyte),
 )
 #: Colour scale: noise floor (a low percentile) minus this … plus RANGE_DB.
-#: The floor sits a little above the bottom of the scale so band noise draws
-#: as a visible pale blue-grey instead of the white of "nothing here".
-LEVEL_BELOW_FLOOR_DB = 8.0
-LEVEL_RANGE_DB = 36.0
+#: The floor sits half-way up the scale so band noise draws as a clear
+#: mid-tone blue-grey, well apart from the white of "nothing here", with room
+#: above it for signals up to navy.
+LEVEL_BELOW_FLOOR_DB = 20.0
+LEVEL_RANGE_DB = 40.0
 #: Share of columns at each edge left out of the floor estimate: the roll-off
 #: at the edge of a Kiwi's 12 kHz passband is 20 to 30 dB below its noise
 #: and used to drag the floor down and the noise up into near-white.
@@ -1197,6 +1198,9 @@ def _sync_kiwi_panes(eng, win) -> None:
         pane._ba_label = _band_title(freq)
         if pane._ba_box.isHidden():
             pane._ba_box.setVisible(True)
+    # A pane made or re-pointed just now holds a waterfall nobody has asked
+    # the engine to fill yet; without this it stays blank for good.
+    _update_wanted(win)
     for pane in panes[len(extras_needed):]:
         if not pane._ba_box.isHidden():
             pane._ba_box.hide()

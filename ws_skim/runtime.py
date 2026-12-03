@@ -423,6 +423,10 @@ def _kiwi_poll_if_due(self, interval: float = 5.0) -> None:
     threading.Thread(target=work, name="kiwi-status", daemon=True).start()
 
 
+#: Serialises Kiwi slot start/stop/retune between the radio and GUI threads.
+_KIWI_LOCK = threading.RLock()
+
+
 def _connect_kiwi_client(self):
     """Load the slot plan (called from on_select_source_kiwi)."""
     plan = _load_kiwi_plan(self)
@@ -478,7 +482,16 @@ def _refresh_kiwi_slot_status(self) -> None:
 
 
 def _reconcile_kiwi_slots(self) -> None:
-    """Start, stop or retune Kiwi slots to match the window plan."""
+    """Start, stop or retune Kiwi slots to match the window plan.
+
+    The radio thread calls this every loop and the Kiwi window calls it from
+    the GUI thread when a row changes; one at a time, or both create the same
+    slot's decoder and the pair split its samples between them."""
+    with _KIWI_LOCK:
+        _reconcile_kiwi_slots_locked(self)
+
+
+def _reconcile_kiwi_slots_locked(self) -> None:
     from .kiwi_source import KiwiSDRSource, IDENT_USER
     plan = _load_kiwi_plan(self)
     srcs = _kiwi_sources(self)
@@ -549,6 +562,11 @@ def _reconcile_kiwi_slots(self) -> None:
 
 
 def _stop_kiwi_source(self):
+    with _KIWI_LOCK:
+        _stop_kiwi_source_locked(self)
+
+
+def _stop_kiwi_source_locked(self):
     from . import kiwi_rx
     kiwi_rx.stop_all(self)
     srcs = _kiwi_sources(self)

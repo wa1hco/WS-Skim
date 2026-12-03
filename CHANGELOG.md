@@ -10,6 +10,18 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **KiwiSDR panes added after start-up now fill with noise and signals.**
+  A pane made for a band you tick later held a waterfall that was never
+  switched on, so only the first band ever drew anything.  Every pane is now
+  switched on with the Waterfall tick, and the band noise draws as a clear
+  mid-tone blue-grey with weak signals darker and strong ones navy.
+
+- **Bands ticked in the KiwiSDR window no longer decode as noise.**  The
+  decoder loop and the window could both build the decoder for a band you had
+  just ticked; the two shared that band's samples and neither could decode
+  (17 m and 10 m showed nothing while 15 m and 12 m worked).  Starting and
+  stopping bands now happens one at a time.
+
 - **Every KiwiSDR slot now connects, not just one.**  Slots started
   together were given the same connection number, and the Kiwi quietly
   served only the first; the others sat at "connecting" with no error and no

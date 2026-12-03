@@ -507,10 +507,15 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
     lo, hi = ba.color_levels(rows)
     mid = rows[:, edge * 2:-edge * 2]
     shade = (np.median(mid) - lo) / (hi - lo)
-    assert 0.2 <= shade <= 0.45          # pale blue-grey, not white (0) or navy
+    assert 0.4 <= shade <= 0.6           # mid-tone blue-grey, not white (0) or navy
+    r, g, b, _a = ba.WATERFALL_CMAP.map(float(shade), mode="byte")
+    assert 110 <= 0.299 * r + 0.587 * g + 0.114 * b <= 175   # clear against a white plot
     assert (np.percentile(mid, 5) - lo) / (hi - lo) > 0.1
-    # A strong signal still stands out and saturates only well above the noise.
-    assert (np.median(mid) + 25.0 - lo) / (hi - lo) < 1.0 + 1e-6
+    # A weak signal (+8 dB) is clearly darker than the noise but not yet navy;
+    # a strong one (+25 dB) fills the top of the scale.
+    weak = (np.median(mid) + 8.0 - lo) / (hi - lo)
+    assert shade + 0.15 < weak < 0.95
+    assert (np.median(mid) + 25.0 - lo) / (hi - lo) >= 1.0
     # Edge roll-off no longer moves the scale.
     flat = np.full_like(rows, -60.0)
     flat += rng.normal(0.0, 1.0, flat.shape).astype(np.float32)
@@ -564,3 +569,30 @@ def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeyp
     assert plan.slots[3].freq_mhz == before
     assert source_windows.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
     assert source_windows.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range
+
+
+def test_kiwi_panes_added_while_running_are_filled_with_waterfall_rows(qapp, monkeypatch):
+    """A pane made for a slot enabled after start-up held a waterfall that was
+    never marked wanted, so its engine never pushed a row: no noise, no signals."""
+    from types import SimpleNamespace
+    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
+    slot_engs = [SimpleNamespace(rx_id=11 + i, center_freq_mhz=f)
+                 for i, f in enumerate((10.1396, 14.0786))]
+    views = [(0, eng, 7.0756)] + [(1 + i, e, e.center_freq_mhz)
+                                  for i, e in enumerate(slot_engs)]
+    monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main: views)
+    ba._sync_kiwi_panes(eng, win)
+    panes = win._ba_kiwi_panes
+    assert len(panes) == 2
+    for pane, slot_eng in zip(panes, slot_engs):
+        assert pane._ba_wf.wanted is True
+        assert slot_eng._band_wf is pane._ba_wf          # the engine fills this one
+    # A third slot enabled later is wanted too; Waterfall off stops them all.
+    views.append((3, SimpleNamespace(rx_id=14, center_freq_mhz=18.1036), 18.1036))
+    ba._sync_kiwi_panes(eng, win)
+    assert len(win._ba_kiwi_panes) == 3
+    assert all(p._ba_wf.wanted for p in win._ba_kiwi_panes)
+    win._ba_wf_cb.setChecked(False)
+    assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)
+    ba._sync_kiwi_panes(eng, win)
+    assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)

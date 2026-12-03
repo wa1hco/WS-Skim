@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 import queue
 import sys
+import threading
+import time
 
 import pytest
 
@@ -206,4 +208,33 @@ def test_band_activity_shows_one_pane_per_enabled_slot(qapp, monkeypatch):
     finally:
         win._ba_timer.stop()
         win.hide()
+        _stop(main)
+
+
+def test_two_threads_reconciling_build_one_decoder_per_slot(monkeypatch):
+    """The radio thread reconciles every loop and the Kiwi window does it from
+    the GUI thread.  Both used to build a decoder for a newly enabled slot;
+    the pair split its samples, so 17 m and 10 m never decoded."""
+    plan = _plan(7.074, 18.1036)
+    srcs = {0: FakeKiwi(7.074), 1: FakeKiwi(18.1036)}
+    main = _main(plan, srcs)
+    built = []
+    real_init = kiwi_rx.KiwiSlotReceiver.__init__
+
+    def slow_init(self, *a, **kw):
+        built.append(self)
+        time.sleep(0.15)                  # both callers are inside by now
+        real_init(self, *a, **kw)
+
+    monkeypatch.setattr(kiwi_rx.KiwiSlotReceiver, "__init__", slow_init)
+    try:
+        threads = [threading.Thread(target=kiwi_rx.reconcile_engines, args=(main,))
+                   for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        assert len(built) == 1
+        assert set(main._kiwi_rx) == {1}
+    finally:
         _stop(main)
