@@ -460,3 +460,107 @@ def test_push_spectrum_uses_occupied_bandwidth(qapp, monkeypatch):
     df = 12000.0 / 512.0
     assert f1 - f0 == pytest.approx(0.012, abs=1e-6)
     assert f0 == pytest.approx(CENTER - (6000.0 + df / 2.0) / 1e6, abs=1e-9)
+
+
+# ── Time ticks every 15 s ────────────────────────────────────────────────────
+
+def test_time_axis_ticks_every_fifteen_seconds(qapp, monkeypatch):
+    axis = ba.QuarterMinuteAxis()
+    (spacing, vals), = axis.tickValues(T0, T0 + 120.0, 600.0)
+    assert spacing == 15.0
+    assert len(vals) == 9 and all(v % 15.0 == 0 for v in vals)
+    assert vals[0] == T0 and vals[-1] == T0 + 120.0
+    # Not on an FT8 boundary: first tick is the next :00/:15/:30/:45.
+    (_s, vals), = axis.tickValues(T0 + 3.0, T0 + 123.0, 600.0)
+    assert vals[0] == T0 + 15.0
+    # UTC labels with seconds, so each tick reads as a period start.
+    labels = axis.tickStrings([1_700_000_010.0, 1_700_000_025.0], 1, 15.0)
+    assert labels == ["22:13:30", "22:13:45"]
+    _eng, win, _s = _window(qapp, monkeypatch)
+    assert isinstance(win._ba_plot.getAxis("left"), ba.QuarterMinuteAxis)
+    for pane in ba._panes(win):
+        assert isinstance(pane._ba_plot.getAxis("left"), ba.QuarterMinuteAxis)
+
+
+def test_long_histories_thin_the_ticks_in_whole_periods():
+    assert ba.tick_spacing(120.0, 600.0) == 15.0
+    assert ba.tick_spacing(240.0, 600.0) == 15.0
+    for minutes in (10, 30):
+        step = ba.tick_spacing(minutes * 60.0, 600.0)
+        assert step % 15.0 == 0 and step > 15.0
+        assert minutes * 60.0 / step <= 600.0 / ba.TICK_LABEL_PX
+
+
+# ── Band noise is visible ────────────────────────────────────────────────────
+
+def test_band_noise_is_drawn_as_visible_tint_not_white():
+    """Regression (test.37): a Kiwi slot's noise sat at the white end of the
+    colour scale because the roll-off at the passband edges, 25 dB below the
+    noise, pulled the floor down; the waterfall looked empty."""
+    rng = np.random.default_rng(3)
+    n_cols = 512
+    noise = -60.0 + rng.normal(0.0, 1.0, (60, n_cols))
+    edge = int(n_cols * 0.1)
+    noise[:, :edge] = -85.0 + rng.normal(0.0, 1.0, (60, edge))
+    noise[:, -edge:] = -85.0 + rng.normal(0.0, 1.0, (60, edge))
+    rows = noise.astype(np.float32)
+    lo, hi = ba.color_levels(rows)
+    mid = rows[:, edge * 2:-edge * 2]
+    shade = (np.median(mid) - lo) / (hi - lo)
+    assert 0.2 <= shade <= 0.45          # pale blue-grey, not white (0) or navy
+    assert (np.percentile(mid, 5) - lo) / (hi - lo) > 0.1
+    # A strong signal still stands out and saturates only well above the noise.
+    assert (np.median(mid) + 25.0 - lo) / (hi - lo) < 1.0 + 1e-6
+    # Edge roll-off no longer moves the scale.
+    flat = np.full_like(rows, -60.0)
+    flat += rng.normal(0.0, 1.0, flat.shape).astype(np.float32)
+    lo_flat, _ = ba.color_levels(flat)
+    assert abs(lo_flat - lo) < 1.5
+
+
+# ── Drag a Kiwi waterfall to retune its slot ─────────────────────────────────
+
+def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
+    f0, f1 = 14.0726, 14.0846                  # a slot centred on 14.0786
+    assert ba.kiwi_drag_target(f0, f1, f0, f1) is None             # nothing moved
+    assert ba.kiwi_drag_target(f0 + 0.00003, f1 + 0.00003, f0, f1) is None   # < 50 Hz
+    assert ba.kiwi_drag_target(f0 + 0.003, f1 + 0.003, f0, f1) == 14.0816
+    assert ba.kiwi_drag_target(f0 - 0.0021, f1 - 0.0021, f0, f1) == 14.0765
+    # Zoomed in or out: the view changed, not the slot.
+    assert ba.kiwi_drag_target(f0 + 0.002, f1 - 0.002, f0, f1) is None
+    assert ba.kiwi_drag_target(f0 - 0.01, f1 + 0.01, f0, f1) is None
+
+
+def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
+    from ws_skim import runtime, source_windows
+    from ws_skim.kiwi_slots import KiwiSlotPlan
+    saved, reconciled = [], []
+    monkeypatch.setattr(runtime, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
+    monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda app: reconciled.append(1))
+    plan = KiwiSlotPlan()
+    plan.set_enabled(3, True)                         # the 20 m slot
+    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
+    eng._kiwi_plan = plan
+    win._ba_kiwi_index = 3
+    _fill_waterfall(win._ba_wf, T0, 5.0)
+    f0, f1 = win._ba_wf.span_mhz()
+    assert plan.slots[3].freq_mhz == 14.0786
+    vb = win._ba_plot.getViewBox()
+    vb.setXRange(f0 + 0.0030, f1 + 0.0030, padding=0)         # user drags right
+    ba._kiwi_drag_settle(win)
+    centre = (f0 + f1) / 2.0 + 0.0030
+    assert plan.slots[3].freq_mhz == pytest.approx(round(centre, 4))
+    assert saved and reconciled                        # saved and the Kiwi retuned
+    assert win._ba_x_key is None                       # view refits on the new data
+    # A zoom changes the view only.
+    before = plan.slots[3].freq_mhz
+    vb.setXRange(f0 + 0.004, f1 - 0.004, padding=0)
+    ba._kiwi_drag_settle(win)
+    assert plan.slots[3].freq_mhz == before
+    # A pane that is not a Kiwi slot never retunes anything.
+    win._ba_kiwi_index = None
+    vb.setXRange(f0 + 0.01, f1 + 0.01, padding=0)
+    ba._kiwi_drag_settle(win)
+    assert plan.slots[3].freq_mhz == before
+    assert source_windows.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
+    assert source_windows.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range

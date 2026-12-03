@@ -26,6 +26,7 @@ import time
 import numpy as np
 
 from . import rates
+from .kiwi_slots import dial_near
 from .kiwi_source import BANDWIDTH_HZ
 
 log = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ class KiwiSlotReceiver:
         rate = int(getattr(source, "sample_rate", None)
                    or getattr(main, "sample_rate", rates.BASE_RATE)
                    or rates.BASE_RATE)
-        eng = Engine(center_freq_mhz=freq, calling_freq_mhz=freq, sample_rate=rate)
+        eng = Engine(center_freq_mhz=freq, calling_freq_mhz=dial_near(freq), sample_rate=rate)
         eng.source_mode = "kiwi"
         eng.rx_id = self.rx_id
         eng.rx_source = self.source_tag
@@ -114,9 +115,9 @@ class KiwiSlotReceiver:
         """Follow a slot the runtime has already retuned.  Does not touch the Kiwi."""
         eng = self.engine
         f = float(freq_mhz)
-        if abs(f - eng.calling_freq_mhz) < 1e-9:
+        if abs(f - eng.center_freq_mhz) < 1e-9:
             return
-        eng.calling_freq_mhz = f
+        eng.calling_freq_mhz = dial_near(f)
         eng.center_freq_mhz = f
         eng._rebuild_channelizer_state()
         log.info("[kiwi slot %d] band → %.4f MHz", self.index + 1, f)
@@ -159,7 +160,7 @@ class KiwiSlotReceiver:
         src = self.source
         if src is not None:
             self.engine.center_freq_mhz = _source_freq(src)
-            self.engine.calling_freq_mhz = self.engine.center_freq_mhz
+            self.engine.calling_freq_mhz = dial_near(self.engine.center_freq_mhz)
             bw = getattr(src, "bandwidth_hz", None)
             if bw:
                 self.engine.bandwidth_hz = int(bw)
@@ -203,7 +204,7 @@ def _apply_primary(main, src, index: int) -> None:
     freq = _source_freq(src)
     if freq:
         main.center_freq_mhz = freq
-        main.calling_freq_mhz = freq
+        main.calling_freq_mhz = dial_near(freq)
 
 
 def reconcile_engines(main) -> None:
@@ -277,7 +278,7 @@ def slot_views(main) -> list[tuple[int, object, float]]:
         if i not in enabled or i == primary:
             continue
         slot = rx[i]
-        out.append((i, slot.engine, slot.calling_freq_mhz))
+        out.append((i, slot.engine, float(slot.engine.center_freq_mhz)))
     return out
 
 

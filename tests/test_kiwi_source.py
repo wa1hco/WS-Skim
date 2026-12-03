@@ -20,6 +20,7 @@ from ws_skim.kiwi_source import (
     TARGET_RATE,
     KiwiSDRSource,
     RateConverter,
+    next_connection_stamp,
     build_snd,
     parse_msg,
     parse_snd,
@@ -68,6 +69,12 @@ class _FakeKiwi:
         self._thread = None
         self._server = None
         self.ready = threading.Event()
+        #: URL paths seen, one per connection (the Kiwi's connection ids).
+        self.paths: list[str] = []
+        #: Like the real Kiwi: a connection reusing an id gets no answer.
+        self.ignore_duplicate_ids = False
+        #: Never answer at all (a full or wedged Kiwi).
+        self.silent = False
 
     def start(self) -> int:
         self._thread = threading.Thread(target=self._run, daemon=True, name="fake-kiwi")
@@ -90,6 +97,10 @@ class _FakeKiwi:
     def _handler(self, ws):
         stream_stop = threading.Event()
         streamer = None
+        path = getattr(getattr(ws, "request", None), "path", "")
+        duplicate = path in self.paths
+        self.paths.append(path)
+        mute = self.silent or (self.ignore_duplicate_ids and duplicate)
 
         def stream():
             rate = 12001.062106
@@ -111,6 +122,8 @@ class _FakeKiwi:
             for message in ws:
                 text = message if isinstance(message, str) else message.decode("utf-8", "replace")
                 self.commands.append(text)
+                if mute:
+                    continue
                 if text.startswith("SET auth"):
                     ws.send("MSG version_maj=1 version_min=902 badp=0")
                     ws.send("MSG audio_rate=12000")
@@ -292,3 +305,62 @@ def test_rate_converter_passband_is_flat_enough_for_ft8():
     for f in (200.0, 1500.0, 3000.0, 4000.0):
         levels.append(_tone_levels(True, f)[0])
     assert max(levels) - min(levels) < 4.0
+
+
+def test_connection_ids_are_never_reused(monkeypatch):
+    import ws_skim.kiwi_source as ks
+    monkeypatch.setattr(ks, "_last_stamp", 0)      # restored after the test
+    base = 1_000_000
+    first = next_connection_stamp(base)
+    again = next_connection_stamp(base)
+    older = next_connection_stamp(5)
+    assert first == base
+    assert again > first and older > again
+    ids = {next_connection_stamp(base) for _ in range(50)}
+    assert len(ids) == 50
+
+
+def test_slots_started_together_all_get_an_answer():
+    """Regression (test.37): three slots started in the same millisecond
+    shared one connection id; the Kiwi answered the first and ignored the
+    other two, which sat at "connecting" forever."""
+    fake = _FakeKiwi()
+    fake.ignore_duplicate_ids = True
+    port = fake.start()
+    srcs = [KiwiSDRSource(center_freq_mhz=f, host="127.0.0.1", port=port)
+            for f in (7.074, 10.136, 14.074)]
+    try:
+        for src in srcs:
+            src.start()                       # back to back, no pause
+        deadline = time.time() + 8
+        while time.time() < deadline and not all(s.status == "ready" for s in srcs):
+            time.sleep(0.05)
+        assert [s.status for s in srcs] == ["ready"] * 3
+        assert len(set(fake.paths)) == 3
+    finally:
+        for src in srcs:
+            src.stop()
+        fake.stop()
+
+
+def test_a_kiwi_that_never_answers_ends_in_a_clear_error(monkeypatch):
+    import ws_skim.kiwi_source as ks
+    monkeypatch.setattr(ks, "CONNECT_ATTEMPTS", 2)
+    fake = _FakeKiwi()
+    fake.silent = True
+    port = fake.start()
+    src = KiwiSDRSource(center_freq_mhz=7.074, host="127.0.0.1", port=port)
+    src.handshake_timeout_s = 0.4
+    try:
+        src.start()
+        deadline = time.time() + 8
+        while time.time() < deadline and src.status != "error":
+            time.sleep(0.05)
+        assert src.status == "error"
+        assert "did not answer" in src.last_error
+        assert src.attempts == 2
+        assert len(fake.paths) == 2           # tried again with a new id
+        assert len(set(fake.paths)) == 2
+    finally:
+        src.stop()
+        fake.stop()

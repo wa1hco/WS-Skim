@@ -109,8 +109,14 @@ WATERFALL_CMAP = pg.ColorMap(
               [15, 25, 70, 255]], dtype=np.ubyte),
 )
 #: Colour scale: noise floor (a low percentile) minus this … plus RANGE_DB.
-LEVEL_BELOW_FLOOR_DB = 2.0
-LEVEL_RANGE_DB = 30.0
+#: The floor sits a little above the bottom of the scale so band noise draws
+#: as a visible pale blue-grey instead of the white of "nothing here".
+LEVEL_BELOW_FLOOR_DB = 8.0
+LEVEL_RANGE_DB = 36.0
+#: Share of columns at each edge left out of the floor estimate: the roll-off
+#: at the edge of a Kiwi's 12 kHz passband is 20 to 30 dB below its noise
+#: and used to drag the floor down and the noise up into near-white.
+LEVEL_EDGE_SKIP = 0.125
 
 # ── Waterfall buffer ───────────────────────────────────────────────────────
 
@@ -291,6 +297,10 @@ class BandWaterfall:
 def color_levels(rows: np.ndarray) -> tuple[float, float]:
     """Colour-scale ends: just under the noise floor … +LEVEL_RANGE_DB."""
     sample = rows[:: max(1, rows.shape[0] // 64)]
+    n_cols = sample.shape[-1] if sample.ndim > 1 else 0
+    skip = int(n_cols * LEVEL_EDGE_SKIP)
+    if n_cols >= 32 and skip:
+        sample = sample[:, skip:n_cols - skip]
     sample = sample[sample > FILL_DB + 1.0]
     if sample.size == 0:
         return (-130.0, -100.0)
@@ -830,6 +840,9 @@ def build_window(self, view_action):
     win._ba_wf_version = None
     win._ba_rx = 1
     win._ba_splitter = splitter
+    win._ba_kiwi_index = None
+    win._ba_drag_timer = None
+    _hook_kiwi_drag(win)
 
     wf2 = getattr(self, "_band_wf2", None)
     if wf2 is None:
@@ -874,9 +887,108 @@ def build_window(self, view_action):
     return win
 
 
+#: Spacing of the time ticks: one FT8 period.  A longer History shows every
+#: second, fourth … tick so the labels do not overlap.
+TICK_STEPS_S = (15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0)
+#: Pixels one HH:MM:SS label needs on the vertical time axis.
+TICK_LABEL_PX = 26.0
+
+
+def tick_spacing(span_s: float, size_px: float) -> float:
+    """Seconds between time ticks: 15 s whenever the labels fit."""
+    room = max(2.0, float(size_px) / TICK_LABEL_PX)
+    for step in TICK_STEPS_S:
+        if span_s / step <= room:
+            return step
+    return TICK_STEPS_S[-1]
+
+
+class QuarterMinuteAxis(pg.AxisItem):
+    """UTC time axis with ticks every 15 s (on :00, :15, :30, :45)."""
+
+    def __init__(self):
+        super().__init__(orientation="left")
+
+    def tickValues(self, minVal, maxVal, size):          # noqa: N802 (Qt/pg name)
+        span = float(maxVal) - float(minVal)
+        if not (span > 0):
+            return []
+        step = tick_spacing(span, size)
+        first = math.ceil(float(minVal) / step) * step
+        vals = []
+        v = first
+        while v <= maxVal and len(vals) < 400:
+            vals.append(v)
+            v += step
+        return [(step, vals)]
+
+    def tickStrings(self, values, scale, spacing):       # noqa: N802
+        return [time.strftime("%H:%M:%S", time.gmtime(v)) for v in values]
+
+
+#: Pixels the mouse must settle after a drag before the Kiwi is retuned.
+DRAG_SETTLE_MS = 350
+#: A view this much wider or narrower than the slot is a zoom, not a drag.
+ZOOM_TOLERANCE = 0.02
+KIWI_PLOT_TIP = ("Drag the waterfall left or right to move this KiwiSDR slot: the Kiwi retunes "
+                 "and the centre frequency in the KiwiSDR window follows.  The "
+                 "slot always shows the Kiwi's full 12 kHz.  The mouse wheel zooms "
+                 "the view only.")
+
+
+def kiwi_drag_target(view_x0: float, view_x1: float, f0: float, f1: float):
+    """New slot centre (MHz) for a drag that left the view at ``view_x0…x1``,
+    or None when nothing moved or the view was zoomed."""
+    width = f1 - f0
+    if width <= 0:
+        return None
+    if abs((view_x1 - view_x0) - width) > ZOOM_TOLERANCE * width:
+        return None
+    new_c = (view_x0 + view_x1) / 2.0
+    if abs(new_c - (f0 + f1) / 2.0) < 0.00005:          # under 50 Hz
+        return None
+    return round(new_c, 4)
+
+
+def _app_of(pane):
+    """The WS Skim main object behind a pane (the window holds it as ``_ba_eng``)."""
+    win = getattr(pane, "_ba_win", pane)
+    return getattr(win, "_ba_eng", None)
+
+
+def _kiwi_drag_settle(pane) -> None:
+    idx = getattr(pane, "_ba_kiwi_index", None)
+    app = _app_of(pane)
+    if idx is None or app is None:
+        return
+    span = pane._ba_wf.span_mhz()
+    if span is None:
+        return
+    x0, x1 = pane._ba_plot.getViewBox().viewRange()[0]
+    target = kiwi_drag_target(x0, x1, span[0], span[1])
+    if target is None:
+        return
+    from .source_windows import retune_kiwi_slot
+    if retune_kiwi_slot(app, idx, target):
+        pane._ba_x_key = None                    # fit the new 12 kHz next redraw
+
+
+def _hook_kiwi_drag(pane) -> None:
+    """Dragging a Kiwi pane sideways retunes its slot once the mouse settles."""
+    if getattr(pane, "_ba_drag_timer", None) is not None:
+        return
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.setInterval(DRAG_SETTLE_MS)
+    timer.timeout.connect(lambda: _kiwi_drag_settle(pane))
+    pane._ba_drag_timer = timer
+    vb = pane._ba_plot.getViewBox()
+    vb.sigRangeChangedManually.connect(lambda *_a: timer.start())
+
+
 def _make_plot(time_label: bool = True):
     """One waterfall pane: ``(PlotWidget, ImageItem, MarkersItem)``."""
-    axis = pg.DateAxisItem(orientation="left", utcOffset=0)
+    axis = QuarterMinuteAxis()
     plot = pg.PlotWidget(axisItems={"left": axis})
     plot.setBackground("w")
     plot.showAxis("top")
@@ -930,6 +1042,8 @@ class _Pane:
         self._ba_last_res = {}
         self._ba_highlight = win._ba_highlight
         self._ba_wf_version = None
+        self._ba_kiwi_index = None
+        self._ba_drag_timer = None
 
     def isVisible(self) -> bool:                    # noqa: N802 (Qt name)
         return self._ba_win.isVisible() and self._ba_box.isVisible()
@@ -1044,6 +1158,7 @@ def _ensure_kiwi_panes(win, n: int) -> list:
         wf = BandWaterfall(span_s)
         pane = _Pane(win, plot, img, markers, wf, status, box)
         extras.append(pane)
+        _hook_kiwi_drag(pane)
         plot.scene().sigMouseMoved.connect(lambda pos, p=pane: _hover(p, pos))
     return extras
 
@@ -1073,6 +1188,8 @@ def _sync_kiwi_panes(eng, win) -> None:
         elif pane._ba_wf is not wf:
             pane._ba_wf = wf
         pane._ba_eng = slot_eng
+        pane._ba_kiwi_index = index
+        pane._ba_status.setToolTip(KIWI_PLOT_TIP)
         pane._ba_rx = getattr(slot_eng, "rx_id", None)
         if slot_eng is not None:
             slot_eng._band_wf = pane._ba_wf
@@ -1084,12 +1201,18 @@ def _sync_kiwi_panes(eng, win) -> None:
         if not pane._ba_box.isHidden():
             pane._ba_box.hide()
         pane._ba_eng = None
+        pane._ba_kiwi_index = None
         pane._ba_label = None
 
     if is_kiwi and views:
         win._ba_label = _band_title(views[0][2])
+        win._ba_kiwi_index = views[0][0]
+        win._ba_status.setToolTip(KIWI_PLOT_TIP)
     else:
         win._ba_label = None
+        if getattr(win, "_ba_kiwi_index", None) is not None:
+            win._ba_status.setToolTip("")
+        win._ba_kiwi_index = None
 
 
 def tick(eng, win, now: float | None = None) -> None:

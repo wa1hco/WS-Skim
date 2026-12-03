@@ -387,19 +387,40 @@ def _kiwi_sources(self) -> dict:
 
 
 def _refresh_kiwi_users_max(self, plan) -> None:
-    """Read users_max from the Kiwi status page.  Does not occupy a slot."""
-    from urllib.request import urlopen
-    from .kiwi_slots import parse_kiwi_status
-    url = f"http://{plan.host}:{int(plan.port)}/status"
-    try:
-        with urlopen(url, timeout=1.5) as resp:
-            info = parse_kiwi_status(resp.read().decode("utf-8", "replace"))
-    except Exception:
+    """Read users_max and users from the Kiwi status page.  Does not occupy a slot."""
+    from .kiwi_slots import fetch_kiwi_status
+    info = fetch_kiwi_status(plan.host, plan.port, timeout=1.5)
+    if not info:
         return
-    n = info.get("users_max")
-    if n:
-        plan.set_users_max(n)
-        _save_kiwi_plan(self, plan)
+    plan.apply_status(info)
+    _save_kiwi_plan(self, plan)
+
+
+def _kiwi_poll_if_due(self, interval: float = 5.0) -> None:
+    """Refresh how many users the Kiwi has, off the GUI thread, every few seconds."""
+    import threading
+    now = time.time()
+    if getattr(self, "_kiwi_poll_busy", False):
+        return
+    if now - float(getattr(self, "_kiwi_poll_t", 0.0)) < interval:
+        return
+    plan = _load_kiwi_plan(self)
+    self._kiwi_poll_t = now
+    self._kiwi_poll_busy = True
+    host, port = plan.host, plan.port
+
+    def work():
+        from .kiwi_slots import fetch_kiwi_status
+        try:
+            info = fetch_kiwi_status(host, port, timeout=2.0)
+            if info and plan.host == host and plan.port == port:
+                plan.apply_status(info)
+        except Exception:
+            logger.debug("kiwi status poll failed", exc_info=True)
+        finally:
+            self._kiwi_poll_busy = False
+
+    threading.Thread(target=work, name="kiwi-status", daemon=True).start()
 
 
 def _connect_kiwi_client(self):
@@ -446,6 +467,8 @@ def _refresh_kiwi_slot_status(self) -> None:
         status = getattr(src, "status", "")
         if "in use" in err.lower() or "too_busy" in err.lower():
             plan.mark_too_busy(i)
+        elif "did not answer" in err.lower():
+            plan.mark_no_answer(i, err)
         elif status == "error" or err:
             plan.mark_error(i, err)
         elif status == "ready":
@@ -471,6 +494,8 @@ def _reconcile_kiwi_slots(self) -> None:
             err = getattr(src, "last_error", "") or ""
             if "in use" in err.lower() or "too_busy" in err.lower():
                 plan.mark_too_busy(i)
+            elif "did not answer" in err.lower():
+                plan.mark_no_answer(i, err)
             elif err:
                 plan.mark_error(i, err)
             try:

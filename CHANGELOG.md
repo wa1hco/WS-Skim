@@ -10,6 +10,36 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **Every KiwiSDR slot now connects, not just one.**  Slots started
+  together were given the same connection number, and the Kiwi quietly
+  served only the first; the others sat at "connecting" with no error and no
+  signal.  Each slot now has its own number.  A slot the Kiwi still does not
+  answer is retried, then reports "Kiwi full (N of M in use)" when the Kiwi's
+  own count says it is full, or that the Kiwi did not answer.
+
+- **KiwiSDR waterfalls show the band noise.**  The noise was drawn at the
+  white end of the colour scale, so the waterfall looked empty even while
+  decoding.  Noise now shows as a pale blue-grey and signals stand out.
+
+- **Waterfall time ticks are every 15 s**, on :00, :15, :30 and :45, so each
+  tick is the start of an FT8 period.
+
+- **The KiwiSDR window only lets you turn on as many slots as the Kiwi has
+  free.**  It reads the Kiwi's status every few seconds, counts the browser
+  tabs and other programs using it, and says how many channels are in use and
+  free.  Slots you cannot turn on are greyed with a tooltip that explains why.
+
+- **Dragging a KiwiSDR waterfall in Band Activity retunes its slot,** and the
+  centre frequency in the KiwiSDR window follows, and the other way round.
+  Each slot always shows the Kiwi's full 12 kHz; the wheel zooms the view only.
+
+- **KiwiSDR slots are centred on the band's FT8 and FT4 sub-bands.**  Where
+  both fit in 12 kHz (80, 30, 20, 17 and 12 m) the slot sits between them;
+  on 40, 15 and 10 m, where FT4 is too far from FT8, it sits on FT8.  The
+  centres are 3.5756, 7.0756, 10.1396, 14.0786, 18.1036, 21.0756, 24.9186 and
+  28.0756 MHz.  Plain FT8 dials saved by an earlier version move to these
+  once; type any other centre, or pick a plain FT8 or FT4 dial, to keep it.
+
 - **KiwiSDR now tunes to the right frequency.**  WS Skim told the Kiwi
   “7.074” when it wants kilohertz (“7074”), so every slot sat near 7 kHz,
   below the shortwave bands.  The 40 m pane showed only noise, and 30 m and

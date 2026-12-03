@@ -1805,12 +1805,15 @@ def setup_kiwi_window(self, view_action):
     help_lbl = QtWidgets.QLabel(
         "WS Skim talks to the KiwiSDR over the network and asks for IQ from "
         "each slot you enable.  It does not use the KiwiSDR web page.  Each "
-        "slot is about 12 kHz wide, which covers one FT8 or FT4 sub-band, and "
-        "can be tuned anywhere from 0 to 30 MHz.  Tick a slot and pick a band "
-        "and mode, or type a frequency.  Changes take effect immediately.  "
-        "If the Kiwi has no free channel, that row says so.  Click-to-work "
-        "still uses your transceiver, not these slots.  Skim decodes the first "
-        "slot you enable; decoding several slots at once will come next.")
+        "slot is about 12 kHz wide and can be tuned anywhere from 0 to 30 MHz.  "
+        "\u201cCentred\u201d bands put the middle of that 12 kHz between the FT8 "
+        "and FT4 sub-bands where both fit (80, 30, 20, 17 and 12 m), and on FT8 "
+        "where they are too far apart (40, 15 and 10 m).  Type a centre "
+        "frequency, or drag the band left or right in Band Activity: the two "
+        "stay in step.  All enabled slots decode at once, but the Kiwi has only "
+        "so many channels and other users share them, so WS Skim only lets you "
+        "turn on as many slots as are free.  Click-to-work still uses your "
+        "transceiver, not these slots.")
     help_lbl.setWordWrap(True)
     help_lbl.setStyleSheet("QLabel { color: #444444; }")
     layout.addWidget(help_lbl)
@@ -1845,7 +1848,7 @@ def setup_kiwi_window(self, view_action):
     grid.setContentsMargins(8, 8, 8, 8)
     grid.setHorizontalSpacing(8)
     grid.setVerticalSpacing(4)
-    for col, title in enumerate(("On", "Band and mode", "Frequency (MHz)", "Status")):
+    for col, title in enumerate(("On", "Band", "Centre (MHz)", "Status")):
         hdr = QtWidgets.QLabel(title)
         hdr.setStyleSheet("QLabel { color: #444444; }")
         grid.addWidget(hdr, 0, col)
@@ -1854,19 +1857,26 @@ def setup_kiwi_window(self, view_action):
         slot = plan.slots[i]
         enable = QtWidgets.QCheckBox()
         enable.setChecked(slot.enabled)
-        enable.setToolTip("Use this KiwiSDR receive channel.")
+        enable.setToolTip("Use this KiwiSDR receive channel.  Each enabled slot "
+                          "holds one of the Kiwi's channels, shared with every "
+                          "other user, including the Kiwi's own web page.")
         enable.toggled.connect(lambda _checked, idx=i: _on_kiwi_slot_enable(self, idx))
         preset = QtWidgets.QComboBox()
         preset.addItems(list(PRESET_LABELS))
         preset.setCurrentText(slot.preset_label())
-        preset.setToolTip("A standard FT8 or FT4 dial, or Custom if you type a frequency.")
+        preset.setToolTip("\u201cCentred\u201d puts the band's FT8 (and FT4, where it fits "
+                          "in 12 kHz) sub-bands in the middle of the slot.  The other "
+                          "entries tune exactly to a standard FT8 or FT4 dial.  Custom "
+                          "means a frequency you typed or dragged.")
         preset.currentTextChanged.connect(lambda label, idx=i: _on_kiwi_slot_preset(self, idx, label))
         freq = QtWidgets.QDoubleSpinBox()
         freq.setDecimals(6)
         freq.setRange(MIN_FREQ_MHZ, MAX_FREQ_MHZ)
         freq.setSingleStep(0.001)
         freq.setValue(slot.freq_mhz)
-        freq.setToolTip("Centre frequency in megahertz.  A stock Kiwi covers 0 to 30 MHz.")
+        freq.setToolTip("The frequency in the middle of the slot's 12 kHz, in megahertz.  "
+                        "A stock Kiwi covers 0 to 30 MHz.  Dragging the waterfall in "
+                        "Band Activity changes this too.")
         freq.editingFinished.connect(lambda idx=i: _on_kiwi_slot_freq(self, idx))
         status = QtWidgets.QLabel("Off")
         status.setWordWrap(True)
@@ -1893,7 +1903,12 @@ def _on_kiwi_slot_enable(self, index: int) -> None:
     rows = getattr(self, "_kiwi_slot_rows", None)
     if plan is None or not rows:
         return
-    plan.set_enabled(index, rows[index]["enable"].isChecked())
+    wanted = rows[index]["enable"].isChecked()
+    if not plan.set_enabled(index, wanted):
+        # Refused: the Kiwi has no free channel.  The row's status says why.
+        rows[index]["enable"].blockSignals(True)
+        rows[index]["enable"].setChecked(False)
+        rows[index]["enable"].blockSignals(False)
     _save_kiwi_plan(self, plan)
     if getattr(self, "source_mode", "") == "kiwi":
         _reconcile_kiwi_slots(self)
@@ -1940,6 +1955,25 @@ def _on_kiwi_slot_freq(self, index: int) -> None:
     _sync_kiwi_slot_rows(self)
 
 
+def retune_kiwi_slot(self, index: int, freq_mhz: float) -> bool:
+    """Move slot ``index`` to a new centre (Band Activity drag).  The Kiwi
+    window's frequency box follows, and the Kiwi channel is retuned."""
+    from .runtime import _save_kiwi_plan, _reconcile_kiwi_slots
+    plan = getattr(self, "_kiwi_plan", None)
+    if plan is None:
+        return False
+    freq = round(float(freq_mhz), 4)             # 100 Hz steps
+    if abs(freq - plan.slots[index].freq_mhz) < 1e-9:
+        return True
+    if not plan.set_freq_mhz(index, freq):
+        return False
+    _save_kiwi_plan(self, plan)
+    if getattr(self, "source_mode", "") == "kiwi":
+        _reconcile_kiwi_slots(self)
+    _sync_kiwi_slot_rows(self)
+    return True
+
+
 def _apply_kiwi_settings(self) -> None:
     from .runtime import _load_kiwi_plan, _save_kiwi_plan, _reconcile_kiwi_slots, _stop_kiwi_source
 
@@ -1974,6 +2008,18 @@ def _sync_kiwi_slot_rows(self) -> None:
             row["enable"].blockSignals(True)
             row["enable"].setChecked(slot.enabled)
             row["enable"].blockSignals(False)
+        # A slot that is off cannot be turned on while the Kiwi is full.
+        can_turn_on = slot.enabled or plan.free_slots() > 0
+        row["enable"].setEnabled(can_turn_on)
+        if slot.enabled:
+            row["enable"].setToolTip("Use this KiwiSDR receive channel.  Untick to free it.")
+        elif not can_turn_on:
+            row["enable"].setToolTip(
+                "The Kiwi has no free channel.  " + plan.load_text()
+                + "  Untick another slot, or close a browser tab using the Kiwi.")
+        else:
+            row["enable"].setToolTip(
+                "Use this KiwiSDR receive channel.  " + plan.load_text())
         label = slot.preset_label()
         if row["preset"].currentText() != label:
             row["preset"].blockSignals(True)
@@ -1998,15 +2044,18 @@ def _sync_kiwi_slot_rows(self) -> None:
 
 
 def _update_kiwi_window(self) -> None:
-    from .runtime import _refresh_kiwi_slot_status
+    from .runtime import _refresh_kiwi_slot_status, _kiwi_poll_if_due
+    _kiwi_poll_if_due(self)
     _refresh_kiwi_slot_status(self)
     _sync_kiwi_slot_rows(self)
     plan = getattr(self, "_kiwi_plan", None)
-    n = plan.users_max if plan is not None else 8
-    enabled = len(plan.enabled_indices()) if plan is not None else 0
-    self._kiwi_status_val.setText(
-        f"This Kiwi reports {n} receive slots.  {enabled} enabled in WS Skim."
-    )
+    if plan is None:
+        return
+    enabled = len(plan.enabled_indices())
+    self._kiwi_status_val.setText(f"{plan.load_text()}  {enabled} enabled in WS Skim.")
+    self._kiwi_status_val.setToolTip(
+        "Counts come from the Kiwi's own status page, so they include browser "
+        "tabs and other programs using it as well as WS Skim.")
 
 
 _RADIO_WINDOWS = ('_flex_win', '_usrp_win', '_airspy_win', '_rtlsdr_win', '_sdrangel_win',

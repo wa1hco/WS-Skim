@@ -55,6 +55,31 @@ BANDWIDTH_HZ = 2 * IQ_CUT_HZ
 IDENT_USER = "WS-Skim"
 KEEPALIVE_S = 5.0
 SND_FLAG_COMPRESSED = 0x10
+#: A Kiwi that has not sent its rate message by now did not accept us.
+HANDSHAKE_TIMEOUT_S = 10.0
+#: Tries (each with a fresh connection id) before giving up on a slot.
+CONNECT_ATTEMPTS = 3
+NO_ANSWER_MESSAGE = ("The KiwiSDR did not answer.  It may be full, or busy "
+                     "with another connection.")
+TOO_BUSY_TEXT = "All KiwiSDR receive channels are in use."
+
+_stamp_lock = threading.Lock()
+_last_stamp = 0
+
+
+def next_connection_stamp(now_ms: int | None = None) -> int:
+    """A connection id (ms since the epoch) that is never reused in this process.
+
+    The KiwiSDR identifies a connection by the number in the WebSocket URL.
+    Slots started in the same millisecond used to share one number, and the
+    Kiwi quietly served only the first of them: the others sat at
+    "connecting" with no error.
+    """
+    global _last_stamp
+    now = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    with _stamp_lock:
+        _last_stamp = max(now, _last_stamp + 1)
+        return _last_stamp
 
 __all__ = (
     "DEFAULT_HOST",
@@ -69,11 +94,16 @@ __all__ = (
     "parse_snd",
     "build_snd",
     "RateConverter",
+    "next_connection_stamp",
 )
 
 
 class KiwiError(Exception):
     """A KiwiSDR protocol or connection failure."""
+
+
+class _NoAnswer(KiwiError):
+    """The Kiwi accepted the socket but never completed the handshake."""
 
 
 class KiwiPacket:
@@ -267,6 +297,9 @@ class KiwiSDRSource:
         self._abs_samps = 0
         self._t_start = 0.0
         self._pending_mod = threading.Event()
+        self.handshake_timeout_s = HANDSHAKE_TIMEOUT_S
+        self.attempts = 0
+        self.too_busy = False
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -323,7 +356,22 @@ class KiwiSDRSource:
 
     def _run(self) -> None:
         try:
-            self._loop()
+            for attempt in range(1, CONNECT_ATTEMPTS + 1):
+                self.attempts = attempt
+                try:
+                    self._loop()
+                    break
+                except _NoAnswer:
+                    if self._stop.is_set():
+                        break
+                    if attempt >= CONNECT_ATTEMPTS:
+                        self.last_error = NO_ANSWER_MESSAGE
+                        self.status = "error"
+                        log.warning("KiwiSDR %s:%s: %s", self.host, self.port,
+                                    self.last_error)
+                        break
+                    log.info("KiwiSDR %s:%s: no answer, trying again (%d of %d)",
+                             self.host, self.port, attempt + 1, CONNECT_ATTEMPTS)
         except Exception as exc:
             if not self._stop.is_set():
                 self.last_error = f"{type(exc).__name__}: {exc}"
@@ -345,7 +393,7 @@ class KiwiSDRSource:
         from websockets.exceptions import ConnectionClosed
         from websockets.sync.client import connect
 
-        uri = f"ws://{self.host}:{self.port}/{int(time.time() * 1000)}/SND"
+        uri = f"ws://{self.host}:{self.port}/{next_connection_stamp()}/SND"
         self.status = "connecting"
         try:
             ctx = connect(uri, open_timeout=8, close_timeout=2,
@@ -362,7 +410,11 @@ class KiwiSDRSource:
             else:
                 self._send("SET auth t=kiwi p=%s" % self.password)
             last_keep = 0.0
+            t_connect = time.time()
             while not self._stop.is_set():
+                if (self.status != "ready"
+                        and time.time() - t_connect > self.handshake_timeout_s):
+                    raise _NoAnswer(NO_ANSWER_MESSAGE)
                 if self._pending_mod.is_set():
                     self._pending_mod.clear()
                     self._send(self._mod_cmd())
@@ -375,6 +427,8 @@ class KiwiSDRSource:
                 except TimeoutError:
                     continue
                 except ConnectionClosed:
+                    if self.status != "ready" and not self._stop.is_set():
+                        raise _NoAnswer(NO_ANSWER_MESSAGE)
                     break
                 if isinstance(message, str) or (
                         isinstance(message, (bytes, bytearray))
@@ -413,7 +467,8 @@ class KiwiSDRSource:
 
     def _on_msg(self, params: dict[str, str]) -> None:
         if "too_busy" in params:
-            self.last_error = "All KiwiSDR receive channels are in use."
+            self.too_busy = True
+            self.last_error = TOO_BUSY_TEXT
             self.status = "error"
             self._stop.set()
             return

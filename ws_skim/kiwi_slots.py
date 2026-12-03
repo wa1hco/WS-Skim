@@ -54,13 +54,50 @@ STANDARD_DIALS: tuple[tuple[str, str, str, float], ...] = (
     ("10m FT4", "FT4", "10m", 28.180),
 )
 
-# First eight HF FT8 dials, one per row, all off until the operator enables them.
+# A Kiwi slot hears about 12 kHz.  FT8 and FT4 sub-bands run from the dial
+# plus 0.2 kHz to the dial plus 3 kHz.  Where the FT8 and FT4 sub-bands of a
+# band fit together inside FIT_KHZ, the slot is centred between them; where
+# they are too far apart (40, 15 and 10 m) it is centred on FT8 alone.
+SUBBAND_LOW_KHZ = 0.2
+SUBBAND_HIGH_KHZ = 3.0
+FIT_KHZ = 9.5
+
+
+def _centred_dials() -> tuple[tuple[str, str, str, float], ...]:
+    ft8 = {b: f for _l, m, b, f in STANDARD_DIALS if m == "FT8"}
+    ft4 = {b: f for _l, m, b, f in STANDARD_DIALS if m == "FT4"}
+    out = []
+    for band, d8 in ft8.items():
+        lo = d8 + SUBBAND_LOW_KHZ / 1000.0
+        hi = d8 + SUBBAND_HIGH_KHZ / 1000.0
+        d4 = ft4.get(band)
+        if d4 is not None:
+            lo2 = min(lo, d4 + SUBBAND_LOW_KHZ / 1000.0)
+            hi2 = max(hi, d4 + SUBBAND_HIGH_KHZ / 1000.0)
+            if (hi2 - lo2) * 1000.0 <= FIT_KHZ:
+                lo, hi = lo2, hi2
+        out.append((f"{band} centred", "FT8", band, round((lo + hi) / 2.0, 4)))
+    return tuple(out)
+
+
+#: ``(label, mode, band, centre_mhz)``: the Kiwi tuned so the band's FT8
+#: (and, where it fits, FT4) sub-band sits in the middle of the 12 kHz view.
+CENTRED_DIALS: tuple[tuple[str, str, str, float], ...] = _centred_dials()
+_BAND_DIAL = {b: f for _l, m, b, f in STANDARD_DIALS if m == "FT8"}
+PICKER_DIALS = CENTRED_DIALS + STANDARD_DIALS
+
+# First eight HF bands, one per row, all off until the operator enables them.
 DEFAULT_SLOT_LABELS: tuple[str, ...] = (
-    "80m FT8", "40m FT8", "30m FT8", "20m FT8",
-    "17m FT8", "15m FT8", "12m FT8", "10m FT8",
+    "80m centred", "40m centred", "30m centred", "20m centred",
+    "17m centred", "15m centred", "12m centred", "10m centred",
 )
 
-PRESET_LABELS: tuple[str, ...] = tuple(label for label, _m, _b, _f in STANDARD_DIALS) + (CUSTOM_LABEL,)
+PRESET_LABELS: tuple[str, ...] = tuple(label for label, _m, _b, _f in PICKER_DIALS) + (CUSTOM_LABEL,)
+
+#: Saved plans from before slots were centred hold plain FT8 dials.
+PLAN_LAYOUT = 2
+CAPACITY_FULL_MESSAGE = ("The Kiwi has no free channel.  Turn another slot "
+                         "off, or close a browser tab using the Kiwi.")
 
 __all__ = (
     "MAX_SLOTS",
@@ -70,7 +107,10 @@ __all__ = (
     "FREQ_RANGE_MESSAGE",
     "CUSTOM_LABEL",
     "STANDARD_DIALS",
+    "CENTRED_DIALS",
+    "PICKER_DIALS",
     "DEFAULT_SLOT_LABELS",
+    "dial_near",
     "PRESET_LABELS",
     "KiwiSlot",
     "KiwiSlotPlan",
@@ -78,20 +118,39 @@ __all__ = (
     "dial_for",
     "preset_for_freq",
     "parse_kiwi_status",
+    "fetch_kiwi_status",
 )
 
 
 def dial_for(label: str) -> tuple[str, str, float] | None:
     """Return ``(mode, band, freq_mhz)`` for a standard picker label."""
-    for name, mode, band, freq in STANDARD_DIALS:
+    for name, mode, band, freq in PICKER_DIALS:
         if name == label:
             return mode, band, freq
     return None
 
 
+def dial_near(freq_mhz: float) -> float:
+    """The standard FT8 dial a slot centred at ``freq_mhz`` is listening to.
+
+    The decoder needs the dial (not the centre) to place FT8 and FT4
+    sub-bands.  A centre exactly on a standard dial is that dial; one more
+    than 8 kHz from every standard FT8 dial is its own dial.
+    """
+    for _label, _mode, _band, dial in STANDARD_DIALS:
+        if abs(float(freq_mhz) - dial) < 1e-6:
+            return dial                      # tuned exactly to a dial
+    best, gap = float(freq_mhz), 8.0
+    for dial in _BAND_DIAL.values():
+        d = abs(float(freq_mhz) - dial) * 1000.0
+        if d <= gap:
+            best, gap = dial, d
+    return best
+
+
 def preset_for_freq(freq_mhz: float, mode: str | None = None) -> str:
     """The standard picker label for ``freq_mhz``, or ``Custom``."""
-    for name, pmode, _band, freq in STANDARD_DIALS:
+    for name, pmode, _band, freq in PICKER_DIALS:
         if abs(freq - freq_mhz) < 1e-6 and (mode is None or pmode == mode):
             return name
     if mode is not None:
@@ -180,6 +239,9 @@ class KiwiSlotPlan:
     tlimit_password: str = ""
     users_max: int = MAX_SLOTS
     slots: list[KiwiSlot] = field(default_factory=list)
+    #: Everyone on the Kiwi now (browser tabs, other programs and WS Skim),
+    #: from its /status page; None until it has been read.
+    users: int | None = None
 
     def __post_init__(self) -> None:
         self.host = (self.host or DEFAULT_HOST).strip() or DEFAULT_HOST
@@ -202,19 +264,73 @@ class KiwiSlotPlan:
     def visible_slots(self) -> list[KiwiSlot]:
         return self.slots[: self.users_max]
 
+    # Channels -------------------------------------------------------------
+    def set_users(self, users: int | None) -> None:
+        """Record how many users the Kiwi reports (all of them, ours included)."""
+        if users is None:
+            self.users = None
+            return
+        try:
+            self.users = max(0, int(users))
+        except (TypeError, ValueError):
+            self.users = None
+
+    def live_count(self) -> int:
+        """Slots of ours that hold a channel on the Kiwi right now."""
+        return sum(1 for s in self.visible_slots()
+                   if s.enabled and s.status in ("receiving", "connecting"))
+
+    def others(self) -> int:
+        """Channels used by someone other than WS Skim (0 if unknown)."""
+        if self.users is None:
+            return 0
+        return max(0, self.users - self.live_count())
+
+    def capacity(self) -> int:
+        """How many slots WS Skim may run: the Kiwi's channels minus other users'."""
+        return max(0, self.users_max - self.others())
+
+    def free_slots(self) -> int:
+        """Slots that can still be turned on."""
+        return max(0, self.capacity() - len(self.enabled_indices()))
+
+    def load_text(self) -> str:
+        """One line for the window: who is using the Kiwi's channels."""
+        if self.users is None:
+            return f"This Kiwi has {self.users_max} receive channels."
+        ours = self.live_count()
+        return (f"This Kiwi has {self.users_max} receive channels: "
+                f"{self.users} in use ({ours} by WS Skim, {self.others()} by others), "
+                f"{self.free_slots()} free for WS Skim.")
+
+    def busy_message(self) -> str:
+        if self.users is None:
+            return TOO_BUSY_MESSAGE
+        return f"Kiwi full ({self.users} of {self.users_max} in use)"
+
     def _slot(self, index: int) -> KiwiSlot | None:
         if 0 <= index < MAX_SLOTS:
             return self.slots[index]
         return None
 
-    def set_enabled(self, index: int, enabled: bool) -> None:
+    def set_enabled(self, index: int, enabled: bool) -> bool:
+        """Turn a slot on or off.  Turning one on is refused (returns False)
+        when the Kiwi has no free channel for it."""
         slot = self._slot(index)
         if slot is None:
-            return
+            return False
+        if enabled and not slot.enabled:
+            if len(self.enabled_indices()) >= self.capacity():
+                slot.message = (self.busy_message() + ".  " + CAPACITY_FULL_MESSAGE
+                                if self.users is not None else CAPACITY_FULL_MESSAGE)
+                return False
         slot.enabled = bool(enabled)
         if not slot.enabled:
             slot.status = "off"
             slot.message = ""
+        elif slot.message in (CAPACITY_FULL_MESSAGE,) or slot.message.startswith("Kiwi full"):
+            slot.message = ""
+        return True
 
     def set_preset(self, index: int, label: str) -> None:
         """Fill the standard FT8 or FT4 dial for ``label``."""
@@ -256,7 +372,30 @@ class KiwiSlotPlan:
         if slot is None:
             return
         slot.status = "error"
-        slot.message = TOO_BUSY_MESSAGE
+        slot.message = self.busy_message()
+
+    def mark_no_answer(self, index: int, message: str = "") -> None:
+        """The Kiwi took the connection but never answered.  A full Kiwi is
+        the usual reason, so say so when its numbers agree."""
+        slot = self._slot(index)
+        if slot is None:
+            return
+        slot.status = "error"
+        if self.users is not None and self.users >= self.users_max:
+            slot.message = self.busy_message()
+        elif self.users is not None:
+            slot.message = ("%s  (%d of %d in use)"
+                            % (message or "The KiwiSDR did not answer.",
+                               self.users, self.users_max))
+        else:
+            slot.message = message or "The KiwiSDR did not answer."
+
+    def apply_status(self, info: dict) -> None:
+        """Take ``users_max`` and ``users`` from :func:`parse_kiwi_status`."""
+        if info.get("users_max"):
+            self.set_users_max(info["users_max"])
+        if "users" in info:
+            self.set_users(info["users"])
 
     def mark_connecting(self, index: int) -> None:
         slot = self._slot(index)
@@ -321,6 +460,7 @@ class KiwiSlotPlan:
             "host": self.host,
             "port": int(self.port),
             "users_max": int(self.users_max),
+            "layout": PLAN_LAYOUT,
             "slots": [s.to_dict() for s in self.slots],
         }
 
@@ -330,6 +470,19 @@ class KiwiSlotPlan:
             return cls()
         slots_data = data.get("slots") or []
         slots = [KiwiSlot.from_dict(item, index=i) for i, item in enumerate(slots_data)]
+        try:
+            layout = int(data.get("layout", 1))
+        except (TypeError, ValueError):
+            layout = 1
+        if layout < PLAN_LAYOUT:
+            # Plain FT8 dials from an older version become the centred slot
+            # for that band, so the whole FT8 (and FT4) sub-band is in view.
+            for slot in slots:
+                label = preset_for_freq(slot.freq_mhz, "FT8")
+                if label.endswith(" FT8") and slot.mode == "FT8":
+                    centred = dial_for(label.replace(" FT8", " centred"))
+                    if centred is not None:
+                        slot.mode, slot.band, slot.freq_mhz = centred
         return cls(
             host=str(data.get("host") or DEFAULT_HOST),
             port=data.get("port", DEFAULT_PORT),
@@ -375,3 +528,16 @@ def parse_kiwi_status(text: str) -> dict:
             if digits:
                 out["users_max"] = max(1, min(MAX_SLOTS, int("".join(digits))))
     return out
+
+
+def fetch_kiwi_status(host: str, port: int, timeout: float = 2.0) -> dict:
+    """Read the Kiwi's ``/status`` page (it does not take a channel).
+
+    Returns ``{}`` when the Kiwi cannot be reached.
+    """
+    from urllib.request import urlopen
+    try:
+        with urlopen(f"http://{host}:{int(port)}/status", timeout=timeout) as resp:
+            return parse_kiwi_status(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return {}
