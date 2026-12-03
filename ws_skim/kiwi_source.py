@@ -53,6 +53,19 @@ TARGET_RATE = 48_000
 IQ_CUT_HZ = 6_000
 BANDWIDTH_HZ = 2 * IQ_CUT_HZ
 IDENT_USER = "WS-Skim"
+#: AGC off: a fixed manual gain keeps the noise floor steady when a strong
+#: FT8 or FT4 signal appears in the slot.  50 dB is the Kiwi's usual
+#: manual setting (0 to 120).  Not yet measured on this receiver: its
+#: eight channels were full when the default was chosen.
+DEFAULT_AGC = False
+DEFAULT_MAN_GAIN = 50
+MAN_GAIN_MIN = 0
+MAN_GAIN_MAX = 120
+#: Used only when AGC is turned back on: the previous Skim values.
+AGC_ON_THRESH_DB = -100
+AGC_ON_SLOPE_DB = 6
+AGC_ON_DECAY_MS = 1000
+
 KEEPALIVE_S = 5.0
 SND_FLAG_COMPRESSED = 0x10
 #: A Kiwi that has not sent its rate message by now did not accept us.
@@ -87,6 +100,11 @@ __all__ = (
     "TARGET_RATE",
     "BANDWIDTH_HZ",
     "IDENT_USER",
+    "DEFAULT_AGC",
+    "DEFAULT_MAN_GAIN",
+    "MAN_GAIN_MIN",
+    "MAN_GAIN_MAX",
+    "clamp_man_gain",
     "KiwiError",
     "KiwiPacket",
     "KiwiSDRSource",
@@ -256,6 +274,15 @@ class RateConverter:
         return y
 
 
+def clamp_man_gain(v) -> int:
+    """Keep a manual gain in the Kiwi's 0…120 dB range."""
+    try:
+        v = int(round(float(v)))
+    except (TypeError, ValueError):
+        return DEFAULT_MAN_GAIN
+    return max(MAN_GAIN_MIN, min(MAN_GAIN_MAX, v))
+
+
 class KiwiSDRSource:
     """One KiwiSDR receive channel, presenting the usual sample_queue API.
 
@@ -272,12 +299,15 @@ class KiwiSDRSource:
                  host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
                  target_rate: int = TARGET_RATE,
                  password: str = "", tlimit_password: str = "",
-                 ident: str = IDENT_USER):
+                 ident: str = IDENT_USER,
+                 agc: bool = DEFAULT_AGC, man_gain: int = DEFAULT_MAN_GAIN):
         self.host = (host or DEFAULT_HOST).strip() or DEFAULT_HOST
         self.port = int(port or DEFAULT_PORT)
         self.password = password or ""
         self.tlimit_password = tlimit_password or ""
         self.ident = ident or IDENT_USER
+        self.agc = bool(agc)
+        self.man_gain = clamp_man_gain(man_gain)
         self.center_freq_mhz = float(center_freq_mhz)
         self.center_freq_mhz_actual = float(center_freq_mhz)
         self.target_rate = int(target_rate or TARGET_RATE)
@@ -343,6 +373,23 @@ class KiwiSDRSource:
         # The KiwiSDR protocol takes the frequency in kHz, not MHz.
         return ("SET mod=iq low_cut=%d high_cut=%d freq=%.3f"
                 % (-IQ_CUT_HZ, IQ_CUT_HZ, self.center_freq_mhz * 1000.0))
+
+    def _agc_cmd(self) -> str:
+        """Kiwi AGC command.  ``agc=0`` uses ``manGain``; ``agc=1`` uses
+        the threshold, slope and decay.  All fields are sent either way."""
+        return ("SET agc=%d hang=0 thresh=%d slope=%d decay=%d manGain=%d"
+                % (1 if self.agc else 0, AGC_ON_THRESH_DB, AGC_ON_SLOPE_DB,
+                   AGC_ON_DECAY_MS, clamp_man_gain(self.man_gain)))
+
+    def set_agc(self, enabled: bool | None = None,
+                man_gain: int | None = None) -> None:
+        """Change AGC or the fixed gain and send it on a live connection."""
+        if enabled is not None:
+            self.agc = bool(enabled)
+        if man_gain is not None:
+            self.man_gain = clamp_man_gain(man_gain)
+        if self.status == "ready":
+            self._send(self._agc_cmd())
 
     def _send(self, msg: str) -> None:
         with self._ws_lock:
@@ -503,7 +550,7 @@ class KiwiSDRSource:
             self._send("SET ident_user=%s" % self.ident)
             self._send("SET compression=0")
             self._send("SET squelch=0 max=0")
-            self._send("SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50")
+            self._send(self._agc_cmd())
             self._send(self._mod_cmd())
             self._send("SET keepalive")
             self.status = "ready"

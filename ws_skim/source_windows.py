@@ -1841,6 +1841,28 @@ def setup_kiwi_window(self, view_action):
         "A Kiwi on your own network usually does not need one.")
     self._kiwi_tlimit_edit.editingFinished.connect(lambda: _apply_kiwi_settings(self))
     conn_form.addRow("Time-limit password:", self._kiwi_tlimit_edit)
+    from .kiwi_source import DEFAULT_MAN_GAIN, MAN_GAIN_MAX, MAN_GAIN_MIN
+    self._kiwi_agc_cb = QtWidgets.QCheckBox("On")
+    self._kiwi_agc_cb.setChecked(bool(plan.agc))
+    self._kiwi_agc_cb.setToolTip(
+        "Leave this off so the band noise stays at a steady level when strong "
+        "FT8 or FT4 signals appear in the slot.  Every slot then uses the same "
+        "fixed gain, set below.  Tick it only if you want the Kiwi to turn the "
+        "gain down around strong signals, which also drops the noise floor.")
+    self._kiwi_agc_cb.toggled.connect(lambda _on: _on_kiwi_agc(self))
+    conn_form.addRow("AGC:", self._kiwi_agc_cb)
+    self._kiwi_gain_spin = QtWidgets.QSpinBox()
+    self._kiwi_gain_spin.setRange(MAN_GAIN_MIN, MAN_GAIN_MAX)
+    self._kiwi_gain_spin.setSuffix(" dB")
+    self._kiwi_gain_spin.setValue(int(plan.man_gain))
+    self._kiwi_gain_spin.setEnabled(not bool(plan.agc))
+    self._kiwi_gain_spin.setToolTip(
+        "Fixed gain for every slot, in dB, used when AGC is off.  "
+        "%d dB is the Kiwi's usual manual setting.  Raise it if the "
+        "waterfall is too quiet, lower it if strong signals clip."
+        % DEFAULT_MAN_GAIN)
+    self._kiwi_gain_spin.editingFinished.connect(lambda: _on_kiwi_agc(self))
+    conn_form.addRow("Manual gain:", self._kiwi_gain_spin)
     layout.addWidget(conn_grp)
 
     slots_grp = QtWidgets.QGroupBox("Receive slots")
@@ -1974,6 +1996,20 @@ def retune_kiwi_slot(self, index: int, freq_mhz: float) -> bool:
     return True
 
 
+def _on_kiwi_agc(self) -> None:
+    """Save the AGC checkbox and manual gain, and apply them to live slots."""
+    from .runtime import _save_kiwi_plan, _apply_kiwi_agc
+    from .kiwi_source import clamp_man_gain
+    plan = getattr(self, "_kiwi_plan", None)
+    if plan is None:
+        return
+    plan.agc = bool(self._kiwi_agc_cb.isChecked())
+    plan.man_gain = clamp_man_gain(self._kiwi_gain_spin.value())
+    self._kiwi_gain_spin.setEnabled(not plan.agc)
+    _save_kiwi_plan(self, plan)
+    _apply_kiwi_agc(self)
+
+
 def _apply_kiwi_settings(self) -> None:
     from .runtime import _load_kiwi_plan, _save_kiwi_plan, _reconcile_kiwi_slots, _stop_kiwi_source
 
@@ -1997,6 +2033,18 @@ def _sync_kiwi_slot_rows(self) -> None:
     rows = getattr(self, "_kiwi_slot_rows", None)
     if plan is None or not rows:
         return
+    agc_cb = getattr(self, "_kiwi_agc_cb", None)
+    gain = getattr(self, "_kiwi_gain_spin", None)
+    if agc_cb is not None and agc_cb.isChecked() != bool(plan.agc):
+        agc_cb.blockSignals(True)
+        agc_cb.setChecked(bool(plan.agc))
+        agc_cb.blockSignals(False)
+    if gain is not None:
+        if gain.value() != int(plan.man_gain) and not gain.hasFocus():
+            gain.blockSignals(True)
+            gain.setValue(int(plan.man_gain))
+            gain.blockSignals(False)
+        gain.setEnabled(not bool(plan.agc))
     for i, row in enumerate(rows):
         visible = i < plan.users_max
         for w in row.values():

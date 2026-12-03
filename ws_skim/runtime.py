@@ -481,6 +481,20 @@ def _refresh_kiwi_slot_status(self) -> None:
             plan.mark_connecting(i)
 
 
+def _apply_kiwi_agc(self) -> None:
+    """Send the plan's AGC and fixed gain to every running slot, live."""
+    plan = getattr(self, "_kiwi_plan", None)
+    if plan is None:
+        return
+    for src in _kiwi_sources(self).values():
+        if src is None:
+            continue
+        try:
+            src.set_agc(plan.agc, plan.man_gain)
+        except Exception:
+            logger.debug("%s: ignored error", "_apply_kiwi_agc", exc_info=True)
+
+
 def _reconcile_kiwi_slots(self) -> None:
     """Start, stop or retune Kiwi slots to match the window plan.
 
@@ -548,6 +562,7 @@ def _reconcile_kiwi_slots_locked(self) -> None:
                     password=plan.password,
                     tlimit_password=plan.tlimit_password,
                     ident="%s-%d" % (IDENT_USER, action.index + 1),
+                    agc=plan.agc, man_gain=plan.man_gain,
                 )
                 src.start()
                 srcs[action.index] = src

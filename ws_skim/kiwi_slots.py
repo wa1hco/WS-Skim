@@ -22,7 +22,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .kiwi_source import DEFAULT_HOST, DEFAULT_PORT
+from .kiwi_source import (
+    DEFAULT_AGC,
+    DEFAULT_HOST,
+    DEFAULT_MAN_GAIN,
+    DEFAULT_PORT,
+    clamp_man_gain,
+)
 
 MAX_SLOTS = 8
 MIN_FREQ_MHZ = 0.01
@@ -237,6 +243,9 @@ class KiwiSlotPlan:
     port: int = DEFAULT_PORT
     password: str = ""
     tlimit_password: str = ""
+    #: AGC is off by default so a strong signal does not pull the noise down.
+    agc: bool = DEFAULT_AGC
+    man_gain: int = DEFAULT_MAN_GAIN
     users_max: int = MAX_SLOTS
     slots: list[KiwiSlot] = field(default_factory=list)
     #: Everyone on the Kiwi now (browser tabs, other programs and WS Skim),
@@ -252,6 +261,8 @@ class KiwiSlotPlan:
         if not 1 <= self.port <= 65535:
             self.port = DEFAULT_PORT
         self.users_max = _clamp_users_max(self.users_max)
+        self.agc = bool(self.agc)
+        self.man_gain = clamp_man_gain(self.man_gain)
         slots = list(self.slots) if self.slots else []
         while len(slots) < MAX_SLOTS:
             slots.append(_default_slot(len(slots)))
@@ -461,6 +472,8 @@ class KiwiSlotPlan:
             "port": int(self.port),
             "users_max": int(self.users_max),
             "layout": PLAN_LAYOUT,
+            "agc": bool(self.agc),
+            "man_gain": int(self.man_gain),
             "slots": [s.to_dict() for s in self.slots],
         }
 
@@ -483,11 +496,17 @@ class KiwiSlotPlan:
                     centred = dial_for(label.replace(" FT8", " centred"))
                     if centred is not None:
                         slot.mode, slot.band, slot.freq_mhz = centred
+        if "agc" in data:
+            agc = bool(data.get("agc"))
+        else:
+            agc = DEFAULT_AGC
         return cls(
             host=str(data.get("host") or DEFAULT_HOST),
             port=data.get("port", DEFAULT_PORT),
             password=str(data.get("password") or ""),
             tlimit_password=str(data.get("tlimit_password") or ""),
+            agc=agc,
+            man_gain=data.get("man_gain", DEFAULT_MAN_GAIN),
             users_max=data.get("users_max", MAX_SLOTS),
             slots=slots,
         )

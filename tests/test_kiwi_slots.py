@@ -7,7 +7,14 @@
 """KiwiSDR window model: slot enable, standard dials, persist, reconcile."""
 from __future__ import annotations
 
-from ws_skim.kiwi_slots import (
+import os
+import sys
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from ws_skim.kiwi_slots import (  # noqa: E402
     CUSTOM_LABEL,
     DEFAULT_SLOT_LABELS,
     FREQ_RANGE_MESSAGE,
@@ -19,6 +26,12 @@ from ws_skim.kiwi_slots import (
     parse_kiwi_status,
     preset_for_freq,
 )
+
+
+@pytest.fixture
+def qapp():
+    from PyQt5 import QtWidgets
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
 
 def test_new_plan_has_eight_disabled_standard_ft8_dials():
@@ -117,9 +130,13 @@ def test_persist_round_trip_keeps_enabled_slots_and_custom_freq():
     assert data["slots"][0]["enabled"] is True
     assert "status" not in data["slots"][0]
     assert "message" not in data["slots"][0]
+    assert data["agc"] is False
+    assert data["man_gain"] == 50
     restored = KiwiSlotPlan.from_dict(data)
     assert restored.host == "192.168.1.198"
     assert restored.port == 8073
+    assert restored.agc is False
+    assert restored.man_gain == 50
     assert restored.slots[0].enabled is True
     assert restored.slots[0].freq_mhz == 3.573
     assert restored.slots[0].status == "off"  # live status is not saved
@@ -318,3 +335,94 @@ def test_fetch_kiwi_status_reads_a_status_page_and_survives_a_dead_host():
         srv.shutdown()
         srv.server_close()
     assert fetch_kiwi_status("127.0.0.1", 1, timeout=0.3) == {}
+
+
+def test_agc_and_manual_gain_are_global_and_default_off():
+    plan = KiwiSlotPlan()
+    assert plan.agc is False
+    assert plan.man_gain == 50
+    plan.agc = True
+    plan.man_gain = 35
+    data = plan.to_dict()
+    assert data["agc"] is True and data["man_gain"] == 35
+    restored = KiwiSlotPlan.from_dict(data)
+    assert restored.agc is True and restored.man_gain == 35
+    # An older saved plan, with no AGC fields, uses the new defaults.
+    old = KiwiSlotPlan.from_dict({"host": "kiwisdr.local", "slots": []})
+    assert old.agc is False and old.man_gain == 50
+    # Out of range gain is clamped.
+    assert KiwiSlotPlan(man_gain=200).man_gain == 120
+    assert KiwiSlotPlan(man_gain=-1).man_gain == 0
+
+
+def test_apply_kiwi_agc_updates_every_running_slot():
+    from types import SimpleNamespace
+    from ws_skim import runtime
+
+    class Src:
+        def __init__(self):
+            self.agc = True
+            self.man_gain = 50
+            self.calls = []
+
+        def set_agc(self, enabled, man_gain):
+            self.agc = enabled
+            self.man_gain = man_gain
+            self.calls.append((enabled, man_gain))
+
+    plan = KiwiSlotPlan()
+    plan.agc = False
+    plan.man_gain = 40
+    srcs = {0: Src(), 1: Src(), 2: None}
+    app = SimpleNamespace(_kiwi_plan=plan, _kiwi_sources=srcs)
+    runtime._apply_kiwi_agc(app)
+    assert srcs[0].calls == [(False, 40)]
+    assert srcs[1].calls == [(False, 40)]
+
+
+def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatch):
+    """The AGC checkbox and gain box are off / 50 dB by default, saved, and
+    applied to running slots without reconnecting."""
+    from PyQt5 import QtWidgets
+    from ws_skim import runtime, source_windows
+
+    plan = KiwiSlotPlan()
+    saved = []
+    applied = []
+    monkeypatch.setattr(runtime, "_load_kiwi_plan", lambda self: plan)
+    monkeypatch.setattr(runtime, "_save_kiwi_plan",
+                        lambda self, p: saved.append((p.agc, p.man_gain)))
+    monkeypatch.setattr(runtime, "_apply_kiwi_agc",
+                        lambda self: applied.append((self._kiwi_plan.agc, self._kiwi_plan.man_gain)))
+    monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda self: None)
+    monkeypatch.setattr(runtime, "_stop_kiwi_source", lambda self: None)
+    monkeypatch.setattr(runtime, "_kiwi_poll_if_due", lambda self: None)
+    monkeypatch.setattr(runtime, "_refresh_kiwi_slot_status", lambda self: None)
+
+    class App(QtWidgets.QMainWindow):
+        source_mode = "kiwi"
+        _kiwi_plan = plan
+
+    app = App()
+    action = QtWidgets.QAction("KiwiSDR", app, checkable=True)
+    source_windows.setup_kiwi_window(app, action)
+    assert app._kiwi_agc_cb.isChecked() is False
+    assert app._kiwi_gain_spin.value() == 50
+    assert app._kiwi_gain_spin.isEnabled() is True
+    tip = app._kiwi_agc_cb.toolTip().lower()
+    assert "noise" in tip and "fixed gain" in tip and "strong" in tip
+    assert "dB" in app._kiwi_gain_spin.toolTip()
+
+    app._kiwi_gain_spin.setValue(40)
+    source_windows._on_kiwi_agc(app)
+    assert plan.man_gain == 40 and plan.agc is False
+    assert saved[-1] == (False, 40)
+    assert applied[-1] == (False, 40)
+    assert app._kiwi_gain_spin.isEnabled() is True
+
+    app._kiwi_agc_cb.setChecked(True)
+    assert plan.agc is True
+    assert saved[-1] == (True, 40)
+    assert applied[-1] == (True, 40)
+    assert app._kiwi_gain_spin.isEnabled() is False
+    app._kiwi_win.close()

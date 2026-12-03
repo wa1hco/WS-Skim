@@ -364,3 +364,44 @@ def test_a_kiwi_that_never_answers_ends_in_a_clear_error(monkeypatch):
     finally:
         src.stop()
         fake.stop()
+
+
+def test_agc_is_off_by_default_and_uses_the_fixed_gain():
+    from ws_skim.kiwi_source import (
+        AGC_ON_DECAY_MS, AGC_ON_SLOPE_DB, AGC_ON_THRESH_DB,
+        DEFAULT_MAN_GAIN, KiwiSDRSource, clamp_man_gain,
+    )
+    src = KiwiSDRSource()
+    assert src.agc is False
+    assert src.man_gain == DEFAULT_MAN_GAIN == 50
+    cmd = src._agc_cmd()
+    assert cmd.startswith("SET agc=0 ")
+    assert "manGain=50" in cmd
+    assert "thresh=%d" % AGC_ON_THRESH_DB in cmd
+    assert "slope=%d" % AGC_ON_SLOPE_DB in cmd
+    assert "decay=%d" % AGC_ON_DECAY_MS in cmd
+    src.agc = True
+    assert "SET agc=1 " in src._agc_cmd()
+    src.man_gain = 35
+    assert "manGain=35" in src._agc_cmd()
+    assert clamp_man_gain(-5) == 0
+    assert clamp_man_gain(200) == 120
+    assert clamp_man_gain("nope") == DEFAULT_MAN_GAIN
+
+
+def test_set_agc_is_sent_on_a_live_connection_and_kept_across_retune():
+    sent = []
+    src = KiwiSDRSource(agc=False, man_gain=50)
+    src.status = "ready"
+    src._send = sent.append
+    src.set_agc(False, 40)
+    assert src.agc is False and src.man_gain == 40
+    assert sent == ["SET agc=0 hang=0 thresh=-100 slope=6 decay=1000 manGain=40"]
+    sent.clear()
+    src.retune(10.1396)
+    assert sent == []                         # retune does not touch AGC
+    assert src.agc is False and src.man_gain == 40
+    src.status = "connecting"
+    src.set_agc(True, 50)
+    assert sent == []                         # not yet ready; handshake will send
+    assert src.agc is True and src.man_gain == 50

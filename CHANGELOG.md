@@ -10,12 +10,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **The KiwiSDR window has an AGC checkbox**, off by default, and a
+  fixed manual gain used when AGC is off.  Both are remembered and
+  applied to every running slot without reconnecting.
+
 - **A Noise slider on the Band Activity window** sets how dark the
   band noise is drawn, from nearly white to a dark blue-grey, and
   applies to every pane.  The setting is remembered.  The default is
   a pale blue-grey, lighter than before.
 
 ### Fixed
+
+- **KiwiSDR band noise no longer drops when a strong FT8 or FT4
+  signal appears.**  Skim had been turning the Kiwi's AGC on, which
+  pulled the gain — and the noise floor — down around loud signals.
+  Each slot now uses a fixed gain unless you tick AGC.
 
 - **KiwiSDR waterfalls no longer break into horizontal streaks** when
   you resize the window.  Each time row was drawn with nearest-neighbour
