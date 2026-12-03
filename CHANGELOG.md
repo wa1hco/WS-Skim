@@ -8,6 +8,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Added
+
+- **A Noise slider on the Band Activity window** sets how dark the
+  band noise is drawn, from nearly white to a dark blue-grey, and
+  applies to every pane.  The setting is remembered.  The default is
+  a pale blue-grey, lighter than before.
+
 ### Fixed
 
 - **KiwiSDR waterfalls no longer break into horizontal streaks** when

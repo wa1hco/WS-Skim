@@ -507,15 +507,16 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
     lo, hi = ba.color_levels(rows)
     mid = rows[:, edge * 2:-edge * 2]
     shade = (np.median(mid) - lo) / (hi - lo)
-    assert 0.4 <= shade <= 0.6           # mid-tone blue-grey, not white (0) or navy
+    assert abs(shade - ba.DEFAULT_NOISE_SHADE) < 0.08   # pale blue-grey default
     r, g, b, _a = ba.WATERFALL_CMAP.map(float(shade), mode="byte")
-    assert 110 <= 0.299 * r + 0.587 * g + 0.114 * b <= 175   # clear against a white plot
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    assert 175 <= luma <= 230            # lighter than mid-tone, not white
     assert (np.percentile(mid, 5) - lo) / (hi - lo) > 0.1
     # A weak signal (+8 dB) is clearly darker than the noise but not yet navy;
-    # a strong one (+25 dB) fills the top of the scale.
+    # a strong one still fills the top of the scale.
     weak = (np.median(mid) + 8.0 - lo) / (hi - lo)
     assert shade + 0.15 < weak < 0.95
-    assert (np.median(mid) + 25.0 - lo) / (hi - lo) >= 1.0
+    assert (np.median(mid) + 28.0 - lo) / (hi - lo) >= 1.0
     # Edge roll-off no longer moves the scale.
     flat = np.full_like(rows, -60.0)
     flat += rng.normal(0.0, 1.0, flat.shape).astype(np.float32)
@@ -680,3 +681,72 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     out = ba.resample_image(stripes, key[0], key[1])
     assert out.mean() == pytest.approx(-60.0, abs=1.0)
     assert out.std() < 5.0
+
+
+def test_color_levels_put_the_noise_at_the_requested_shade():
+    """The Noise slider moves the floor from nearly white to dark blue-grey."""
+    rng = np.random.default_rng(3)
+    n_cols = 512
+    noise = -60.0 + rng.normal(0.0, 1.0, (60, n_cols))
+    rows = noise.astype(np.float32)
+    mid = rows[:, n_cols // 4: 3 * n_cols // 4]
+    for target in (ba.NOISE_SHADE_MIN, ba.DEFAULT_NOISE_SHADE, 0.50, ba.NOISE_SHADE_MAX):
+        lo, hi = ba.color_levels(rows, shade=target)
+        assert hi - lo == ba.LEVEL_RANGE_DB
+        shade = (np.median(mid) - lo) / (hi - lo)
+        assert shade == pytest.approx(target, abs=0.08)
+    # Out of range or junk falls back to a usable value.
+    assert ba.clamp_noise_shade(-1) == ba.NOISE_SHADE_MIN
+    assert ba.clamp_noise_shade(9) == ba.NOISE_SHADE_MAX
+    assert ba.clamp_noise_shade("nope") == ba.DEFAULT_NOISE_SHADE
+    # Default (no shade argument) is the pale factory setting, not mid-tone.
+    lo, hi = ba.color_levels(rows)
+    assert (np.median(mid) - lo) / (hi - lo) == pytest.approx(ba.DEFAULT_NOISE_SHADE, abs=0.08)
+
+
+def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatch):
+    """One toolbar slider sets the noise shade on every pane, live, and is remembered."""
+    from types import SimpleNamespace
+    from PyQt5 import QtCore
+    eng, win, settings = _window(qapp, monkeypatch, source_mode="kiwi")
+    sl = win._ba_noise_slider
+    assert sl.orientation() == QtCore.Qt.Horizontal
+    assert sl.minimum() == int(round(ba.NOISE_SHADE_MIN * 100))
+    assert sl.maximum() == int(round(ba.NOISE_SHADE_MAX * 100))
+    assert sl.value() == int(round(ba.DEFAULT_NOISE_SHADE * 100))
+    assert ba._noise_shade(win) == pytest.approx(ba.DEFAULT_NOISE_SHADE)
+    tip = sl.toolTip().lower()
+    assert "white" in tip and "dark" in tip
+    assert "every band" in tip or "one setting" in tip
+
+    slot_eng = SimpleNamespace(rx_id=11, center_freq_mhz=10.1396)
+    views = [(0, eng, 7.0756), (1, slot_eng, 10.1396)]
+    monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main: views)
+    ba._sync_kiwi_panes(eng, win)
+    _fill_waterfall(win._ba_wf, T0, 30.0)
+    _fill_waterfall(win._ba_kiwi_panes[0]._ba_wf, T0, 30.0)
+    win.show()
+
+    def _item_shade(item, wf):
+        lo, hi = (float(x) for x in item.levels)
+        rows = wf.snapshot()[0]
+        mid = rows[:, rows.shape[1] // 4: 3 * rows.shape[1] // 4]
+        return (np.median(mid) - lo) / (hi - lo)
+
+    sl.setValue(10)
+    ba.redraw(win, now=T0 + 30)
+    assert settings[ba.NOISE_SHADE_KEY] == pytest.approx(0.10)
+    assert ba._noise_shade(win) == pytest.approx(0.10)
+    assert ba._noise_shade(win._ba_kiwi_panes[0]) == pytest.approx(0.10)
+    assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.10, abs=0.08)
+    assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.10, abs=0.08)
+
+    sl.setValue(65)
+    ba.redraw(win, now=T0 + 30)
+    assert settings[ba.NOISE_SHADE_KEY] == pytest.approx(0.65)
+    assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.65, abs=0.08)
+    assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.65, abs=0.08)
+
+    _eng2, win2, _ = _window(qapp, monkeypatch, settings, source_mode="kiwi")
+    assert win2._ba_noise_slider.value() == 65
+    assert ba._noise_shade(win2) == pytest.approx(0.65)

@@ -60,6 +60,7 @@ GEOMETRY_KEY = "band_activity_geometry"
 MINUTES_KEY = "band_activity_minutes"
 WATERFALL_KEY = "band_activity_waterfall"
 DETECTIONS_KEY = "band_activity_detections"
+NOISE_SHADE_KEY = "band_activity_noise_shade"
 SPLITTER_KEY = "band_activity_splitter"
 #: Keys of the FT8 Activity window this one replaces (read once to migrate).
 OLD_GEOMETRY_KEY = "activity_geometry"
@@ -108,12 +109,15 @@ WATERFALL_CMAP = pg.ColorMap(
               [80, 110, 165, 255],
               [15, 25, 70, 255]], dtype=np.ubyte),
 )
-#: Colour scale: noise floor (a low percentile) minus this … plus RANGE_DB.
-#: The floor sits half-way up the scale so band noise draws as a clear
-#: mid-tone blue-grey, well apart from the white of "nothing here", with room
-#: above it for signals up to navy.
-LEVEL_BELOW_FLOOR_DB = 20.0
+#: Colour scale: the noise floor (a low percentile) sits at the Noise
+#: slider's shade of the scale (0 = white, 1 = navy), then the scale
+#: runs RANGE_DB above that so signals still stand out.
 LEVEL_RANGE_DB = 40.0
+#: Default and limits for the Noise slider: a pale blue-grey, lighter
+#: than mid-tone, adjustable from nearly white to a dark blue-grey.
+DEFAULT_NOISE_SHADE = 0.33
+NOISE_SHADE_MIN = 0.05
+NOISE_SHADE_MAX = 0.70
 #: Share of columns at each edge left out of the floor estimate: the roll-off
 #: at the edge of a Kiwi's 12 kHz passband is 20 to 30 dB below its noise
 #: and used to drag the floor down and the noise up into near-white.
@@ -131,6 +135,26 @@ FILL_DB = -200.0
 TIME_AXIS_WIDTH = 110
 #: GUI repaint period.
 TIMER_MS = 1000
+#: Light-mode look for the Noise slider on the Band Activity toolbar.
+NOISE_SLIDER_STYLE = """
+QSlider::groove:horizontal {
+    height: 6px;
+    background: #d5d8de;
+    border-radius: 3px;
+}
+QSlider::sub-page:horizontal {
+    background: #8fa0b5;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    background: #f7f8fa;
+    border: 1px solid #5c6570;
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+"""
 
 
 def clamp_minutes(n) -> int:
@@ -139,6 +163,17 @@ def clamp_minutes(n) -> int:
     except (TypeError, ValueError):
         n = DEFAULT_MINUTES
     return max(MIN_MINUTES, min(MAX_MINUTES, n))
+
+
+def clamp_noise_shade(v) -> float:
+    """Keep a Noise-slider value in ``NOISE_SHADE_MIN``…``MAX``."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return DEFAULT_NOISE_SHADE
+    if not math.isfinite(v):
+        return DEFAULT_NOISE_SHADE
+    return max(NOISE_SHADE_MIN, min(NOISE_SHADE_MAX, v))
 
 
 def minutes_from_periods(periods) -> int:
@@ -418,8 +453,13 @@ class WaterfallImageItem(pg.ImageItem):
         super().paint(painter, *args)
 
 
-def color_levels(rows: np.ndarray) -> tuple[float, float]:
-    """Colour-scale ends: just under the noise floor … +LEVEL_RANGE_DB."""
+def color_levels(rows: np.ndarray, shade: float | None = None) -> tuple[float, float]:
+    """Colour-scale ends: the noise floor at ``shade`` of the scale … +RANGE_DB.
+
+    ``shade`` is the Noise slider (0 = white, 1 = navy).  The default is
+    :data:`DEFAULT_NOISE_SHADE`, a pale blue-grey.
+    """
+    shade = clamp_noise_shade(DEFAULT_NOISE_SHADE if shade is None else shade)
     sample = rows[:: max(1, rows.shape[0] // 64)]
     n_cols = sample.shape[-1] if sample.ndim > 1 else 0
     skip = int(n_cols * LEVEL_EDGE_SKIP)
@@ -428,7 +468,7 @@ def color_levels(rows: np.ndarray) -> tuple[float, float]:
     sample = sample[sample > FILL_DB + 1.0]
     if sample.size == 0:
         return (-130.0, -100.0)
-    lo = float(np.percentile(sample, 30)) - LEVEL_BELOW_FLOOR_DB
+    lo = float(np.percentile(sample, 30)) - shade * LEVEL_RANGE_DB
     return lo, lo + LEVEL_RANGE_DB
 
 
@@ -842,6 +882,20 @@ def saved_minutes() -> int:
     return minutes_from_periods(old) if old is not None else DEFAULT_MINUTES
 
 
+def saved_noise_shade() -> float:
+    v = _settings().value(NOISE_SHADE_KEY, None)
+    return DEFAULT_NOISE_SHADE if v is None else clamp_noise_shade(v)
+
+
+def _noise_shade(win) -> float:
+    """The Noise slider on the Band Activity window (shared by every pane)."""
+    root = getattr(win, "_ba_win", None) or win
+    sl = getattr(root, "_ba_noise_slider", None)
+    if sl is None:
+        return DEFAULT_NOISE_SHADE
+    return clamp_noise_shade(sl.value() / 100.0)
+
+
 def legend_html(modes=None, *, app=None, labels=None) -> str:
     """Colour key for ``modes`` (default: every family, or the app's enabled set)."""
     if app is not None and modes is None:
@@ -906,6 +960,24 @@ def build_window(self, view_action):
     spin.setValue(saved_minutes())
     top.addWidget(spin)
     top.addSpacing(16)
+    top.addWidget(QtWidgets.QLabel("Noise:"))
+    light_lbl = QtWidgets.QLabel("Light")
+    light_lbl.setStyleSheet("color: #333;")
+    top.addWidget(light_lbl)
+    noise_sl = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+    noise_sl.setRange(int(round(NOISE_SHADE_MIN * 100)),
+                      int(round(NOISE_SHADE_MAX * 100)))
+    noise_sl.setValue(int(round(saved_noise_shade() * 100)))
+    noise_sl.setFixedWidth(140)
+    noise_sl.setStyleSheet(NOISE_SLIDER_STYLE)
+    noise_sl.setToolTip(
+        "How dark the band noise is drawn, from nearly white on the left "
+        "to a dark blue-grey on the right.  One setting for every band.")
+    top.addWidget(noise_sl)
+    dark_lbl = QtWidgets.QLabel("Dark")
+    dark_lbl.setStyleSheet("color: #333;")
+    top.addWidget(dark_lbl)
+    top.addSpacing(16)
     legend = QtWidgets.QLabel(legend_html(app=self))
     legend.setTextFormat(QtCore.Qt.RichText)
     legend.setToolTip("Marker colours.  The same colours lightly shade each "
@@ -949,6 +1021,7 @@ def build_window(self, view_action):
     win._ba_wf_cb = wf_cb
     win._ba_det_cb = det_cb
     win._ba_spin = spin
+    win._ba_noise_slider = noise_sl
     win._ba_legend = legend
     win._ba_plot = plot
     win._ba_img = img
@@ -994,9 +1067,14 @@ def build_window(self, view_action):
             pane._ba_store.set_span(n * 60.0)
         redraw(win)
 
+    def on_noise(v):
+        _settings().setValue(NOISE_SHADE_KEY, clamp_noise_shade(v / 100.0))
+        redraw(win)
+
     wf_cb.toggled.connect(on_wf)
     det_cb.toggled.connect(on_det)
     spin.valueChanged.connect(on_minutes)
+    noise_sl.valueChanged.connect(on_noise)
     plot.scene().sigMouseMoved.connect(lambda pos: _hover(win, pos))
     plot2.scene().sigMouseMoved.connect(lambda pos: _hover(pane2, pos))
 
@@ -1412,7 +1490,7 @@ def _redraw_pane(win, now: float | None = None) -> float:
 
     if snap is not None:
         rows, t0, t1, f0, f1 = snap
-        lo, hi = color_levels(rows)
+        lo, hi = color_levels(rows, shade=_noise_shade(win))
         # ImageItem: first index = x (frequency), second = y (time, up).
         win._ba_img.setImage(rows.T, autoLevels=False, levels=(lo, hi))
         win._ba_img.setRect(QtCore.QRectF(f0, t0, f1 - f0, t1 - t0))
