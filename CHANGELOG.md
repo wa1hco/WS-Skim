@@ -10,6 +10,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **KiwiSDR waterfalls no longer break into horizontal streaks** when
+  you resize the window.  Each time row was drawn with nearest-neighbour
+  scaling, so it became a thick band as the pane grew and rows were
+  skipped as it shrank.  The picture is now averaged when shrinking and
+  interpolated when stretching, at every pane size.
+
 - **KiwiSDR panes added after start-up now fill with noise and signals.**
   A pane made for a band you tick later held a waterfall that was never
   switched on, so only the first band ever drew anything.  Every pane is now

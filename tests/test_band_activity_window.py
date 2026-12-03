@@ -596,3 +596,87 @@ def test_kiwi_panes_added_while_running_are_filled_with_waterfall_rows(qapp, mon
     assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)
     ba._sync_kiwi_panes(eng, win)
     assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)
+
+
+def test_resample_image_averages_when_shrinking_and_interpolates_when_stretching():
+    """A 0/1 row pattern must not survive as thick streaks at a new height."""
+    rows = np.zeros((100, 32), np.float32)
+    rows[0::2], rows[1::2] = -40.0, -80.0
+    # col-major like ImageItem: x = frequency, y = time
+    img = rows.T
+    half = ba.resample_image(img, 32, 50)
+    assert half.shape == (32, 50)
+    assert half.mean() == pytest.approx(-60.0, abs=0.5)
+    assert half.std() < 1.0            # mid-grey, not a 0/1 streak
+    # Non-integer shrink too.
+    odd = ba.resample_image(img, 32, 33)
+    assert odd.mean() == pytest.approx(-60.0, abs=1.0)
+    assert odd.std() < 5.0
+    # A ramp stretches into even steps, not 4-pixel stairs.
+    ramp = np.tile(np.linspace(-80.0, -40.0, 10, dtype=np.float32), (8, 1))
+    up = ba.resample_image(ramp, 8, 40)
+    steps = np.diff(up[0])
+    assert steps.std() < 0.05 * abs(steps.mean())
+    # A gap row stays a gap and does not pull its neighbours to white.
+    gappy = np.full((8, 10), -60.0, np.float32)
+    gappy[:, 3] = ba.FILL_DB
+    same = ba.resample_image(gappy, 8, 10)
+    assert same[0, 3] == ba.FILL_DB
+    assert same[0, 2] == pytest.approx(-60.0)
+    down = ba.resample_image(gappy, 8, 5)
+    assert float(np.max(np.abs(down[0] - ba.FILL_DB))) > 1    # not all fill
+    assert down[down > ba.FILL_DB + 1].mean() == pytest.approx(-60.0, abs=0.5)
+
+
+
+
+def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch):
+    """Each row used to be painted with nearest-neighbour scaling, so a
+    taller pane drew thick horizontal streaks that moved as you resized."""
+    from PyQt5 import QtCore
+    eng, win, _s = _window(qapp, monkeypatch)
+    item = win._ba_img
+    assert isinstance(item, ba.WaterfallImageItem)
+    # Two-row stripe in time: nearest-neighbour would keep just two colours
+    # (thick bands) at any height; resampling must blend them.
+    n_x, n_y = 64, 200
+    stripes = np.zeros((n_x, n_y), np.float32)
+    stripes[:, 0::2], stripes[:, 1::2] = -40.0, -80.0
+    win.setMinimumSize(0, 0)
+    win.resize(900, 700)
+    win.show()
+    qapp.processEvents()
+    item.setImage(stripes, autoLevels=False, levels=(-100.0, 0.0))
+    item.setRect(QtCore.QRectF(0, 0, 1.0, 1.0))
+    vb = win._ba_plot.getViewBox()
+    vb.setXRange(0, 1, padding=0)
+    vb.setYRange(0, 1, padding=0)
+    plot = win._ba_plot
+
+    def _paint(width, height):
+        plot.setFixedSize(width, height)
+        qapp.processEvents()
+        item._renderRequired = True
+        plot.repaint()
+        qapp.processEvents()
+        key = item._device_size()
+        assert key is not None and item.qimage is not None
+        assert abs(item.qimage.width() - key[0]) <= 1
+        assert abs(item.qimage.height() - key[1]) <= 1
+        return key
+
+    # ~2.5× taller than the 200 data rows: used to paint 2–3 px stripes.
+    key = _paint(800, 600)
+    assert key[1] > 300
+    out = ba.resample_image(stripes, key[0], key[1])
+    row_means = out.mean(axis=0)
+    assert len({round(float(v), 2) for v in row_means}) > 10
+    # Not long runs of an identical row (the old nearest-neighbour streaks).
+    assert float((np.abs(np.diff(row_means)) < 1e-3).mean()) < 0.35
+
+    # A short pane must average the stripes, not pick every other row.
+    key = _paint(800, 140)
+    assert key[1] < n_y
+    out = ba.resample_image(stripes, key[0], key[1])
+    assert out.mean() == pytest.approx(-60.0, abs=1.0)
+    assert out.std() < 5.0

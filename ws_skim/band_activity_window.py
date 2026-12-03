@@ -295,6 +295,129 @@ class BandWaterfall:
             return center - fs / 2e6, center + fs / 2e6
 
 
+def resample_image(image: np.ndarray, out_x: int, out_y: int,
+                   fill: float = FILL_DB) -> np.ndarray:
+    """Resize a 2-D array to ``(out_x, out_y)``.
+
+    Area-averages when shrinking (so a 0/1 row pattern becomes mid-grey, not
+    thick streaks) and interpolates when stretching.  Gap rows at
+    :data:`FILL_DB` are left out of the average so they do not pull
+    neighbours to white.
+    """
+    img = np.asarray(image, dtype=np.float32)
+    if img.ndim != 2:
+        raise ValueError("resample_image expects a 2-D array")
+    out_x = max(1, int(out_x))
+    out_y = max(1, int(out_y))
+    if img.shape == (out_x, out_y):
+        return img
+    out = img
+    if out_x != out.shape[0]:
+        out = _resample_axis(out, out_x, axis=0, fill=fill)
+    if out_y != out.shape[1]:
+        out = _resample_axis(out, out_y, axis=1, fill=fill)
+    return np.ascontiguousarray(out, dtype=np.float32)
+
+
+def _resample_axis(a: np.ndarray, out_n: int, axis: int,
+                   fill: float = FILL_DB) -> np.ndarray:
+    a = np.moveaxis(np.asarray(a, dtype=np.float64), axis, -1)
+    n = a.shape[-1]
+    if out_n == n:
+        return np.moveaxis(a, -1, axis)
+    real = a > (fill + 1.0)
+    if out_n < n:
+        weights = real.astype(np.float64)
+        values = np.where(real, a, 0.0)
+        zeros = np.zeros(a.shape[:-1] + (1,), dtype=np.float64)
+        c_v = np.concatenate([zeros, np.cumsum(values, axis=-1)], axis=-1)
+        c_w = np.concatenate([zeros, np.cumsum(weights, axis=-1)], axis=-1)
+        edges = np.linspace(0.0, n, out_n + 1)
+
+        def _at(c, x):
+            x = np.clip(x, 0.0, n)
+            i0 = np.floor(x).astype(np.intp)
+            frac = x - i0
+            i1 = np.minimum(i0 + 1, n)
+            return np.take(c, i0, axis=-1) * (1.0 - frac) + np.take(c, i1, axis=-1) * frac
+
+        integ = _at(c_v, edges[1:]) - _at(c_v, edges[:-1])
+        cov = _at(c_w, edges[1:]) - _at(c_w, edges[:-1])
+        out = np.full_like(integ, fill)
+        np.divide(integ, cov, out=out, where=cov > 1e-12)
+    else:
+        xp = np.linspace(0.0, n - 1.0, out_n)
+        i0 = np.floor(xp).astype(np.intp)
+        frac = xp - i0
+        i1 = np.minimum(i0 + 1, n - 1)
+        g0, g1 = np.take(a, i0, axis=-1), np.take(a, i1, axis=-1)
+        r0, r1 = np.take(real, i0, axis=-1), np.take(real, i1, axis=-1)
+        out = np.where(
+            r0 & r1, g0 * (1.0 - frac) + g1 * frac,
+            np.where(r0, g0, np.where(r1, g1, fill)),
+        )
+    return np.moveaxis(out, -1, axis)
+
+
+class WaterfallImageItem(pg.ImageItem):
+    """ImageItem that resamples to the screen so a resize does not streak.
+
+    Qt paints with nearest-neighbour scaling, so each waterfall row becomes a
+    thick horizontal band when the pane is taller than the number of rows,
+    and rows are skipped when it is shorter.  This item area-averages when
+    shrinking and interpolates when stretching, then paints with a smooth
+    transform for any leftover fraction of a pixel.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._resample_key = None
+
+    def _device_size(self):
+        if self.image is None:
+            return None
+        shape = (self.image.shape[:2] if self.axisOrder == "col-major"
+                 else self.image.shape[:2][::-1])
+        origin = self.mapToDevice(QtCore.QPointF(0, 0))
+        x = self.mapToDevice(QtCore.QPointF(shape[0], 0))
+        y = self.mapToDevice(QtCore.QPointF(0, shape[1]))
+        if origin is None or x is None or y is None:
+            return None
+        w = max(1, int(round(QtCore.QLineF(origin, x).length())))
+        h = max(1, int(round(QtCore.QLineF(origin, y).length())))
+        return (min(w, 16384), min(h, 16384))
+
+    def viewTransformChanged(self):
+        super().viewTransformChanged()
+        key = self._device_size()
+        if key != self._resample_key:
+            self._renderRequired = True
+            self.update()
+
+    def render(self):
+        key = self._device_size()
+        src = self.image
+        if src is None or src.ndim != 2 or key is None:
+            self._resample_key = key
+            return super().render()
+        out_w, out_h = key
+        target = (out_w, out_h) if self.axisOrder == "col-major" else (out_h, out_w)
+        if src.shape != target:
+            resampled = resample_image(src, target[0], target[1])
+        else:
+            resampled = src
+        self._resample_key = key
+        self.image = resampled
+        try:
+            super().render()
+        finally:
+            self.image = src
+
+    def paint(self, painter, *args):
+        painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
+        super().paint(painter, *args)
+
+
 def color_levels(rows: np.ndarray) -> tuple[float, float]:
     """Colour-scale ends: just under the noise floor … +LEVEL_RANGE_DB."""
     sample = rows[:: max(1, rows.shape[0] // 64)]
@@ -1008,7 +1131,7 @@ def _make_plot(time_label: bool = True):
     # Wheel and drag zoom frequency only; time follows the History setting.
     vb.setMouseEnabled(x=True, y=False)
 
-    img = pg.ImageItem()
+    img = WaterfallImageItem()
     img.setColorMap(WATERFALL_CMAP)
     img.setZValue(0)
     plot.addItem(img)
