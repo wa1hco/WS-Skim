@@ -151,15 +151,46 @@ def build_snd(iq: np.ndarray, seq: int = 0, rssi_dbm: float = -80.0,
     return header + gps + pcm.tobytes()
 
 
-class RateConverter:
-    """Linear interpolator from ``in_rate`` to ``out_rate``, exact ratio."""
+def _image_reject_taps(in_rate: float, out_rate: float, ntaps: int = 161) -> np.ndarray:
+    """Low-pass FIR (Kaiser, ~80 dB) that keeps only the real passband.
 
-    def __init__(self, in_rate: float, out_rate: float):
+    Linear interpolation from 12 kHz up to 48 kHz leaves copies ("images")
+    of every signal at multiples of the 12 kHz input rate.  They land inside
+    the 48 kHz decoder spectrum, where the decoder reports them as real
+    stations 12 kHz away from the dial.  This filter removes them.
+    """
+    fc = 0.46 * float(in_rate) / float(out_rate)       # cycles per output sample
+    n = np.arange(ntaps) - (ntaps - 1) / 2.0
+    h = 2.0 * fc * np.sinc(2.0 * fc * n) * np.kaiser(ntaps, 8.0)
+    return (h / h.sum()).astype(np.float32)
+
+
+class RateConverter:
+    """Linear interpolator from ``in_rate`` to ``out_rate``, exact ratio.
+
+    When up-sampling, the output is low-pass filtered to reject the
+    interpolation images (see :func:`_image_reject_taps`).  The filter adds
+    a fixed group delay of about 80 output samples (under 2 ms at 48 kHz).
+    """
+
+    def __init__(self, in_rate: float, out_rate: float, reject_images: bool = True):
         self.in_rate = float(in_rate)
         self.out_rate = float(out_rate)
         self._step = self.in_rate / self.out_rate
+        self._reject = bool(reject_images)
+        self._taps = None
+        self._tail = None
         self._buf = np.zeros(0, np.complex64)
         self._phase = 0.0
+        self._rebuild_filter()
+
+    def _rebuild_filter(self) -> None:
+        if self._reject and self.out_rate > 1.5 * self.in_rate:
+            self._taps = _image_reject_taps(self.in_rate, self.out_rate)
+            self._tail = np.zeros(len(self._taps) - 1, np.complex64)
+        else:
+            self._taps = None
+            self._tail = None
 
     def reset(self, in_rate: float | None = None) -> None:
         if in_rate is not None:
@@ -167,6 +198,7 @@ class RateConverter:
             self._step = self.in_rate / self.out_rate
         self._buf = np.zeros(0, np.complex64)
         self._phase = 0.0
+        self._rebuild_filter()
 
     def feed(self, samples: np.ndarray) -> np.ndarray:
         x = np.asarray(samples, dtype=np.complex64).reshape(-1)
@@ -183,7 +215,15 @@ class RateConverter:
             if drop:
                 self._buf = self._buf[drop:]
                 self._phase -= drop
-        return np.asarray(out, dtype=np.complex64)
+        y = np.asarray(out, dtype=np.complex64)
+        if self._taps is not None and y.size:
+            ext = np.concatenate((self._tail, y))
+            self._tail = ext[-(len(self._taps) - 1):]
+            # Real taps, so filter I and Q separately and keep float32.
+            yr = np.convolve(ext.real, self._taps, mode="valid")
+            yi = np.convolve(ext.imag, self._taps, mode="valid")
+            y = (yr + 1j * yi).astype(np.complex64)
+        return y
 
 
 class KiwiSDRSource:
@@ -267,8 +307,9 @@ class KiwiSDRSource:
         self._pending_mod.set()
 
     def _mod_cmd(self) -> str:
-        return ("SET mod=iq low_cut=%d high_cut=%d freq=%.6f"
-                % ( -IQ_CUT_HZ, IQ_CUT_HZ, self.center_freq_mhz))
+        # The KiwiSDR protocol takes the frequency in kHz, not MHz.
+        return ("SET mod=iq low_cut=%d high_cut=%d freq=%.3f"
+                % (-IQ_CUT_HZ, IQ_CUT_HZ, self.center_freq_mhz * 1000.0))
 
     def _send(self, msg: str) -> None:
         with self._ws_lock:

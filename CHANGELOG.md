@@ -10,6 +10,16 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **KiwiSDR now tunes to the right frequency.**  WS Skim told the Kiwi
+  “7.074” when it wants kilohertz (“7074”), so every slot sat near 7 kHz,
+  below the shortwave bands.  The 40 m pane showed only noise, and 30 m and
+  20 m showed nothing.  Slots now tune to their real frequency.
+
+- **KiwiSDR decodes no longer show phantom stations 12 kHz away.**  The
+  Kiwi's 12 kHz stream is stretched to 48 kHz for the decoder, which left
+  copies of every signal 12 kHz either side.  Those copies were decoded as
+  stations on the wrong frequency.  They are now filtered out.
+
 - **KiwiSDR Band Activity no longer looks over-saturated.**  Each Kiwi
   slot is about 12 kHz wide, but the decoder runs at 48 kHz, so the
   waterfall had empty skirts on either side of the real passband.  The

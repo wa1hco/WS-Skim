@@ -168,11 +168,17 @@ def test_source_connects_to_fake_kiwi_and_retunes():
         freqs = np.fft.fftfreq(len(iq), 1.0 / src.target_rate)
         peak = freqs[int(np.argmax(np.abs(spec)))]
         assert peak == pytest.approx(1000.0, abs=40.0)
+        # The KiwiSDR protocol takes kHz: 14.074 MHz is freq=14074.000.
+        # Sending MHz tunes the Kiwi to ~14 kHz and yields only noise.
+        assert any("SET mod=iq" in c and "freq=14074.000" in c.split()
+                   for c in fake.commands)
         src.retune(7.074)
         deadline = time.time() + 2
-        while time.time() < deadline and not any("freq=7.074" in c for c in fake.commands):
+        while time.time() < deadline and not any("freq=7074.000" in c for c in fake.commands):
             time.sleep(0.05)
-        assert any("SET mod=iq" in c and "freq=7.074" in c for c in fake.commands)
+        assert any("SET mod=iq" in c and "freq=7074.000" in c.split()
+                   for c in fake.commands)
+        assert not any("freq=7.074" in c or "freq=14.074" in c for c in fake.commands)
         assert any(c.startswith("SET ident_user=WS-Skim") for c in fake.commands)
         assert any(c.startswith("SET compression=0") for c in fake.commands)
         assert not any("password" in c.lower() and "secret" in c.lower() for c in fake.commands)
@@ -236,3 +242,53 @@ def test_click_to_work_ignores_kiwi_span():
         assert "band" in out["message"].lower()
     finally:
         rig.close()
+
+
+@pytest.mark.parametrize("mhz, khz", [(3.573, "3573.000"), (7.074, "7074.000"),
+                                      (10.136, "10136.000"), (14.074, "14074.000"),
+                                      (28.074, "28074.000")])
+def test_mod_command_sends_frequency_in_khz(mhz, khz):
+    cmd = KiwiSDRSource(center_freq_mhz=mhz)._mod_cmd()
+    assert f"freq={khz}" in cmd.split()
+    assert "mod=iq" in cmd
+
+
+def _tone_levels(reject: bool, tone_hz: float = 2000.0):
+    """dB at the tone and at its 12 kHz-rate image after 12 → 48 kHz."""
+    in_rate = DEFAULT_KIWI_RATE
+    n_in = int(in_rate * 2.0)
+    t = np.arange(n_in) / in_rate
+    x = (0.5 * np.exp(2j * np.pi * tone_hz * t)).astype(np.complex64)
+    conv = RateConverter(in_rate, TARGET_RATE, reject_images=reject)
+    y = np.concatenate([conv.feed(x[i:i + 4000]) for i in range(0, n_in, 4000)])
+    y = y[2000:]
+    spec = np.abs(np.fft.fft(y * np.hanning(len(y)))) + 1e-12
+    freqs = np.fft.fftfreq(len(y), 1.0 / TARGET_RATE)
+
+    def level(f):
+        return 20 * np.log10(spec[np.argmin(np.abs(freqs - f))])
+
+    # The first image of +2 kHz sits at 2 kHz - 12 kHz = -10 kHz.
+    return level(tone_hz), level(tone_hz - in_rate), level(tone_hz + in_rate)
+
+
+def test_rate_converter_rejects_interpolation_images():
+    """Regression: images 12 kHz away were decoded as real stations.
+
+    On 7.074 MHz the decoder reported FT8 messages at 7062 and 7086 kHz,
+    copies of the real signals at 7074 kHz, from a Kiwi that only passes
+    ±6 kHz.
+    """
+    tone, below, above = _tone_levels(True)
+    assert tone - below > 60.0
+    assert tone - above > 60.0
+    # Without the filter the images are only ~28 dB down, so the check is real.
+    tone0, below0, _ = _tone_levels(False)
+    assert tone0 - below0 < 35.0
+
+
+def test_rate_converter_passband_is_flat_enough_for_ft8():
+    levels = []
+    for f in (200.0, 1500.0, 3000.0, 4000.0):
+        levels.append(_tone_levels(True, f)[0])
+    assert max(levels) - min(levels) < 4.0
