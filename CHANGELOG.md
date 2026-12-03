@@ -10,6 +10,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **The KiwiSDR window lists each of the Kiwi's channels by number
+  (0–7)** and shows when another user holds one.  A channel in use by
+  the Kiwi's own web page or another program is shown with its
+  frequency and mode (for example channel 0 at 7.074 MHz USB FT8, no
+  identity), not as a free 80 m slot.  Only the remaining free
+  channels can be turned on.
+
 - **The KiwiSDR window has an AGC checkbox**, off by default, and a
   fixed manual gain used when AGC is off.  Both are remembered and
   applied to every running slot without reconnecting.

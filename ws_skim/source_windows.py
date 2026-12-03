@@ -1794,7 +1794,7 @@ def setup_kiwi_window(self, view_action):
     from .kiwi_slots import PRESET_LABELS, MAX_SLOTS, MIN_FREQ_MHZ, MAX_FREQ_MHZ
 
     win = _PanelWindow("WS Skim — KiwiSDR", view_action, self, 'kiwi_geometry')
-    win.setMinimumSize(560, 520)
+    win.setMinimumSize(620, 520)
     layout = QtWidgets.QVBoxLayout(win)
     layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(6)
@@ -1865,18 +1865,22 @@ def setup_kiwi_window(self, view_action):
     conn_form.addRow("Manual gain:", self._kiwi_gain_spin)
     layout.addWidget(conn_grp)
 
-    slots_grp = QtWidgets.QGroupBox("Receive slots")
+    slots_grp = QtWidgets.QGroupBox("Receive channels")
     grid = QtWidgets.QGridLayout(slots_grp)
     grid.setContentsMargins(8, 8, 8, 8)
     grid.setHorizontalSpacing(8)
     grid.setVerticalSpacing(4)
-    for col, title in enumerate(("On", "Band", "Centre (MHz)", "Status")):
+    for col, title in enumerate(("Ch", "On", "Band", "Centre (MHz)", "Status")):
         hdr = QtWidgets.QLabel(title)
         hdr.setStyleSheet("QLabel { color: #444444; }")
         grid.addWidget(hdr, 0, col)
     self._kiwi_slot_rows = []
     for i in range(MAX_SLOTS):
         slot = plan.slots[i]
+        chan = QtWidgets.QLabel("\u2014")
+        chan.setAlignment(QtCore.Qt.AlignCenter)
+        chan.setToolTip("The Kiwi's receive channel number (0 to 7).")
+        chan.setStyleSheet("QLabel { color: #444444; }")
         enable = QtWidgets.QCheckBox()
         enable.setChecked(slot.enabled)
         enable.setToolTip("Use this KiwiSDR receive channel.  Each enabled slot "
@@ -1902,14 +1906,17 @@ def setup_kiwi_window(self, view_action):
         freq.editingFinished.connect(lambda idx=i: _on_kiwi_slot_freq(self, idx))
         status = QtWidgets.QLabel("Off")
         status.setWordWrap(True)
-        status.setMinimumWidth(180)
-        grid.addWidget(enable, i + 1, 0)
-        grid.addWidget(preset, i + 1, 1)
-        grid.addWidget(freq, i + 1, 2)
-        grid.addWidget(status, i + 1, 3)
+        status.setMinimumWidth(200)
+        grid.addWidget(chan, i + 1, 0)
+        grid.addWidget(enable, i + 1, 1)
+        grid.addWidget(preset, i + 1, 2)
+        grid.addWidget(freq, i + 1, 3)
+        grid.addWidget(status, i + 1, 4)
         self._kiwi_slot_rows.append({
-            "enable": enable, "preset": preset, "freq": freq, "status": status,
+            "chan": chan, "enable": enable, "preset": preset, "freq": freq,
+            "status": status,
         })
+
     layout.addWidget(slots_grp)
     self._kiwi_status_val = QtWidgets.QLabel("")
     self._kiwi_status_val.setWordWrap(True)
@@ -1919,14 +1926,32 @@ def setup_kiwi_window(self, view_action):
     _sync_kiwi_slot_rows(self)
 
 
+def _kiwi_slot_index_for_row(self, index: int) -> int | None:
+    """The plan slot behind a window row, or None if the row is not ours to change."""
+    plan = getattr(self, "_kiwi_plan", None)
+    if plan is None or index < 0:
+        return None
+    rows = plan.channel_rows()
+    if index >= len(rows) or rows[index].kind == "other":
+        return None
+    return rows[index].slot_index
+
+
 def _on_kiwi_slot_enable(self, index: int) -> None:
     from .runtime import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
     if plan is None or not rows:
         return
+    slot_index = _kiwi_slot_index_for_row(self, index)
+    if slot_index is None:
+        rows[index]["enable"].blockSignals(True)
+        rows[index]["enable"].setChecked(False)
+        rows[index]["enable"].blockSignals(False)
+        _sync_kiwi_slot_rows(self)
+        return
     wanted = rows[index]["enable"].isChecked()
-    if not plan.set_enabled(index, wanted):
+    if not plan.set_enabled(slot_index, wanted):
         # Refused: the Kiwi has no free channel.  The row's status says why.
         rows[index]["enable"].blockSignals(True)
         rows[index]["enable"].setChecked(False)
@@ -1942,12 +1967,13 @@ def _on_kiwi_slot_preset(self, index: int, label: str) -> None:
     from .runtime import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
-    if plan is None or not rows or label == CUSTOM_LABEL:
+    slot_index = _kiwi_slot_index_for_row(self, index)
+    if plan is None or not rows or slot_index is None or label == CUSTOM_LABEL:
         return
-    plan.set_preset(index, label)
+    plan.set_preset(slot_index, label)
     row = rows[index]
     row["freq"].blockSignals(True)
-    row["freq"].setValue(plan.slots[index].freq_mhz)
+    row["freq"].setValue(plan.slots[slot_index].freq_mhz)
     row["freq"].blockSignals(False)
     _save_kiwi_plan(self, plan)
     if getattr(self, "source_mode", "") == "kiwi":
@@ -1959,17 +1985,18 @@ def _on_kiwi_slot_freq(self, index: int) -> None:
     from .runtime import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
-    if plan is None or not rows:
+    slot_index = _kiwi_slot_index_for_row(self, index)
+    if plan is None or not rows or slot_index is None:
         return
     value = rows[index]["freq"].value()
-    ok = plan.set_freq_mhz(index, value)
+    ok = plan.set_freq_mhz(slot_index, value)
     if not ok:
         rows[index]["freq"].blockSignals(True)
-        rows[index]["freq"].setValue(plan.slots[index].freq_mhz)
+        rows[index]["freq"].setValue(plan.slots[slot_index].freq_mhz)
         rows[index]["freq"].blockSignals(False)
     else:
         rows[index]["preset"].blockSignals(True)
-        rows[index]["preset"].setCurrentText(plan.slots[index].preset_label())
+        rows[index]["preset"].setCurrentText(plan.slots[slot_index].preset_label())
         rows[index]["preset"].blockSignals(False)
     _save_kiwi_plan(self, plan)
     if ok and getattr(self, "source_mode", "") == "kiwi":
@@ -2045,21 +2072,49 @@ def _sync_kiwi_slot_rows(self) -> None:
             gain.setValue(int(plan.man_gain))
             gain.blockSignals(False)
         gain.setEnabled(not bool(plan.agc))
+    views = plan.channel_rows()
     for i, row in enumerate(rows):
-        visible = i < plan.users_max
+        visible = i < len(views)
         for w in row.values():
             w.setVisible(visible)
         if not visible:
             continue
-        slot = plan.slots[i]
-        if row["enable"].isChecked() != slot.enabled:
+        view = views[i]
+        chan = row.get("chan")
+        if chan is not None:
+            chan.setText(view.channel_label())
+            if view.channel is None:
+                chan.setToolTip(
+                    "The Kiwi assigns a channel number when the slot connects.  "
+                    "It is shown once the users list has been read.")
+            else:
+                chan.setToolTip(
+                    "Kiwi receive channel %d (channels are numbered 0 to %d)."
+                    % (view.channel, plan.users_max - 1))
+        if view.kind == "other":
             row["enable"].blockSignals(True)
-            row["enable"].setChecked(slot.enabled)
+            row["enable"].setChecked(False)
             row["enable"].blockSignals(False)
-        # A slot that is off cannot be turned on while the Kiwi is full.
-        can_turn_on = slot.enabled or plan.free_slots() > 0
-        row["enable"].setEnabled(can_turn_on)
-        if slot.enabled:
+            row["enable"].setEnabled(False)
+            row["enable"].setToolTip(
+                "This channel is in use by another user, including the Kiwi's "
+                "own web page.  " + plan.load_text())
+            row["preset"].setVisible(False)
+            row["freq"].setVisible(False)
+            row["status"].setText(view.other_status())
+            row["status"].setStyleSheet("QLabel { color: #8b1a1a; }")
+            continue
+        row["preset"].setVisible(True)
+        row["freq"].setVisible(True)
+        slot = plan.slots[view.slot_index] if view.slot_index is not None else None
+        enabled = bool(slot and slot.enabled)
+        if row["enable"].isChecked() != enabled:
+            row["enable"].blockSignals(True)
+            row["enable"].setChecked(enabled)
+            row["enable"].blockSignals(False)
+        can_turn_on = enabled or view.kind == "free" or plan.free_slots() > 0
+        row["enable"].setEnabled(can_turn_on and view.slot_index is not None)
+        if enabled:
             row["enable"].setToolTip("Use this KiwiSDR receive channel.  Untick to free it.")
         elif not can_turn_on:
             row["enable"].setToolTip(
@@ -2068,26 +2123,32 @@ def _sync_kiwi_slot_rows(self) -> None:
         else:
             row["enable"].setToolTip(
                 "Use this KiwiSDR receive channel.  " + plan.load_text())
-        label = slot.preset_label()
-        if row["preset"].currentText() != label:
-            row["preset"].blockSignals(True)
-            row["preset"].setCurrentText(label)
-            row["preset"].blockSignals(False)
-        if not row["freq"].hasFocus() and abs(row["freq"].value() - slot.freq_mhz) > 1e-9:
-            row["freq"].blockSignals(True)
-            row["freq"].setValue(slot.freq_mhz)
-            row["freq"].blockSignals(False)
-        text = slot.message or (
-            "Receiving" if slot.status == "receiving" else
-            "Connecting" if slot.status == "connecting" else
-            "Off" if slot.status == "off" else slot.status
-        )
-        row["status"].setText(text)
-        if slot.status == "error" or slot.message:
-            row["status"].setStyleSheet("QLabel { color: #8b1a1a; }")
-        elif slot.status == "receiving":
-            row["status"].setStyleSheet("QLabel { color: #1a6b1a; }")
+        if slot is not None:
+            label = slot.preset_label()
+            if row["preset"].currentText() != label:
+                row["preset"].blockSignals(True)
+                row["preset"].setCurrentText(label)
+                row["preset"].blockSignals(False)
+            if not row["freq"].hasFocus() and abs(row["freq"].value() - slot.freq_mhz) > 1e-9:
+                row["freq"].blockSignals(True)
+                row["freq"].setValue(slot.freq_mhz)
+                row["freq"].blockSignals(False)
+            text_status = slot.message or (
+                "Receiving" if slot.status == "receiving" else
+                "Connecting" if slot.status == "connecting" else
+                "Free" if view.kind == "free" else
+                "Off" if slot.status == "off" else slot.status
+            )
+            row["status"].setText(text_status)
+            if slot.status == "error" or slot.message:
+                row["status"].setStyleSheet("QLabel { color: #8b1a1a; }")
+            elif slot.status == "receiving":
+                row["status"].setStyleSheet("QLabel { color: #1a6b1a; }")
+            else:
+                row["status"].setStyleSheet("QLabel { color: #444444; }")
         else:
+            row["enable"].setEnabled(False)
+            row["status"].setText("Free")
             row["status"].setStyleSheet("QLabel { color: #444444; }")
 
 

@@ -386,13 +386,20 @@ def _kiwi_sources(self) -> dict:
     return srcs
 
 
+def _refresh_kiwi_occupancy(plan, timeout: float = 1.5) -> None:
+    """Read /status and /users (both read-only; neither takes a channel)."""
+    from .kiwi_slots import fetch_kiwi_status, fetch_kiwi_users
+    info = fetch_kiwi_status(plan.host, plan.port, timeout=timeout)
+    if info:
+        plan.apply_status(info)
+    users = fetch_kiwi_users(plan.host, plan.port, timeout=timeout)
+    if users is not None:
+        plan.apply_users(users)
+
+
 def _refresh_kiwi_users_max(self, plan) -> None:
-    """Read users_max and users from the Kiwi status page.  Does not occupy a slot."""
-    from .kiwi_slots import fetch_kiwi_status
-    info = fetch_kiwi_status(plan.host, plan.port, timeout=1.5)
-    if not info:
-        return
-    plan.apply_status(info)
+    """Read users_max, users and the per-channel list.  Does not occupy a slot."""
+    _refresh_kiwi_occupancy(plan, timeout=1.5)
     _save_kiwi_plan(self, plan)
 
 
@@ -410,11 +417,9 @@ def _kiwi_poll_if_due(self, interval: float = 5.0) -> None:
     host, port = plan.host, plan.port
 
     def work():
-        from .kiwi_slots import fetch_kiwi_status
         try:
-            info = fetch_kiwi_status(host, port, timeout=2.0)
-            if info and plan.host == host and plan.port == port:
-                plan.apply_status(info)
+            if plan.host == host and plan.port == port:
+                _refresh_kiwi_occupancy(plan, timeout=2.0)
         except Exception:
             logger.debug("kiwi status poll failed", exc_info=True)
         finally:

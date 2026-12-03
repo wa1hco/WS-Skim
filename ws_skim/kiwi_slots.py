@@ -14,9 +14,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Plan for KiwiSDR receive slots: enable, band and mode, frequency.
 
-The KiwiSDR window shows one row per slot, up to the Kiwi's users_max
-(8 on a KiwiSDR 2 in the usual 8-channel mode).  This module is that
-window's model.  It has no Qt dependency and does not talk to the radio.
+The KiwiSDR window shows one row per Kiwi receive channel, numbered
+0 to users_max-1 (8 on a KiwiSDR 2 in the usual 8-channel mode).  A
+channel held by someone else — a browser tab, the Kiwi's own web page,
+or another program — is shown with its frequency and mode, not as a
+free Skim slot.  This module is that window's model.  It has no Qt
+dependency and does not talk to the radio.
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ from .kiwi_source import (
     DEFAULT_HOST,
     DEFAULT_MAN_GAIN,
     DEFAULT_PORT,
+    IDENT_USER,
     clamp_man_gain,
 )
 
@@ -125,6 +129,13 @@ __all__ = (
     "preset_for_freq",
     "parse_kiwi_status",
     "fetch_kiwi_status",
+    "KiwiUser",
+    "ChannelRow",
+    "parse_kiwi_users",
+    "fetch_kiwi_users",
+    "format_channel_mhz",
+    "format_channel_mode",
+    "ident_phrase",
 )
 
 
@@ -251,6 +262,9 @@ class KiwiSlotPlan:
     #: Everyone on the Kiwi now (browser tabs, other programs and WS Skim),
     #: from its /status page; None until it has been read.
     users: int | None = None
+    #: Per-channel occupancy from the Kiwi's /users page (local network
+    #: only); None until it has been read.  Not saved.
+    occupancy: list["KiwiUser"] | None = None
 
     def __post_init__(self) -> None:
         self.host = (self.host or DEFAULT_HOST).strip() or DEFAULT_HOST
@@ -293,6 +307,8 @@ class KiwiSlotPlan:
 
     def others(self) -> int:
         """Channels used by someone other than WS Skim (0 if unknown)."""
+        if self.occupancy is not None:
+            return sum(1 for row in self.channel_rows() if row.kind == "other")
         if self.users is None:
             return 0
         return max(0, self.users - self.live_count())
@@ -303,6 +319,8 @@ class KiwiSlotPlan:
 
     def free_slots(self) -> int:
         """Slots that can still be turned on."""
+        if self.occupancy is not None:
+            return sum(1 for row in self.channel_rows() if row.kind == "free")
         return max(0, self.capacity() - len(self.enabled_indices()))
 
     def load_text(self) -> str:
@@ -408,6 +426,29 @@ class KiwiSlotPlan:
         if "users" in info:
             self.set_users(info["users"])
 
+    def apply_users(self, users: list["KiwiUser"] | None) -> None:
+        """Take the per-channel list from :func:`parse_kiwi_users`.
+
+        ``None`` means the list could not be read (it is local-network only).
+        An empty list, or a list of free channels, clears earlier occupancy.
+        """
+        if users is None:
+            self.occupancy = None
+            return
+        occ = [u for u in users if 0 <= int(u.channel) < MAX_SLOTS]
+        occ.sort(key=lambda u: u.channel)
+        self.occupancy = occ
+        if occ:
+            indices = [u.channel for u in occ]
+            # A complete 0..n-1 list is the Kiwi's channel count.
+            n = max(indices) + 1
+            if indices == list(range(n)):
+                self.set_users_max(n)
+            # Prefer the Kiwi's own /status count when we have it; otherwise
+            # count occupied entries so capacity still works from /users alone.
+            if self.users is None:
+                self.set_users(sum(1 for u in occ if u.occupied))
+
     def mark_connecting(self, index: int) -> None:
         slot = self._slot(index)
         if slot is None:
@@ -435,6 +476,112 @@ class KiwiSlotPlan:
             return
         slot.status = "error"
         slot.message = message or "The KiwiSDR could not be reached."
+
+    def channel_rows(self) -> list["ChannelRow"]:
+        """One display row per Kiwi channel, when occupancy is known.
+
+        Without a users list the rows follow this plan's slots and the
+        channel number is unknown (the Kiwi assigns a channel only when
+        a slot connects).
+        """
+        if self.occupancy is None:
+            rows = []
+            for i, slot in enumerate(self.visible_slots()):
+                kind = "ours" if slot.enabled else "free"
+                rows.append(ChannelRow(
+                    channel=None,
+                    kind=kind,
+                    slot_index=i,
+                    freq_mhz=slot.freq_mhz,
+                    mode=slot.mode,
+                    extension="",
+                    ident=IDENT_USER if slot.enabled else "",
+                ))
+            return rows
+        n = self.users_max
+        by_ch = {u.channel: u for u in self.occupancy if 0 <= u.channel < n}
+        rows: list[ChannelRow] = [ChannelRow(channel=i, kind="free") for i in range(n)]
+        # Every enabled slot will hold (or already holds) a channel, including
+        # one just ticked that has not appeared in /users yet.
+        live = [(i, s) for i, s in enumerate(self.visible_slots()) if s.enabled]
+        used_slots: set[int] = set()
+
+        def take_slot(user: "KiwiUser", slots: list[tuple[int, KiwiSlot]]) -> int | None:
+            # Prefer a live slot at the same frequency; ident is only a hint.
+            best_i = None
+            best_gap = 0.001  # 1 kHz
+            for idx, (si, slot) in enumerate(list(slots)):
+                if slot.freq_mhz is None or user.freq_mhz is None:
+                    continue
+                gap = abs(float(slot.freq_mhz) - float(user.freq_mhz))
+                if gap <= best_gap:
+                    best_gap, best_i = gap, idx
+            if best_i is None:
+                return None
+            si, _slot = slots.pop(best_i)
+            used_slots.add(si)
+            return si
+
+        ours_pool = list(live)
+        # First: occupied channels whose ident is WS-Skim and freq matches.
+        for ch, user in list(by_ch.items()):
+            if not user.occupied:
+                continue
+            if not _ident_is_ours(user.ident):
+                continue
+            si = take_slot(user, ours_pool)
+            if si is None:
+                continue
+            rows[ch] = ChannelRow(
+                channel=ch, kind="ours", slot_index=si,
+                freq_mhz=user.freq_mhz, mode=user.mode,
+                extension=user.extension, ident=user.ident,
+            )
+        # Remaining occupied channels: match leftover live slots by frequency,
+        # otherwise they belong to someone else.
+        for ch, user in list(by_ch.items()):
+            if not user.occupied or rows[ch].kind == "ours":
+                continue
+            si = take_slot(user, ours_pool)
+            if si is not None:
+                rows[ch] = ChannelRow(
+                    channel=ch, kind="ours", slot_index=si,
+                    freq_mhz=user.freq_mhz, mode=user.mode,
+                    extension=user.extension, ident=user.ident,
+                )
+            else:
+                rows[ch] = ChannelRow(
+                    channel=ch, kind="other", slot_index=None,
+                    freq_mhz=user.freq_mhz, mode=user.mode,
+                    extension=user.extension, ident=user.ident,
+                )
+        # Live slots the users list has not shown yet (still connecting)
+        # sit on the lowest free channels so the free count is honest.
+        for si, slot in ours_pool:
+            for row in rows:
+                if row.kind == "free":
+                    rows[row.channel] = ChannelRow(
+                        channel=row.channel, kind="ours", slot_index=si,
+                        freq_mhz=slot.freq_mhz, mode=slot.mode,
+                        extension="", ident=IDENT_USER,
+                    )
+                    used_slots.add(si)
+                    break
+        # Unused saved slot settings fill the remaining free rows as
+        # suggestions the operator can enable — never on a taken channel.
+        unused = [i for i, s in enumerate(self.visible_slots())
+                  if i not in used_slots and not s.enabled]
+        for row in list(rows):
+            if row.kind != "free" or not unused:
+                continue
+            si = unused.pop(0)
+            slot = self.slots[si]
+            rows[row.channel] = ChannelRow(
+                channel=row.channel, kind="free", slot_index=si,
+                freq_mhz=slot.freq_mhz, mode=slot.mode,
+                extension="", ident="",
+            )
+        return rows
 
     def enabled_indices(self) -> list[int]:
         return [i for i, s in enumerate(self.visible_slots()) if s.enabled]
@@ -560,3 +707,176 @@ def fetch_kiwi_status(host: str, port: int, timeout: float = 2.0) -> dict:
             return parse_kiwi_status(resp.read().decode("utf-8", "replace"))
     except Exception:
         return {}
+
+
+@dataclass(frozen=True)
+class KiwiUser:
+    """One entry from the Kiwi's ``/users`` list (a receive channel)."""
+
+    channel: int
+    occupied: bool
+    ident: str = ""
+    freq_mhz: float | None = None
+    mode: str = ""
+    extension: str = ""
+
+
+@dataclass(frozen=True)
+class ChannelRow:
+    """One row in the KiwiSDR window: a Kiwi channel, and who holds it."""
+
+    channel: int | None
+    kind: str  # "ours" | "other" | "free"
+    slot_index: int | None = None
+    freq_mhz: float | None = None
+    mode: str = ""
+    extension: str = ""
+    ident: str = ""
+
+    def channel_label(self) -> str:
+        """The Kiwi channel number, or an em-dash if it is not yet known."""
+        if self.channel is None:
+            return "\u2014"
+        return str(int(self.channel))
+
+    def other_status(self) -> str:
+        """Status text for a channel someone else holds."""
+        parts = ["In use by others"]
+        detail = []
+        if self.freq_mhz is not None:
+            detail.append(format_channel_mhz(self.freq_mhz))
+        mode = format_channel_mode(self.mode, self.extension)
+        if mode:
+            detail.append(mode)
+        if detail:
+            parts.append("\u2014 " + " ".join(detail))
+        parts.append(", " + ident_phrase(self.ident))
+        return "".join(parts)
+
+
+def _ident_is_ours(ident: str) -> bool:
+    return (ident or "").strip().lower() == IDENT_USER.lower()
+
+
+def ident_phrase(ident: str) -> str:
+    """A short identity for the window: the name, or ``no identity``."""
+    text = (ident or "").strip()
+    if not text or text.lower() in ("(no identity)", "no identity"):
+        return "no identity"
+    return text
+
+
+def format_channel_mhz(freq_mhz: float) -> str:
+    """Format a channel centre, dropping trailing zeros: ``7.074 MHz``."""
+    try:
+        value = float(freq_mhz)
+    except (TypeError, ValueError):
+        return ""
+    text = ("%.6f" % value).rstrip("0").rstrip(".")
+    return text + " MHz"
+
+
+def format_channel_mode(mode: str, extension: str = "") -> str:
+    """``USB FT8`` from a Kiwi mode and optional extension name."""
+    parts = []
+    if mode:
+        parts.append(str(mode).strip().upper())
+    ext = (extension or "").strip()
+    if ext:
+        parts.append(ext)
+    return " ".join(parts)
+
+
+def _freq_to_mhz(value) -> float | None:
+    """Accept Hz (usual), kHz, or MHz from a /users ``f`` field."""
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    if f >= 1e5:          # 100 kHz expressed in Hz, e.g. 7074000
+        return f / 1e6
+    if f >= 100:          # kHz, e.g. 7074
+        return f / 1e3
+    return f
+
+
+def _unquote_user_field(value) -> str:
+    from urllib.parse import unquote
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    try:
+        return unquote(text)
+    except Exception:
+        return text
+
+
+def parse_kiwi_users(text: str) -> list[KiwiUser] | None:
+    """Read the Kiwi ``/users`` JSON array.
+
+    Each element is ``{"i": N, ...}``.  A free channel has only ``i``.
+    An occupied channel has ``n`` (ident), ``f`` (Hz), ``m`` (mode) and
+    optionally ``e`` (extension, e.g. FT8).  The ``a`` (IP) field is
+    ignored and never stored.  Returns ``None`` when the body is not a
+    users list (the page is local-network only).
+    """
+    import json
+    raw = (text or "").strip()
+    if not raw or raw[0] not in "[ {":
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if isinstance(data, dict):
+        data = data.get("users") or data.get("channels") or []
+    if not isinstance(data, list):
+        return None
+    out: list[KiwiUser] = []
+    seen: set[int] = set()
+    for item in data:
+        if not isinstance(item, dict) or "i" not in item:
+            continue
+        try:
+            channel = int(item["i"])
+        except (TypeError, ValueError):
+            continue
+        if channel < 0 or channel >= MAX_SLOTS or channel in seen:
+            continue
+        seen.add(channel)
+        occupied = any(k in item and k != "i" for k in item)
+        # A channel with only {"i": N} is free; any other field means in use.
+        # Some firmwares still send n="" and f=0 for a free slot.
+        if occupied:
+            freq = _freq_to_mhz(item["f"]) if "f" in item else None
+            if freq is None and not _unquote_user_field(item.get("n")) and not item.get("m"):
+                occupied = False
+        else:
+            freq = None
+        out.append(KiwiUser(
+            channel=channel,
+            occupied=occupied,
+            ident=_unquote_user_field(item.get("n")) if occupied else "",
+            freq_mhz=freq if occupied else None,
+            mode=_unquote_user_field(item.get("m")) if occupied else "",
+            extension=_unquote_user_field(item.get("e")) if occupied else "",
+        ))
+    out.sort(key=lambda u: u.channel)
+    return out
+
+
+def fetch_kiwi_users(host: str, port: int, timeout: float = 2.0) -> list[KiwiUser] | None:
+    """Read the Kiwi's ``/users`` page (local network only, read-only).
+
+    Returns ``None`` when the Kiwi cannot be reached or the page is not
+    served to this client.  Does not occupy a channel.
+    """
+    from urllib.request import urlopen
+    try:
+        with urlopen(f"http://{host}:{int(port)}/users", timeout=timeout) as resp:
+            body = resp.read().decode("utf-8", "replace")
+    except Exception:
+        return None
+    return parse_kiwi_users(body)
