@@ -938,8 +938,6 @@ def build_window(self, view_action):
     layout = QtWidgets.QVBoxLayout(win)
     layout.setContentsMargins(4, 4, 4, 4)
 
-    status = QtWidgets.QLabel("Waiting for the radio…")
-    layout.addWidget(status)
     top = QtWidgets.QHBoxLayout()
     wf_cb = QtWidgets.QCheckBox("Waterfall")
     wf_cb.setToolTip("Show the real signals across the receiver's whole span, "
@@ -987,18 +985,15 @@ def build_window(self, view_action):
     layout.addLayout(top)
 
     plot, img, markers = _make_plot()
+    status = QtWidgets.QLabel("Waiting for the radio…")
     # Tuner 2 (RSPduo): its own pane below, on the same UTC time axis.
     plot2, img2, markers2 = _make_plot(time_label=False)
-    pane2_box = QtWidgets.QWidget()
-    p2l = QtWidgets.QVBoxLayout(pane2_box)
-    p2l.setContentsMargins(0, 2, 0, 0)
-    p2l.setSpacing(2)
     status2 = QtWidgets.QLabel("Tuner 2")
-    p2l.addWidget(status2)
-    p2l.addWidget(plot2, stretch=1)
+    pane1_box = _stack_pane(plot, status)
+    pane2_box = _stack_pane(plot2, status2)
     splitter = QtWidgets.QSplitter(QtCore.Qt.Vertical)
     splitter.setChildrenCollapsible(False)
-    splitter.addWidget(plot)
+    splitter.addWidget(pane1_box)
     splitter.addWidget(pane2_box)
     pane2_box.hide()
     state = s.value(SPLITTER_KEY)
@@ -1188,6 +1183,24 @@ def _hook_kiwi_drag(pane) -> None:
     vb.sigRangeChangedManually.connect(lambda *_a: timer.start())
 
 
+def _stack_pane(plot, status):
+    """One splitter row: the waterfall, with its description line underneath.
+
+    The line used to sit at the top of each extra pane, which made it look
+    like the caption of the waterfall above and left the bottom waterfall
+    with nothing under it.
+    """
+    box = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(2)
+    lay.addWidget(plot, stretch=1)
+    status.setSizePolicy(QtWidgets.QSizePolicy.Preferred,
+                         QtWidgets.QSizePolicy.Fixed)
+    lay.addWidget(status)
+    return box
+
+
 def _make_plot(time_label: bool = True):
     """One waterfall pane: ``(PlotWidget, ImageItem, MarkersItem)``."""
     axis = QuarterMinuteAxis()
@@ -1349,13 +1362,8 @@ def _ensure_kiwi_panes(win, n: int) -> list:
     span_s = win._ba_spin.value() * 60.0
     while len(extras) < n:
         plot, img, markers = _make_plot(time_label=False)
-        box = QtWidgets.QWidget()
-        lay = QtWidgets.QVBoxLayout(box)
-        lay.setContentsMargins(0, 2, 0, 0)
-        lay.setSpacing(2)
         status = QtWidgets.QLabel("KiwiSDR")
-        lay.addWidget(status)
-        lay.addWidget(plot, stretch=1)
+        box = _stack_pane(plot, status)
         splitter.addWidget(box)
         wf = BandWaterfall(span_s)
         pane = _Pane(win, plot, img, markers, wf, status, box)

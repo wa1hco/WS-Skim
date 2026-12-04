@@ -28,6 +28,12 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **The bottom Band Activity waterfall had no description line under
+  it.**  Each pane's band and status line sat at the top of its box,
+  so it looked like the caption of the waterfall above, and the last
+  waterfall had nothing beneath it.  The line now sits under its own
+  waterfall, including the last.
+
 - **The roster window can stay on "no decodes yet…" even while Skim is
   decoding.**  The page only listened for large live updates over
   EventSource; the connection could show as live while the table never

@@ -750,3 +750,67 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
     _eng2, win2, _ = _window(qapp, monkeypatch, settings, source_mode="kiwi")
     assert win2._ba_noise_slider.value() == 65
     assert ba._noise_shade(win2) == pytest.approx(0.65)
+
+
+def _kiwi_slot_views(eng, n):
+    """``n`` enabled Kiwi slots: the first is the main pane, the rest extras."""
+    from types import SimpleNamespace
+    freqs = (3.573, 7.074, 10.136, 14.074, 18.100, 21.074, 24.915)
+    views = [(0, eng, freqs[0])]
+    for i in range(1, n):
+        slot = SimpleNamespace(rx_id=10 + i, center_freq_mhz=freqs[i])
+        views.append((i, slot, freqs[i]))
+    return views
+
+
+def _visible_activity_panes(win):
+    out = [win]
+    p2 = getattr(win, "_ba_pane2", None)
+    if p2 is not None and not p2._ba_box.isHidden():
+        out.append(p2)
+    for pane in getattr(win, "_ba_kiwi_panes", None) or []:
+        if not pane._ba_box.isHidden():
+            out.append(pane)
+    return out
+
+
+def test_every_waterfall_has_a_description_line_below_it(qapp, monkeypatch):
+    """Each pane's band/status line must sit under its own waterfall,
+    including the last, at a range of window sizes and pane counts.
+
+    The line used to be at the top of each extra pane, so it looked
+    like the caption of the waterfall above, and the bottom waterfall
+    had nothing beneath it.
+    """
+    from PyQt5 import QtCore
+
+    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
+    sizes = ((800, 600), (1000, 900), (700, 500))
+    for n in (1, 3, 7):
+        views = _kiwi_slot_views(eng, n)
+        monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main, v=views: v)
+        ba._sync_kiwi_panes(eng, win)
+        for width, height in sizes:
+            win.setMinimumSize(0, 0)
+            win.resize(width, height)
+            win.show()
+            qapp.processEvents()
+            ba.redraw(win, now=T0 + 30)
+            qapp.processEvents()
+            panes = _visible_activity_panes(win)
+            assert len(panes) == n
+            wr = QtCore.QRect(0, 0, win.width(), win.height())
+            for i, pane in enumerate(panes):
+                lab, plot = pane._ba_status, pane._ba_plot
+                assert lab.isVisible()
+                assert lab.height() > 0, f"pane {i}/{n} label has no height at {width}x{height}"
+                lt = lab.mapTo(win, QtCore.QPoint(0, 0))
+                lb = lab.mapTo(win, QtCore.QPoint(max(lab.width() - 1, 0),
+                                                  max(lab.height() - 1, 0)))
+                pb = plot.mapTo(win, QtCore.QPoint(0, plot.height()))
+                assert wr.contains(lt) and wr.contains(lb), (
+                    f"pane {i}/{n} label not inside the window at {width}x{height} "
+                    f"(actual {win.width()}x{win.height()}): "
+                    f"{lt.x()},{lt.y()}–{lb.x()},{lb.y()}")
+                assert lt.y() >= pb.y() - 1, (
+                    f"pane {i}/{n} label is not below its waterfall at {width}x{height}")
