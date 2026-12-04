@@ -92,7 +92,7 @@ def test_badge_unconfirmed_when_log_says_not_confirmed():
     store = _store([_qso("JA1ABC", band="20m", grid="PM95", confirmed=False)])
     # A different Japanese station on 20m: place is worked, not confirmed.
     v = rules.classify(store, "JA2XYZ", "20m", "FT8", "PM95")
-    assert v.chase == "unconfirmed" and v.need_label == ""
+    assert v.chase == "unconfirmed" and v.need_label == "DXCC"
     assert not v.is_dupe  # still needed
     assert "not confirmed" in v.need_reason
 
@@ -201,3 +201,41 @@ def test_roster_json_shape_and_one_row_per_station(tmp_path):
 ])
 def test_rr73_is_never_a_grid(msg, grid):
     assert interpret(msg)[3] == grid
+
+
+def test_roster_badge_case_tells_needed_from_unconfirmed():
+    """Unconfirmed badges must differ in text, not only colour (colour blindness)."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    js = (Path(__file__).resolve().parents[1] / "ws_skim/roster/static/roster.js").read_text()
+    start = js.index("function rosChase(")
+    end = js.index("\nfunction ", start + 1)
+    script = (
+        "const esc=s=>String(s);const escAttr=s=>String(s);\n" + js[start:end] + "\n"
+        "console.log(JSON.stringify(["
+        "rosChase({chase:'unconfirmed',need_label:'DXCC'}),"
+        "rosChase({chase:'needed',need_label:'grid'}),"
+        "rosChase({chase:'unconfirmed',need_label:''})]));"
+    )
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True,
+                                    text=True, check=True).stdout)
+    assert ">dxcc<" in out[0] and "badge unconfirmed" in out[0]
+    assert ">GRID<" in out[1] and "badge needed" in out[1]
+    assert ">unconfirmed<" in out[2]
+
+
+def test_unconfirmed_grid_keeps_its_kind_label():
+    items = operating_checklist()
+    items["grid"] = {"enabled": True, "scope": "overall"}
+    items["dxcc"] = {"enabled": False, "scope": "band"}
+    rules = ChecklistRules(items, cty=_cty(), log_label="the log", count_unconfirmed=True)
+    store = _store([_qso("W1AW", grid="FN42", confirmed=False)])
+    v = rules.classify(store, "K1ABC", "20m", "FT8", "FN42")
+    assert v.chase == "unconfirmed" and v.need_label == "grid"
+    assert "FN42" in v.need_reason

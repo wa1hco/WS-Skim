@@ -65,7 +65,6 @@ let _rosColsBuilt = false;
 let _state = null;
 
 function rosCall(c) {
-  const labeled = String((c && c.need_label) || "").trim() !== "";
   const badges =
     (c.is_calling_us ? '<span class="badge callus">us</span>' : "") +
     rosChase(c);
@@ -79,7 +78,11 @@ function rosChase(c) {
   if (!c || (c.chase !== "unconfirmed" && c.chase !== "needed")) return "";
   const open = c.chase === "unconfirmed";
   const tip = c.need_reason || (open ? "Worked but not confirmed." : "Not in the log yet.");
-  const word = open ? "unconfirmed" : (String(c.need_label || "").trim() || "needed");
+  // Colour alone must not carry the meaning (red-green colour blindness):
+  // UPPER case = needed (never worked), lower case = worked, not confirmed.
+  const label = String(c.need_label || "").trim();
+  const word = open ? (label ? label.toLowerCase() : "unconfirmed")
+                    : (label ? label.toUpperCase() : "needed");
   const cls = open ? "unconfirmed" : "needed";
   return '<span class="badge ' + cls + '" title="' + escAttr(tip) + '">' + esc(word) + "</span>";
 }

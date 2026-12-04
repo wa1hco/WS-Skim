@@ -28,6 +28,11 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **The roster's yellow unconfirmed badge now says what is unconfirmed**,
+  in lower case: grid, state, dxcc.  A needed (never worked) badge is
+  in upper case: GRID, STATE, DXCC.  The two differ without relying on
+  colour.  Hover still gives the full sentence.
+
 - **The bottom Band Activity waterfall had no description line under
   it.**  Each pane's band and status line sat at the top of its box,
   so it looked like the caption of the waterfall above, and the last

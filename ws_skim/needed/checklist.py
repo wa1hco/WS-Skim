@@ -592,6 +592,7 @@ class ChecklistRules:
         checked = 0
         needs: list[tuple[str, str, str]] = []
         first_open = None
+        open_kind = ""
         saw_same = False
         saw_confirmed = False
         quiet = _known_nonconfirmer(idx, call_u)
@@ -608,6 +609,7 @@ class ChecklistRules:
                 needs.append((kind, hit[1], hit[2]))
             elif tag == "unconfirmed" and first_open is None:
                 first_open = hit[1]
+                open_kind = kind
             elif tag == "same":
                 saw_same = True
                 worked_notes.append(hit[1])
@@ -641,6 +643,7 @@ class ChecklistRules:
                 need_reason=_with_uncertain(first_open, uncertain),
                 points=1,
                 chase="unconfirmed",
+                need_label=NEED_LABEL.get(open_kind, ""),
             )
         if checked and not worked_notes and len(unknowns) + len(uncertain) >= checked:
             if uncertain:
