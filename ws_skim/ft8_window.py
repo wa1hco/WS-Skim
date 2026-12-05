@@ -516,6 +516,8 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
         same = msk144_band_for(getattr(self, "calling_freq_mhz", None))
         if same is not None:
             _SETTINGS.setValue("calling_freq_mhz", same)
+            from .receiver_context import save_band
+            save_band(getattr(self, "source_mode", "idle"), "MSK144", same)
     self.set_mode(mode)
     _SETTINGS.setValue("mode", mode)
     _sync_mode_checks(self, (mode,))

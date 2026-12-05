@@ -10,6 +10,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **Every receiver stays selectable on every band, and each one goes
+  back to where you left it.**  Before, the band you were on greyed
+  out receivers that could not tune it, so Flex Radio vanished from
+  the File menu on 2 m and 1¼ m.  Now the menu never greys a receiver.
+  Each name says what it covers in the current Mode, for example
+  "Flex Radio (HF, 6 m)", "KiwiSDR (HF)" or "USRP B210 (6 m and up)",
+  and the text follows the Mode menu.  Picking a receiver fills the Band
+  pulldown with only the bands it can reach and returns to the band you
+  last used with it (remembered per receiver and per Mode; a receiver you
+  have not used yet stays on your current band if it reaches it, else
+  its first band).  The KiwiSDR keeps its channel frequencies as before.
+  If a Mode change leaves the receiver without your band (for example
+  Flex Radio on 20 m switched to MSK144), WS Skim moves to a band it can
+  reach and says so in the status line, in words.
+
 - **The KiwiSDR window lists each of the Kiwi's channels by number
   (0–7)** and shows when another user holds one.  A channel in use by
   the Kiwi's own web page or another program is shown with its

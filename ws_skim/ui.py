@@ -134,18 +134,36 @@ def _bands(self):
     return getattr(self, '_bands', MSK144_BANDS)
 
 
-def set_band_list(self, mode: str) -> None:
-    """Fill the Band pulldown with ``mode``'s frequencies and apply the saved one."""
+def set_band_list(self, mode: str, source: str | None = None,
+                  force: bool = False) -> None:
+    """Fill the Band pulldown with the bands the receiver can reach in ``mode``.
+
+    ``source`` is a receiver being picked (its remembered band is restored
+    and nothing already running is retuned); by default the active one.
+    Idle and the WAV file list every band.  When the program moves the band
+    on its own it says why in the status line.
+    """
+    from . import receiver_context as rc
     from .visualizer import _SETTINGS as _VS
-    bands = BANDS_BY_MODE.get(mode, MSK144_BANDS)
+    rc.update_labels(self, mode)
+    full = BANDS_BY_MODE.get(mode, MSK144_BANDS)
     combo = getattr(self, '_band_combo', None)
-    if combo is None or bands is _bands(self):
+    if combo is None:
+        return
+    switching = source is not None
+    src = source if switching else getattr(self, 'source_mode', 'idle')
+    reach = rc.reachable_bands(full, src)
+    nothing = src in rc.RECEIVERS and not reach
+    bands = reach or full            # a receiver with no band here keeps the full list
+    if bands == _bands(self) and not force:
         return
     try:
-        saved = float(_VS.value(band_setting_key(mode), bands[0][1]))
+        saved = float(_VS.value(band_setting_key(mode), full[0][1]))
     except (ValueError, TypeError):
-        saved = bands[0][1]
-    idx = next((i for i, (_, f, _s) in enumerate(bands) if abs(f - saved) < 0.0001), 0)
+        saved = full[0][1]
+    prev = getattr(self, 'calling_freq_mhz', None)
+    remembered = rc.saved_band(src, mode) is not None
+    idx = rc.pick_index(bands, src, mode, prev, saved, switching)
     self._bands = bands
     combo.blockSignals(True)
     combo.clear()
@@ -153,7 +171,34 @@ def set_band_list(self, mode: str) -> None:
         combo.addItem(label)
     combo.setCurrentIndex(idx)
     combo.blockSignals(False)
-    self.on_band_changed(idx)
+    if switching:
+        _apply_band(self, idx, switching_to=src)
+    else:
+        self.on_band_changed(idx)
+    if src in rc.RECEIVERS:
+        _explain_band_move(self, src, mode, prev, bands[idx][0], nothing, remembered)
+
+
+def _explain_band_move(self, src, mode, prev, new_label, nothing, remembered) -> None:
+    """Tell the user, in the status line, when the band moved on its own."""
+    from . import receiver_context as rc
+    old_id = rc.band_id(prev)
+    new_id = new_label.split()[0]
+    full = BANDS_BY_MODE.get(mode, MSK144_BANDS)
+    here = {b[0].split()[0] for b in rc.reachable_bands(full, src)}
+    in_mode = {b[0].split()[0] for b in full}
+    if nothing:
+        msg = rc.explain_move(src, mode, None, new_label, False, False)
+    elif old_id and old_id not in here:
+        msg = rc.explain_move(src, mode, old_id, new_label, True, remembered,
+                              old_id in in_mode)
+    elif remembered and old_id != new_id:
+        msg = rc.explain_move(src, mode, None, new_label, True, True)
+    else:
+        return
+    bar = getattr(self, 'statusBar', None)
+    if bar is not None:
+        bar().showMessage(msg, 12000)
 
 
 def _get_version_string():
@@ -288,16 +333,12 @@ def setup_ui(self):
 
     self.source_sdrconnect_action = QtWidgets.QAction("SDRplay (SDRconnect)", self)
     self.source_sdrconnect_action.setCheckable(True)
-    self.source_sdrconnect_action.setToolTip(
-        "SDRplay radios such as the RSPduo, through SDRplay's SDRconnect program")
     self.source_sdrconnect_action.triggered.connect(self.on_select_source_sdrconnect)
     self.source_action_group.addAction(self.source_sdrconnect_action)
     file_menu.addAction(self.source_sdrconnect_action)
 
     self.source_kiwi_action = QtWidgets.QAction("KiwiSDR", self)
     self.source_kiwi_action.setCheckable(True)
-    self.source_kiwi_action.setToolTip(
-        "A KiwiSDR on the network. WS Skim sets its frequency; each channel is about 12 kHz wide.")
     self.source_kiwi_action.triggered.connect(self.on_select_source_kiwi)
     self.source_action_group.addAction(self.source_kiwi_action)
     file_menu.addAction(self.source_kiwi_action)
@@ -977,6 +1018,8 @@ def setup_ui(self):
     # The startup mode may already have swapped in its own band list
     # (set_band_list), so use the pulldown's current entry: _saved_band_idx
     # indexes the MSK144 list and picked 160 m for FT8 users.
+    from .receiver_context import update_labels as _update_receiver_labels
+    _update_receiver_labels(self)
     self.on_band_changed(self._band_combo.currentIndex())
 
     # ── Restore last source mode ──────────────────────────────────────────────
@@ -1157,6 +1200,7 @@ def on_td_span_changed(self, value):
 
 
 def on_select_source_airspy(self):
+    _restore_receiver_context(self, "airspy")
     from .runtime import _connect_airspy_client
     from .source_windows import show_source_window
     _connect_airspy_client(self)
@@ -1168,6 +1212,7 @@ def on_select_source_airspy(self):
 
 
 def on_select_source_rtlsdr(self):
+    _restore_receiver_context(self, "rtlsdr")
     from .runtime import _connect_rtlsdr_client
     from .source_windows import show_source_window
     _connect_rtlsdr_client(self)
@@ -1179,6 +1224,7 @@ def on_select_source_rtlsdr(self):
 
 
 def on_select_source_usrp(self):
+    _restore_receiver_context(self, "usrp")
     from .runtime import _connect_usrp_client
     from .source_windows import show_source_window
     _connect_usrp_client(self)
@@ -1190,6 +1236,7 @@ def on_select_source_usrp(self):
 
 
 def on_select_source_radio(self):
+    _restore_receiver_context(self, "radio")
     from .source_windows import show_source_window
     self._connect_radio_client()
     self.source_mode = "radio"
@@ -1233,6 +1280,7 @@ def on_select_source_wav(self):
 
 
 def on_select_source_sdrangel(self):
+    _restore_receiver_context(self, "sdrangel")
     from .runtime import _connect_sdrangel_client
     from .source_windows import show_source_window
     _connect_sdrangel_client(self)
@@ -1244,6 +1292,7 @@ def on_select_source_sdrangel(self):
 
 
 def on_select_source_sdrconnect(self):
+    _restore_receiver_context(self, "sdrconnect")
     from .runtime import _connect_sdrconnect_client
     from .source_windows import show_source_window
     _connect_sdrconnect_client(self)
@@ -1255,6 +1304,7 @@ def on_select_source_sdrconnect(self):
 
 
 def on_select_source_kiwi(self):
+    _restore_receiver_context(self, "kiwi")
     from .runtime import _connect_kiwi_client
     from .source_windows import show_source_window
     _connect_kiwi_client(self)
@@ -1302,9 +1352,24 @@ def _retune_active_source(self, freq_mhz: float):
             flex_pan.reconcile(self)
 
 
+def _restore_receiver_context(self, source: str) -> None:
+    """Called as a receiver is picked, before it connects: show the bands it
+    reaches and go back to the one it last used (frequency, per Mode)."""
+    set_band_list(self, getattr(self, 'mode', 'MSK144'), source=source, force=True)
+
+
 def on_band_changed(self, idx: int):
-    """Handle band combo selection: update freq, filter source menu, retune if active."""
+    """Band pulldown choice: set the frequency, retune the active receiver and
+    remember the band for that receiver."""
+    _apply_band(self, idx)
+
+
+def _apply_band(self, idx: int, switching_to: str | None = None):
+    """Apply band ``idx``.  ``switching_to`` names a receiver being picked:
+    the band is remembered for it and the receiver that is still active is
+    not retuned (the new one reads the frequency when it connects)."""
     from .visualizer import _SETTINGS as _VS
+    from . import receiver_context as rc
     bands = _bands(self)
     if not 0 <= idx < len(bands):
         return
@@ -1316,43 +1381,23 @@ def on_band_changed(self, idx: int):
     self._rebuild_channelizer_state()
     self.display_center_freq_mhz = -1.0   # force freq-axis refresh on next display update
 
-    # Enable only sources that can reach this band; disable the rest.
-    # WAV is always available (file may contain any band).
-    self.source_radio_action.setEnabled('radio'      in supported)
-    self.source_usrp_action.setEnabled('usrp'        in supported)
-    self.source_airspy_action.setEnabled('airspy'    in supported)
-    self.source_rtlsdr_action.setEnabled('rtlsdr'    in supported)
-    self.source_sdrangel_action.setEnabled('sdrangel' in supported)
-    self.source_sdrconnect_action.setEnabled('sdrconnect' in supported)
-    self.source_kiwi_action.setEnabled('kiwi' in supported)
-
-    # If the active source is now unsupported, uncheck it visually
-    # (user must explicitly switch; we don't auto-stop the hardware).
-    mode = getattr(self, 'source_mode', 'idle')
-    _mode_action = {
-        'radio':    getattr(self, 'source_radio_action',    None),
-        'usrp':     getattr(self, 'source_usrp_action',     None),
-        'airspy':   getattr(self, 'source_airspy_action',   None),
-        'rtlsdr':   getattr(self, 'source_rtlsdr_action',   None),
-        'sdrangel': getattr(self, 'source_sdrangel_action', None),
-        'sdrconnect': getattr(self, 'source_sdrconnect_action', None),
-        'kiwi':     getattr(self, 'source_kiwi_action',     None),
-    }
-    if mode in _mode_action and mode not in supported:
-        act = _mode_action[mode]
-        if act is not None:
-            act.setChecked(False)
+    # Receivers stay selectable on every band; the pulldown only lists the
+    # bands the active receiver reaches (set_band_list), so nothing greys out.
+    active = switching_to or getattr(self, 'source_mode', 'idle')
 
     # Retune the active source if it supports the new band
-    if mode in supported:
+    if switching_to is None and active in supported:
         _retune_active_source(self, freq)
 
     # Re-enable band combo (may have been disabled by WAV mode)
-    if hasattr(self, '_band_combo') and mode != 'wav':
+    if hasattr(self, '_band_combo') and active != 'wav':
         self._band_combo.setEnabled(True)
 
-    # Persist (per mode: the MSK144 calling frequency keeps its old key)
-    _VS.setValue(band_setting_key(getattr(self, 'mode', 'MSK144')), freq)
+    # Persist (per mode: the MSK144 calling frequency keeps its old key), and
+    # as the receiver's own last band.
+    _mode_name = getattr(self, 'mode', 'MSK144')
+    _VS.setValue(band_setting_key(_mode_name), freq)
+    rc.save_band(active, _mode_name, freq)
 
     # Mode → MSK144 is offered only on 6 m, 2 m and 1.25 m.
     from .ft8_window import update_msk144_action, update_average_labels
