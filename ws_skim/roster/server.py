@@ -235,15 +235,24 @@ class RosterServer:
                     self._json({"ok": ok, "log": server.session.log.public()})
                     return
                 if path == "/api/work":
+                    call = str(body.get("call") or "").strip().upper() or "?"
                     if server.work is None:
+                        log.warning("Roster POST /api/work %s: click-to-work is not available", call)
                         self._json({"ok": False, "message": "Click-to-work is not available."}, 400)
                         return
                     try:
                         res = server.work(body)
-                    except Exception as exc:
-                        self._json({"ok": False, "message": str(exc)}, 500)
+                    except Exception:
+                        log.exception("Roster POST /api/work %s failed", call)
+                        self._json({"ok": False,
+                                    "message": "WS Skim hit an unexpected problem with that "
+                                               "double-click. The details are in WS Skim's log."}, 500)
                         return
-                    self._json(res if isinstance(res, dict) else {"ok": bool(res)})
+                    if not isinstance(res, dict):
+                        res = {"ok": bool(res)}
+                    log.info("Roster POST /api/work %s -> %s: %s", call,
+                             "ok" if res.get("ok") else "refused", res.get("message") or "")
+                    self._json(res)
                     return
                 if path == "/api/checklist":
                     items = body.get("items") or body
@@ -258,20 +267,38 @@ class RosterServer:
 
             def _events(self) -> None:
                 server._client_delta(+1)
+                # This connection is never reused after the stream ends, so the
+                # client sees it close and reconnects (a keep-alive connection
+                # that merely stopped sending left the page waiting for ever).
+                self.close_connection = True
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.send_header("Cache-Control", "no-store")
-                    self.send_header("Connection", "keep-alive")
+                    self.send_header("Connection", "close")
                     self.end_headers()
+                    bad = 0
                     while True:
-                        payload = json.dumps(server.snapshot(), default=_json_default)
+                        try:
+                            payload = json.dumps(server.snapshot(), default=_json_default)
+                            bad = 0
+                        except Exception:
+                            # One bad frame (for example the table changing while
+                            # it is read) is skipped; a stream that keeps failing
+                            # is closed so the page reconnects.
+                            bad += 1
+                            log.exception("Roster /events could not build a frame (%d in a row)", bad)
+                            if bad >= 5:
+                                raise
+                            time.sleep(1.0)
+                            continue
                         self.wfile.write(f"data: {payload}\n\n".encode("utf-8"))
                         self.wfile.flush()
                         time.sleep(1.0)
                 except _CLIENT_GONE:
                     return
                 except Exception:
+                    log.exception("Roster /events stream broke; closing it so the page reconnects")
                     return
                 finally:
                     server._client_delta(-1)

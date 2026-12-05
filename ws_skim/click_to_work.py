@@ -362,8 +362,27 @@ def _result(call: str, ok: bool, message: str, **extra) -> dict:
 
 
 def request(app, body: dict) -> dict:
-    """Roster double-click.  Returns ``{"ok": bool, "message": str}``."""
-    call = str(body.get("call") or "").strip().upper()
+    """Roster double-click.  Returns ``{"ok": bool, "message": str}``.
+
+    Every call is logged on arrival, and every outcome (done, refused or
+    failed) is logged once with its reason, so the log always says what a
+    double-click did.
+    """
+    call = str(body.get("call") or "").strip().upper() if isinstance(body, dict) else ""
+    try:
+        if not isinstance(body, dict):
+            return _result(call, False, "That row has no call or frequency.")
+        log.info("Click-to-work %s: double-click received (%s, %s Hz)",
+                 call or "?", body.get("mode") or "?", body.get("freq_hz") or "?")
+        return _request(app, body, call)
+    except Exception:
+        log.exception("Click-to-work %s failed", call or "?")
+        return {"ok": False,
+                "message": ("WS Skim hit an unexpected problem with that double-click. "
+                            "Nothing was changed on the radio. The details are in WS Skim's log.")}
+
+
+def _request(app, body: dict, call: str) -> dict:
     mode_raw = str(body.get("mode") or "")
     family, submode, period = parse_work_mode(mode_raw)
     try:
@@ -382,39 +401,39 @@ def request(app, body: dict) -> dict:
 def _request_own_pan(app, call: str, mode: str, freq_hz: int) -> dict:
     """Experimental path: tune WS Skim's own slice and talk to WSJT-X for WS Skim."""
     if mode not in ("FT8", "FT4"):
-        return {"ok": False, "message": f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'})."}
+        return _result(call, False, f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'}).")
     rc = app.radio_client
     owned = rc.owned
     rec = load_record()
     if not rec:
-        return {"ok": False, "message": "Press Set up WSJT-X in View → Flex Radio first."}
+        return _result(call, False, "Press Set up WSJT-X in View → Flex Radio first.")
     letter = rc.own_slice_letter
     if letter and rec.get("letter") and letter != rec.get("letter"):
-        return {"ok": False, "message": f"WS Skim's slice is now {letter} but WSJT-X for WS Skim "
-                                        f"is set up for {rec.get('letter')}.  Press Set up WSJT-X again."}
+        return _result(call, False,
+                       f"WS Skim's slice is now {letter} but WSJT-X for WS Skim "
+                       f"is set up for {rec.get('letter')}.  Press Set up WSJT-X again.")
     lk = link(app)
     if lk is None:
-        return {"ok": False, "message": "WS Skim could not listen for WSJT-X for WS Skim."}
+        return _result(call, False, "WS Skim could not listen for WSJT-X for WS Skim.")
     dial, df = plan_dial(freq_hz, mode)
     centre = owned.target_center_mhz
     if centre is not None and abs(dial / 1e6 - centre) * 1000.0 > owned.HOLD_MAX_OFFSET_KHZ:
-        return {"ok": False, "message": f"{call} is outside WS Skim's panadapter."}
+        return _result(call, False, f"{call} is outside WS Skim's panadapter.")
     sess = skim_session.get(app)
     started = sess.for_contact(lk, enabled=autostart_enabled(app))
     if started and started != "started":
-        return {"ok": False, "message": started}
+        return _result(call, False, started)
     rc.hold_slice(dial / 1e6)
     if started == "started" or not lk.alive:
         msg = lk.queue(call, mode, df)
-        log.info("Click-to-work %s %s: started WSJT-X for WS Skim, slice → %.6f MHz",
-                 call, mode, dial / 1e6)
-        return {"ok": True, "message": msg}
+        return _result(call, True, msg,
+                       detail=f"{mode}: started WSJT-X for WS Skim, slice → {dial / 1e6:.6f} MHz")
     msg = lk.work(call, mode, df)
     note = sess.show()
     if note:
         msg = f"{msg}  {note}"
-    log.info("Click-to-work %s %s: slice → %.6f MHz, offset %d Hz", call, mode, dial / 1e6, df)
-    return {"ok": True, "message": msg}
+    return _result(call, True, msg,
+                   detail=f"{mode}: slice → {dial / 1e6:.6f} MHz, offset {df} Hz. {msg}")
 
 
 def _request_operator(app, call: str, family: str, submode: str,

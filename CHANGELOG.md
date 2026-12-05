@@ -8,6 +8,27 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Fixed
+
+- **Roster double-clicks no longer get lost.**  The roster page redrew its
+  whole table every second, and a click that was pressed before a redraw
+  and released after it was thrown away by the browser, so a double-click
+  often did nothing.  Now the page acts on the mouse press itself, remembers
+  the station by call and not by table row, and updates rows in place
+  instead of rebuilding them.  In a test with real mouse presses, 60 of 60
+  double-clicks reached WS Skim (before: about 35 of 60).
+
+- **Every double-click result is now shown and logged.**  Before, some of
+  the reasons for refusing a double-click on the Flex own-panadapter path
+  (not FT8 or FT4, WSJT-X for WS Skim not set up or not running, wrong slice,
+  station outside the panadapter) appeared on the roster but never in the
+  log, and an unexpected error showed nothing useful.  Now WS Skim logs each
+  double-click when it arrives and once more with what it did or why it
+  refused, and an unexpected error is logged in full and tells you in plain
+  words that nothing was changed.  The roster's live feed also closes and
+  reconnects if it breaks, instead of silently stopping, and says so in the
+  log.
+
 ### Added
 
 - **MSK144 alongside FT8/FT4 from one 96 kHz receiver (6 m and 2 m).**

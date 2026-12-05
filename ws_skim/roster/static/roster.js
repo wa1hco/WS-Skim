@@ -411,19 +411,26 @@ function renderWork(s) {
 function rosWire() {
   if (_rosWired) return;
   _rosWired = true;
-  // The rows are rebuilt every second, so a browser "dblclick" can miss;
-  // two clicks on the same station within 600 ms count as a double-click.
-  let lastClick = {id: "", t: 0};
-  $("ros-body").addEventListener("click", (e) => {
+  // Two presses of the left button on the same station within 600 ms count
+  // as a double-click.  The press is used, not the finished click: a click
+  // needs the press and the release on the same element, and a refresh of
+  // the table in between used to throw it away.  The station is remembered by
+  // its id, not by the row element, so a redraw cannot confuse it either.
+  let lastPress = {id: "", t: 0};
+  $("ros-body").addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    if (e.target.closest && e.target.closest("a, button, input, select, textarea, label")) return;
     const tr = e.target.closest("tr"); if (!tr || !tr.dataset.row) return;
     if (!_workReady) return;
+    const id = tr.dataset.row;
     const now = Date.now();
-    if (lastClick.id === tr.dataset.row && now - lastClick.t < 600) {
-      lastClick = {id: "", t: 0};
-      rosWorkRow(tr.dataset.row);
+    if (lastPress.id === id && now - lastPress.t < 600) {
+      lastPress = {id: "", t: 0};
+      e.preventDefault();          // no word-selection flash on the second press
+      rosWorkRow(id);
     } else {
-      lastClick = {id: tr.dataset.row, t: now};
-      const c = _rosRows.get(tr.dataset.row);
+      lastPress = {id, t: now};
+      const c = _rosRows.get(id);
       if (c) {
         _workNote = "Double-click to work " + c.call + ".";
         _workNoteAt = Date.now();
@@ -516,7 +523,7 @@ function rosDraw() {
     $("ros-meta").textContent =
       `${needNote} · ${r.not_needed} worked · ${r.count} heard · showing ${rows.length} · ${bandNote}`;
   }
-  const body = $("ros-body"); body.innerHTML = "";
+  const body = $("ros-body");
   _rosRows = new Map();
   const empty = $("ros-empty");
   if (empty) {
@@ -530,22 +537,42 @@ function rosDraw() {
   const oldFit = table && table.querySelector("colgroup.ros-fit");
   if (oldFit) oldFit.remove();
   if (table) table.style.tableLayout = "auto";
+  // Update the rows in place.  A row element that survives a refresh keeps
+  // the mouse press that started on it, so a double-click is never lost
+  // because the table was redrawn between the two halves of a click.
+  const existing = new Map();
+  for (const el of Array.from(body.children)) {
+    if (el.dataset && el.dataset.row && !existing.has(el.dataset.row)) existing.set(el.dataset.row, el);
+  }
+  const used = new Set();
+  let cursor = body.firstElementChild;
   for (const c of rows) {
-    const tr = document.createElement("tr");
+    let tr = c.id ? existing.get(c.id) : null;
+    if (tr && used.has(tr)) tr = null;
+    if (!tr) tr = document.createElement("tr");
+    used.add(tr);
     const classes = [];
     if (c.is_calling_us) classes.push("calling-us");
     else if (c.is_new_mult) classes.push("mult");
     if (c.chase === "unconfirmed") classes.push("unconfirmed");
     if (!c.is_needed) classes.push("dupe");
-    tr.className = classes.join(" ");
+    const workable = _workReady && rosWorkableMode(c.mode);
+    if (workable) classes.push("workable");
+    const cls = classes.join(" ");
+    if (tr.className !== cls) tr.className = cls;
     if (c.id) { tr.dataset.row = c.id; _rosRows.set(c.id, c); }
-    if (_workReady && rosWorkableMode(c.mode)) {
-      tr.classList.add("workable");
-      tr.title = (c.need_reason ? c.need_reason + " " : "") + "Double-click to work " + c.call + ".";
-    }
-    if (c.need_reason && !tr.title) tr.title = c.need_reason;
-    tr.innerHTML = vis.map(col => `<td class="${col.cls}">${col.cell(c)}</td>`).join("");
-    body.appendChild(tr);
+    else delete tr.dataset.row;
+    let title = "";
+    if (workable) title = (c.need_reason ? c.need_reason + " " : "") + "Double-click to work " + c.call + ".";
+    else if (c.need_reason) title = c.need_reason;
+    if (tr.title !== title) tr.title = title;
+    const html = vis.map(col => `<td class="${col.cls}">${col.cell(c)}</td>`).join("");
+    if (tr._rosHtml !== html) { tr.innerHTML = html; tr._rosHtml = html; }
+    if (tr === cursor) cursor = cursor.nextElementSibling;
+    else body.insertBefore(tr, cursor);
+  }
+  for (const el of Array.from(body.children)) {
+    if (!used.has(el)) el.remove();
   }
   requestAnimationFrame(() => rosFitColumns());
 }
