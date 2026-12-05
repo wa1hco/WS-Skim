@@ -271,7 +271,9 @@ def test_rate_rule_flex_own_pan_96k_unless_msk144():
     assert rates.wanted_rate(_eng()) == 96000
     assert rates.wanted_rate(_eng(pm=("FT8", "FT4"))) == 96000
     assert rates.wanted_rate(_eng("MSK144", (), calling=50.260)) == 48000
-    assert rates.wanted_rate(_eng(pm=("FT8", "MSK144"))) == 48000
+    # MSK144 beside FT8/FT4 takes a 48 kHz slice of the 96 kHz stream
+    # (msk_alongside), so it no longer pulls the receiver down to 48 kHz.
+    assert rates.wanted_rate(_eng(pm=("FT8", "MSK144"))) == 96000
     assert rates.wanted_rate(_eng(own=False)) == 48000      # following SmartSDR's pan
 
 

@@ -25,7 +25,9 @@ Same ``sample_queue`` / ``start()`` / ``stop()`` / ``retune()`` shape as
 carry complex64 IQ in ±1.0 scale at ``target_rate`` (48 kHz, 96 kHz for FT8/FT4 only) **centred on
 the calling frequency**, like the SDRangel source: the device is tuned below
 the calling frequency (keeps the DC spur away) and the offset is mixed out
-here, so ``center_freq_mhz`` == ``calling_freq_mhz`` for the pipeline.
+here, so ``center_freq_mhz`` == ``calling_freq_mhz`` for the pipeline
+(except with MSK144 alongside FT8/FT4, where :meth:`SDRconnectSource.set_center`
+moves the output centre so the MSK144 slice fits too).
 
 Protocol summary
 ----------------
@@ -679,9 +681,25 @@ class SDRconnectSource:
         """Follow a WS Skim band change (applied by the worker thread)."""
         with self._lock:
             self.calling_freq_mhz = float(calling_freq_mhz)
+            self._output_center_mhz = None
             self.center_freq_mhz = self.calling_freq_mhz
             self.center_freq_mhz_actual = self.calling_freq_mhz
             self._retune_pending = True
+
+    def set_center(self, center_mhz: float):
+        """Centre the output stream on ``center_mhz`` instead of the calling
+        frequency (MSK144 alongside FT8/FT4 on 6 m and 2 m).  A later
+        :meth:`retune` puts it back on the calling frequency."""
+        with self._lock:
+            self._output_center_mhz = float(center_mhz)
+            self.center_freq_mhz = self._output_center_mhz
+            self.center_freq_mhz_actual = self.center_freq_mhz
+            self._retune_pending = True
+
+    def _out_center_mhz(self) -> float:
+        """Centre of the output stream: the calling frequency unless set_center moved it."""
+        c = getattr(self, "_output_center_mhz", None)
+        return float(c) if c is not None else float(self.calling_freq_mhz)
 
     # ── Status helpers ────────────────────────────────────────────────────
 
@@ -940,7 +958,7 @@ class SDRconnectSource:
         """Tune the device LO near the calling frequency when needed."""
         if self.device_rate is None or self.device_center_hz is None:
             return
-        call_hz = self.calling_freq_mhz * 1e6
+        call_hz = self._out_center_mhz() * 1e6      # output centre (calling unless set_center)
         off = call_hz - self.device_center_hz
         usable = self.usable_half_span_hz()
         # Keep the LO's DC spur out of the IQ band handed to the decoders.
@@ -950,7 +968,7 @@ class SDRconnectSource:
             lo_off = min(self.lo_offset_hz, max(usable - 1.0, dc_min))
             new_c = int(round(call_hz - lo_off))
             print(f"[sdrconnect] tuning {self.tuner} LO to {new_c/1e6:.6f} MHz "
-                  f"(calling {self.calling_freq_mhz:.6f})", flush=True)
+                  f"(output centre {self._out_center_mhz():.6f})", flush=True)
             self._set(ws, "device_center_frequency", new_c)
             self._get(ws, "device_center_frequency")
 
@@ -961,7 +979,7 @@ class SDRconnectSource:
             self._set_status("connected", "Connected to SDRconnect")
         if self.device_rate is None or self.device_center_hz is None:
             return
-        call_hz = self.calling_freq_mhz * 1e6
+        call_hz = self._out_center_mhz() * 1e6      # output centre (calling unless set_center)
         self.offset_hz = call_hz - self.device_center_hz
         usable = self.usable_half_span_hz()
         # Hard limit: the stream itself.  In dual-tuner mode the part past
@@ -973,7 +991,7 @@ class SDRconnectSource:
         elif abs(self.offset_hz) > hard:
             self._set_status(
                 "out_of_span",
-                f"{self.calling_freq_mhz:.3f} MHz is outside SDRconnect's span "
+                f"{self._out_center_mhz():.3f} MHz is outside SDRconnect's span "
                 f"({self.device_center_hz/1e6:.3f} MHz ± {self.device_rate/2e6:.3f}) — "
                 "tune SDRconnect near it or let WS Skim tune")
         else:

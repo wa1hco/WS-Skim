@@ -10,6 +10,29 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Added
 
+- **MSK144 alongside FT8/FT4 from one 96 kHz receiver (6 m and 2 m).**
+  Before, turning MSK144 on turned FT8 and FT4 off and pulled the
+  receiver back to 48 kHz.  The new Mode menu entry "MSK144 alongside
+  FT8/FT4" (on by default) keeps FT8/FT4 on the whole 96 kHz and gives
+  MSK144 its own 48 kHz slice centred on its calling frequency, decoded
+  beside them.  MSK144 searches only its own segment, about ±22 kHz.
+  The slice is a frequency shift, a 95-tap anti-alias low-pass (flat to
+  21.5 kHz, at least 90 dB down from 26.5 kHz) and a decimate by 2, with
+  no seams between blocks.  The receiver centre is picked so that MSK144
+  and every enabled FT8/FT4 frequency fit.  On 6 m that is about 50.281
+  MHz, which holds MSK144 50.260, FT8 50.313 and FT4 50.318.  MSK144
+  decodes go to the Roster, Band Activity, WSJT-X and PSKReporter on
+  their true frequency, and the status bar adds "MSK144 n/min".  It runs
+  on the Flex with "WS Skim makes its own panadapter" ticked (the centre
+  follows the rate the radio actually grants) and on SDRplay radios
+  through SDRconnect.  On a 48 kHz receiver, or on a band without
+  MSK144, FT8/FT4 carry on alone and the status bar says why in words.
+  The MSK144 heatmap, sync detection and fast graph windows do not show
+  the alongside decoder yet.  On 2 m, FT4 144.170 sits at the top edge
+  of the MSK144 slice, so MSK144 may now and then try an FT4 signal (it
+  does not decode, so nothing is reported).  MSK144 picked on its own
+  still runs at 48 kHz, as before.
+
 - **Every receiver stays selectable on every band, and each one goes
   back to where you left it.**  Before, the band you were on greyed
   out receivers that could not tune it, so Flex Radio vanished from

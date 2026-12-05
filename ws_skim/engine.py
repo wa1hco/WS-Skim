@@ -833,6 +833,9 @@ class Engine:
         ``terminate called without an active exception``).
         """
         self._background_stopping = True
+        if getattr(self, "_msk_companion", None) is not None:
+            from .msk_alongside import stop as _stop_msk_alongside
+            _stop_msk_alongside(self)
         self._stop_block_runtime(timeout_s=min(5.0, timeout_s))
         threads: list[threading.Thread] = []
         for t in (self._tfmf_thread, getattr(self, "_ft8_thread", None),

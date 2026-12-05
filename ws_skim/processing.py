@@ -2397,6 +2397,12 @@ def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
     sample-clock field; for WAV replay it uses the WAV cursor accumulated in
     _sbuf_t0.  time.time() is only a fallback for pre-GPS-lock hardware.
     """
+    # MSK144 alongside FT8/FT4 (96 kHz): its own 48 kHz slice of this block
+    # goes to a separate MSK144 decoder.  No-op unless ticked in the Mode menu.
+    # Before the source stage, which consumes the block's arrival stamp.
+    if getattr(self, '_msk144_alongside', False) or getattr(self, '_msk_companion', None):
+        from .msk_alongside import tap as _msk_tap
+        _msk_tap(self, iq_samples)
     rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
     dual_pol = rec.dual_pol
     # The block-primary pump (Engine._block_pump_iq) stamps its Records from

@@ -244,6 +244,19 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
             mode_menu.addSeparator()
         self._mode_actions[mode] = act
 
+    # MSK144 alongside FT8/FT4: on a 96 kHz receiver MSK144 gets its own
+    # 48 kHz slice of the stream (msk_alongside).  On by default.
+    from . import msk_alongside
+    along = QtWidgets.QAction(ALONGSIDE_LABEL, self, checkable=True)
+    along.setToolTip(ALONGSIDE_TIP)
+    on = _SETTINGS.value(msk_alongside.SETTING_KEY, True)
+    on = on if isinstance(on, bool) else str(on).lower() in ("1", "true", "yes")
+    along.setChecked(on)
+    along.toggled.connect(lambda c: apply_msk144_alongside(self, c))
+    mode_menu.addAction(along)
+    self._msk144_alongside_action = along
+    apply_msk144_alongside(self, on, startup=True)
+
     # Averaged modes (Q65, JT65, JT4): independent check marks that work
     # with any of the above.  They spot signals away from the main frequency
     # and keep 11 minutes of radio data to average over (a few hundred MB).
@@ -286,6 +299,38 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
         apply_modes(self, saved, startup=True)
     apply_average_modes(self, saved_average_modes(_SETTINGS), startup=True)
     update_msk144_action(self)
+
+
+#: Mode menu entry for MSK144 decoded beside FT8/FT4 from one receiver.
+ALONGSIDE_LABEL = "MSK144 alongside FT8/FT4"
+ALONGSIDE_TIP = ("With FT8 or FT4 on, also decode MSK144 (meteor scatter) on 6 m and 2 m "
+                 "from the same receiver. Needs a 96 kHz receiver: the Flex with "
+                 "\"WS Skim makes its own panadapter\" ticked, or an SDRplay radio through "
+                 "SDRconnect. MSK144 gets its own "
+                 "48 kHz slice around its calling frequency; its decodes go to the "
+                 "Roster, Band Activity, WSJT-X and PSKReporter. The MSK144 heatmap "
+                 "and sync windows do not show it yet. The status bar says when it "
+                 "is running, or why not.")
+
+
+def apply_msk144_alongside(self, on: bool, startup: bool = False) -> None:
+    """Turn MSK144 alongside FT8/FT4 on or off and remember the choice."""
+    from .visualizer import _SETTINGS
+    from . import msk_alongside
+    self._msk144_alongside = bool(on)
+    self._msk144_blanker = str(_SETTINGS.value(blanker_key("MSK144"),
+                                               DEFAULT_BLANKER["MSK144"]))
+    if not startup:
+        _SETTINGS.setValue(msk_alongside.SETTING_KEY, bool(on))
+    self._msk_alongside_checked = 0.0       # re-plan on the next IQ block
+    try:
+        from . import flex_pan
+        flex_pan.reconcile(self)
+    except Exception:
+        log.debug("alongside: flex reconcile", exc_info=True)
+    if not on:
+        msk_alongside.stop(self)
+    _update_rate_label(self)
 
 
 #: Tooltip of Mode → MSK144 when the band has no MSK144.
@@ -614,10 +659,21 @@ def _update_rate_label(self) -> None:
     if label is None:
         return
     try:
+        from . import msk_alongside
         text = ft8_engine.rate_text(self)
+        msk = msk_alongside.rate_text(self) if text else ""
+        if msk:
+            text = f"{text} · {msk}"
         label.setText(text)
         label.setVisible(bool(text))
         tip = "Decodes per minute for each mode over the last minute"
+        note = msk_alongside.note(self) if ft8_engine.enabled_period_modes(self) else ""
+        if note:
+            tip += "\n" + note
+        if note != getattr(self, "_msk_alongside_note_shown", ""):
+            self._msk_alongside_note_shown = note
+            if note and hasattr(self, "statusBar"):
+                self.statusBar().showMessage(note, 15000)
         if ft8_engine.filter_text(self):
             tip += ("\nFiltered as false decodes since start: "
                     + ft8_engine.filter_detail(self)

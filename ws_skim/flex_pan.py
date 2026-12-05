@@ -3,8 +3,10 @@
 Used when "WS Skim makes its own panadapter" is ticked in the Flex Radio
 window (setting ``flex_own_pan``).  The pan centre holds the dial of every
 FT8/FT4 mode being decoded on the selected band (40 m: FT8 7.074 and FT4
-7.0475) with the centre itself (DC) off every sub-band.  MSK144 runs at
-48 kHz centred on its calling frequency.
+7.0475) with the centre itself (DC) off every sub-band.  With MSK144
+alongside FT8/FT4 (6 m, 2 m) the centre also holds MSK144's 48 kHz slice
+(``msk_alongside.fit_center_mhz``).  MSK144 on its own runs at 48 kHz
+centred on its calling frequency.
 """
 from __future__ import annotations
 
@@ -41,10 +43,25 @@ def wanted_center_mhz(eng, rate: int | None = None) -> float:
     """Pan centre for ``eng``'s band and modes at ``rate``."""
     from flexclient.owned_pan import choose_center_mhz
     primary, dials = band_dials_mhz(eng)
-    if rates.needs_base_rate(eng) and getattr(eng, "mode", "") == "MSK144":
+    if rates.needs_base_rate(eng):
         return round(primary, 6)
     r = int(rate or rates.wanted_rate(eng, "radio"))
+    from . import msk_alongside
+    c = msk_alongside.wanted_center_mhz(eng, r)
+    if c is not None:
+        return c
     return choose_center_mhz(dials, r, primary_mhz=primary)
+
+
+def stream_rate(rc, fallback: int) -> int:
+    """The owned stream's rate now in effect (the radio may grant less than
+    asked when its DAX IQ capacity is short), else ``fallback``."""
+    owned = getattr(rc, "owned", None)
+    r = getattr(owned, "rate", None) if owned is not None else None
+    try:
+        return int(r) if r else int(fallback)
+    except (TypeError, ValueError):
+        return int(fallback)
 
 
 def reconcile(eng) -> None:
@@ -56,7 +73,7 @@ def reconcile(eng) -> None:
     if getattr(rc, "wanted_rate", None) != want_rate:
         rc.set_target_rate(want_rate)
     try:
-        c = wanted_center_mhz(eng, want_rate)
+        c = wanted_center_mhz(eng, stream_rate(rc, want_rate))
     except Exception:
         return
     cur = getattr(rc, "wanted_center_mhz", None)

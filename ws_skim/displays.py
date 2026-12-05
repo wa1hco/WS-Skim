@@ -446,6 +446,16 @@ def update_displays(self):
                 _handle_decoded(self, rec, calling_mhz)
         drain_kiwi_decodes(self, _kiwi_slot)
 
+    # MSK144 alongside FT8/FT4 (its own 48 kHz slice): same Roster / Band
+    # Activity / reporting, offsets measured from the MSK144 calling frequency.
+    if getattr(self, "_msk_companion", None) is not None:
+        from .msk_alongside import drain_decodes as drain_msk_alongside
+
+        def _msk_along(rec, calling_mhz):
+            if rec.get("outcome", "decoded") == "decoded" or rec.get("decoded"):
+                _handle_decoded(self, rec, calling_mhz)
+        drain_msk_alongside(self, _msk_along)
+
     # ── Detection heatmap + markers — skip when panel is hidden ──────────────
     _detect_win = getattr(self, '_detect_win', None)
     _detect_plot_v = getattr(self, 'ch_detect_plot_v', None)

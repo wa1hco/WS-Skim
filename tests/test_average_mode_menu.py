@@ -100,7 +100,7 @@ def test_menu_lists_q65_jt65_and_jt4_below_ft8_ft4(qapp, monkeypatch):
     eng = _build(monkeypatch, settings)
     try:
         texts = _menu_texts(eng)
-        assert texts == ["MSK144", "-", "FT8", "FT4", "-",
+        assert texts == ["MSK144", "-", "FT8", "FT4", "MSK144 alongside FT8/FT4", "-",
                          "Q65-15A", "Q65-30A", "Q65-60A", "Q65 submode  A",
                          "JT65B", "JT65 submode  B",
                          "JT4A", "JT4 submode  A"]
@@ -228,7 +228,7 @@ def test_picking_a_submode_saves_it_and_updates_the_engine(qapp, monkeypatch):
         assert "jt65_submode" not in settings                 # JT65 still default
         assert eng.average_submodes == {"Q65": "C"}
         assert eng.average_modes == ("Q65-60C", "JT65B")
-        assert _menu_texts(eng)[5:9] == ["Q65-15C", "Q65-30C", "Q65-60C", "Q65 submode  C"]
+        assert _menu_texts(eng)[6:10] == ["Q65-15C", "Q65-30C", "Q65-60C", "Q65 submode  C"]
         assert eng._average_actions["Q65-60"].isChecked()
         eng._submode_actions["JT65"]["A"].trigger()
         assert settings["jt65_submode"] == "A"
@@ -247,7 +247,7 @@ def test_saved_submode_comes_back_and_ignores_the_band(qapp, monkeypatch):
         # 2 m would default to Q65 A / JT65 B / JT4 A; the saved letters win.
         assert eng.average_modes == ("Q65-60E", "JT65A", "JT4F")
         assert eng.average_submodes == {"Q65": "E", "JT65": "A", "JT4": "F"}
-        assert _menu_texts(eng)[5:] == [
+        assert _menu_texts(eng)[6:] == [
             "Q65-15E", "Q65-30E", "Q65-60E", "Q65 submode  E",
             "JT65A", "JT65 submode  A",
             "JT4F", "JT4 submode  F",

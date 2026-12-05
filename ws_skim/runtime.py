@@ -696,6 +696,16 @@ def _reconcile_rate(self):
     want = rates.wanted_rate(self, "sdrconnect")
     if getattr(sc, 'wanted_rate', want) != want:
         sc.set_target_rate(want)
+    # Output centre: the calling frequency, or the MSK144-alongside layout
+    # once the stream really runs at 96 kHz.
+    if hasattr(sc, 'set_center'):
+        from . import msk_alongside
+        c = msk_alongside.wanted_center_mhz(self, int(getattr(self, 'sample_rate', 0) or 0))
+        if c is None:
+            c = getattr(sc, 'calling_freq_mhz', None) or getattr(self, 'calling_freq_mhz', None)
+        cur = getattr(sc, 'center_freq_mhz', None)
+        if c is not None and (cur is None or abs(float(cur) - float(c)) > 1e-6):
+            sc.set_center(c)
 
 
 def _reconcile_rx2(self, force: bool = False):
@@ -2203,8 +2213,11 @@ def _get_tuned_frequency_mhz(self):
         # UDP Sink output is centered on calling_freq (lo_offset applied inside SDRangel).
         return self.calling_freq_mhz, "SDRangel", None
     if self.source_mode == "sdrconnect":
-        # The LO offset is mixed out in SDRconnectSource: output is centred on calling_freq.
-        return self.calling_freq_mhz, "SDRplay", None
+        # The LO offset is mixed out in SDRconnectSource: output is centred on
+        # calling_freq, or on the MSK144-alongside centre (set_center).
+        sc = getattr(self, 'sdrconnect_client', None)
+        freq = getattr(sc, 'center_freq_mhz', None) if sc is not None else None
+        return (float(freq) if freq else self.calling_freq_mhz), "SDRplay", None
     if self.source_mode == "kiwi":
         kc = getattr(self, 'kiwi_client', None)
         freq = kc.center_freq_mhz_actual if kc is not None else self.calling_freq_mhz
