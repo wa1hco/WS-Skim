@@ -10,6 +10,27 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **Double-clicking a roster station now puts its call in WSJT-X's DX Call
+  straight away.**  Before, WS Skim only passed the call on after WSJT-X had
+  decoded that station itself, so a weak station that WSJT-X did not decode
+  left DX Call empty.  Now the double-click fills DX Call (and DX Grid when
+  the roster knows the grid), sets the receive offset and the mode, and asks
+  WSJT-X to generate its standard messages for that call.  Enable Tx is never
+  touched.  The roster says "DX Call set to X; calling it when WSJT-X hears
+  its CQ".  When WSJT-X later decodes that station's CQ (or QRZ), WS Skim then
+  sends the reply that starts the contact, the same as a double-click in
+  WSJT-X.  Other messages from that station (a report, RR73) are no longer
+  answered, because WSJT-X ignores a reply to anything but a CQ; WS Skim keeps
+  waiting for its CQ instead of giving up.  This works for WSJT-X for WS Skim
+  and for your own WSJT-X.  WSJT-X for WS Skim now refuses a double-click
+  while its Enable Tx is on or it is transmitting, so a click cannot change the
+  call in the middle of a contact.  Every step is written to the log.
+
+- **The roster no longer fails now and then with "dictionary changed size
+  during iteration".**  Decodes arriving while the page was reading the
+  station table could make a refresh fail; the table is now locked while it
+  is changed or read.
+
 - **Roster double-clicks no longer get lost.**  The roster page redrew its
   whole table every second, and a click that was pressed before a redraw
   and released after it was thrown away by the browser, so a double-click

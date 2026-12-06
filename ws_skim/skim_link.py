@@ -25,6 +25,7 @@ and its own settings allow.
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import struct
 import sys
@@ -54,6 +55,25 @@ def decode_sender(message: str) -> str:
     """The station that sent ``message`` (CQ caller or second call)."""
     _cq, dx, _to, _grid, _tail = interpret(message or "")
     return (dx or "").upper()
+
+
+def is_reply_target(message: str) -> bool:
+    """True for a CQ or QRZ message: the only decodes WSJT-X lets a Reply answer.
+
+    WSJT-X acts on a Reply only when it matches one of its own decodes AND that
+    decode is a CQ or QRZ call (NetworkMessage.hpp, "Reply In").  A Reply for any
+    other message (a report, RR73 ...) is ignored, so it is never sent.
+    """
+    toks = (message or "").split()
+    return bool(toks) and toks[0].upper() in ("CQ", "QRZ")
+
+
+def valid_grid(grid: str | None) -> str | None:
+    """A 4- or 6-character Maidenhead locator, or None (RR73 is a sign-off)."""
+    g = (grid or "").strip().upper()
+    if g == "RR73" or not re.fullmatch(r"[A-R]{2}[0-9]{2}(?:[A-X]{2})?", g):
+        return None
+    return g
 
 
 def reply_rank(message: str) -> int:
@@ -184,7 +204,7 @@ class SkimLink:
                     log.info("WSJT-X for WS Skim is up; Enable Tx turned off")
             if t != wu.MSG_CLOSE and self.queued and not self.halt_next:
                 q, self.queued = self.queued, None
-                self.work(*q)
+                log.info("Click-to-work %s: WSJT-X for WS Skim is up; %s", q[0].upper(), self.work(*q))
             if t == wu.MSG_STATUS:
                 self.status = msg
             elif t == wu.MSG_CLOSE:
@@ -203,8 +223,29 @@ class SkimLink:
             return self.last_seen is not None and self._clock() - self.last_seen < ALIVE_S
 
     # ── click-to-work ───────────────────────────────────────────────────
-    def work(self, call: str, mode: str | None = None, df_hz: int | None = None) -> str:
-        """Ask WSJT-X for WS Skim to work ``call``; returns what happens next."""
+    def busy_reason(self) -> str:
+        """Why a double-click must not touch WSJT-X for WS Skim now, or ""."""
+        with self._lock:
+            if not self.alive:
+                return ""
+            st = self.status or {}
+            if st.get("transmitting"):
+                return ("WSJT-X for WS Skim is transmitting. Wait until that transmission "
+                        "ends, then double-click again.")
+            if st.get("tx_enabled"):
+                return ("Enable Tx is on in WSJT-X for WS Skim. Turn it off before "
+                        "double-clicking a station.")
+            return ""
+
+    def work(self, call: str, mode: str | None = None, df_hz: int | None = None,
+             grid: str | None = None) -> str:
+        """Ask WSJT-X for WS Skim to work ``call``; returns what happens next.
+
+        The call (and grid, when known) goes into DX Call / DX Grid at once, with
+        WSJT-X's standard messages generated and Enable Tx left alone.  The
+        Reply that starts the contact waits until WSJT-X itself decodes that
+        station's CQ.
+        """
         call = (call or "").strip().upper()
         if not call:
             return "No call sign."
@@ -212,24 +253,36 @@ class SkimLink:
             if not self.alive:
                 return ("WSJT-X for WS Skim is not running.  Start it from its "
                         "launcher (Flex Radio window → Set up WSJT-X makes one).")
+            busy = self.busy_reason()
+            if busy:
+                return busy
             cur_mode = (self.status.get("mode") or "").upper()
             want = (mode or "").upper()
-            if want in ("FT8", "FT4") and cur_mode and want != cur_mode:
-                self._send(wu.build_configure(self.app_id, mode=want,
-                                              rx_df=int(df_hz) if df_hz else None))
-            elif df_hz:
-                self._send(wu.build_configure(self.app_id, rx_df=int(df_hz)))
-            self.pending = {"call": call, "mode": want, "until": self._clock() + PENDING_S}
+            set_mode = want if want in ("FT8", "FT4") and cur_mode and want != cur_mode else None
+            dx_grid = valid_grid(grid)
+            sent = self._send(wu.build_configure(
+                self.app_id, mode=set_mode, rx_df=int(df_hz) if df_hz else None,
+                dx_call=call, dx_grid=dx_grid, generate_messages=True))
+            log.info("Click-to-work %s: sent Configure to WSJT-X for WS Skim "
+                     "(DX Call %s, DX Grid %s, mode %s, Rx DF %s Hz, generate messages; Tx not touched)%s",
+                     call, call, dx_grid or "unchanged", set_mode or "unchanged",
+                     df_hz if df_hz else "unchanged", "" if sent else " - NOT SENT, no address yet")
+            self.pending = {"call": call, "mode": want, "until": self._clock() + PENDING_S,
+                            "ignored": set()}
             if self._try_pending():
                 return self.last_event
-            self.last_event = f"Waiting for WSJT-X to decode {call}, then it calls."
+            self.last_event = (f"DX Call set to {call}; calling it when WSJT-X hears its CQ.")
+            log.info("Click-to-work %s: waiting for WSJT-X for WS Skim to decode a CQ from it "
+                     "(up to %d s)", call, int(PENDING_S))
             return self.last_event
 
-    def queue(self, call: str, mode: str | None, df_hz: int | None) -> str:
+    def queue(self, call: str, mode: str | None, df_hz: int | None,
+              grid: str | None = None) -> str:
         """WSJT-X for WS Skim is starting: work ``call`` once it is up."""
         with self._lock:
-            self.queued = (call, mode, df_hz)
-            self.last_event = f"Starting WSJT-X for WS Skim; it calls {call.upper()} when it is up."
+            self.queued = (call, mode, df_hz, grid)
+            self.last_event = f"Starting WSJT-X for WS Skim; it sets DX Call to {call.upper()} when it is up."
+            log.info("Click-to-work %s: waiting for WSJT-X for WS Skim to start", call.upper())
             return self.last_event
 
     def close_wsjtx(self) -> bool:
@@ -252,7 +305,10 @@ class SkimLink:
         with self._lock:
             p = self.pending
             if p and self._clock() > p["until"]:
-                self.last_event = f"WSJT-X did not decode {p['call']}; gave up."
+                self.last_event = (f"WSJT-X did not decode a CQ from {p['call']}; stopped waiting. "
+                                   f"DX Call is still {p['call']}.")
+                log.info("Click-to-work %s: no CQ decoded within %d s; gave up (DX Call left set)",
+                         p["call"], int(PENDING_S))
                 self.pending = None
 
     def _try_pending(self) -> bool:
@@ -264,12 +320,21 @@ class SkimLink:
             self.pending = None
             return False
         best = None
+        ignored = p.setdefault("ignored", set())
         for d in reversed(self.decodes):
             if now - d.get("_at", now) > FRESH_S:
                 break
-            if _base(decode_sender(d.get("message", ""))) != _base(p["call"]):
+            msg = d.get("message", "")
+            if _base(decode_sender(msg)) != _base(p["call"]):
                 continue
-            rank = reply_rank(d.get("message", ""))
+            if not is_reply_target(msg):
+                # WSJT-X ignores a Reply to anything but a CQ / QRZ: keep waiting.
+                if msg not in ignored:
+                    ignored.add(msg)
+                    log.info("Click-to-work %s: WSJT-X decoded %r, which is not a CQ; "
+                             "still waiting for its CQ", p["call"], msg)
+                continue
+            rank = reply_rank(msg)
             if best is None or rank > best[0]:
                 best = (rank, d)
         if best is None:
@@ -277,7 +342,9 @@ class SkimLink:
         d = best[1]
         if self._send(wu.build_reply(d, self.app_id)):
             self.pending = None
-            self.last_event = f"WSJT-X for WS Skim is calling {p['call']}."
+            self.last_event = f"DX Call set to {p['call']}; WSJT-X for WS Skim is calling {p['call']}."
+            log.info("Click-to-work %s: sent Reply to WSJT-X for WS Skim for its decode %r",
+                     p["call"], d.get("message", ""))
             return True
         return False
 

@@ -597,11 +597,14 @@ def build_reply(decode: dict, id: str, modifiers: int = 0,
 
 def build_configure(id: str, mode: str | None = None, rx_df: int | None = None,
                     dx_call: str | None = None, submode: str | None = None,
-                    tr_period: int | None = None, schema: int = SCHEMA) -> bytes:
+                    tr_period: int | None = None, dx_grid: str | None = None,
+                    generate_messages: bool = False, schema: int = SCHEMA) -> bytes:
     """Configure (type 15): change WSJT-X ``id``'s mode / submode / Rx DF / DX call.
 
     Fields left as None mean "no change" (empty mode, 0xFFFFFFFF numbers,
-    null strings), as in ``NetworkMessage.hpp``.
+    null strings), as in ``NetworkMessage.hpp``.  ``generate_messages`` asks
+    WSJT-X to fill in its standard messages for the DX call; it never turns
+    Enable Tx on (there is no such field in this message).
     """
     return (header(MSG_CONFIGURE, id, schema)
             + pack_utf8(mode or "")
@@ -611,8 +614,8 @@ def build_configure(id: str, mode: str | None = None, rx_df: int | None = None,
             + pack_u32_opt(int(tr_period) if tr_period else None)
             + pack_u32_opt(rx_df)
             + pack_utf8(dx_call)
-            + pack_utf8(None)                # DX grid
-            + pack_bool(False))              # generate messages
+            + pack_utf8(dx_grid)
+            + pack_bool(bool(generate_messages)))
 
 
 def build_clear(id: str | None = None, schema: int = SCHEMA) -> bytes:

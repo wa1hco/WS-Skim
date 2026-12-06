@@ -393,12 +393,13 @@ def _request(app, body: dict, call: str) -> dict:
         return _result(call, False, "That row has no call or frequency.")
     rc = getattr(app, "radio_client", None)
     owned = getattr(rc, "owned", None) if rc is not None else None
+    grid = "" if body.get("grid_assumed") else str(body.get("grid") or "")
     if owned is not None and getattr(rc, "own_pan", False):
-        return _request_own_pan(app, call, family, freq_hz)
-    return _request_operator(app, call, family, submode, period, freq_hz)
+        return _request_own_pan(app, call, family, freq_hz, grid)
+    return _request_operator(app, call, family, submode, period, freq_hz, grid)
 
 
-def _request_own_pan(app, call: str, mode: str, freq_hz: int) -> dict:
+def _request_own_pan(app, call: str, mode: str, freq_hz: int, grid: str = "") -> dict:
     """Experimental path: tune WS Skim's own slice and talk to WSJT-X for WS Skim."""
     if mode not in ("FT8", "FT4"):
         return _result(call, False, f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'}).")
@@ -419,16 +420,22 @@ def _request_own_pan(app, call: str, mode: str, freq_hz: int) -> dict:
     centre = owned.target_center_mhz
     if centre is not None and abs(dial / 1e6 - centre) * 1000.0 > owned.HOLD_MAX_OFFSET_KHZ:
         return _result(call, False, f"{call} is outside WS Skim's panadapter.")
+    busy = lk.busy_reason()
+    if busy:
+        return _result(call, False, busy)
     sess = skim_session.get(app)
     started = sess.for_contact(lk, enabled=autostart_enabled(app))
     if started and started != "started":
         return _result(call, False, started)
     rc.hold_slice(dial / 1e6)
     if started == "started" or not lk.alive:
-        msg = lk.queue(call, mode, df)
+        msg = lk.queue(call, mode, df, grid)
         return _result(call, True, msg,
                        detail=f"{mode}: started WSJT-X for WS Skim, slice → {dial / 1e6:.6f} MHz")
-    msg = lk.work(call, mode, df)
+    msg = lk.work(call, mode, df, grid)
+    if msg.startswith(("WSJT-X for WS Skim is not running", "WSJT-X for WS Skim is transmitting",
+                       "Enable Tx", "No call")):
+        return _result(call, False, msg)
     note = sess.show()
     if note:
         msg = f"{msg}  {note}"
@@ -437,7 +444,7 @@ def _request_own_pan(app, call: str, mode: str, freq_hz: int) -> dict:
 
 
 def _request_operator(app, call: str, family: str, submode: str,
-                      period: int | None, freq_hz: int) -> dict:
+                      period: int | None, freq_hz: int, grid: str = "") -> dict:
     """Normal path: retune the existing radio and hand the station to its WSJT-X."""
     if family not in WORK_MODES:
         return _result(call, False,
@@ -513,7 +520,8 @@ def _request_operator(app, call: str, family: str, submode: str,
         _remember_prior(app, host, port, call, mid, dial,
                         applied_mode if want_mode else cur_mode,
                         now, cur_mode, cur_pb)
-    msg = lk.work(mid, call, family, df, submode=submode or None, tr_period=period)
+    msg = lk.work(mid, call, family, df, submode=submode or None, tr_period=period,
+                  grid=grid or None)
     fail = msg.startswith(("Enable Tx", "WSJT-X is transmitting", "WS Skim could not hear", "No call"))
     if note:
         msg = msg + note

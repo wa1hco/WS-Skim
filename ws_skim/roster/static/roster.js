@@ -383,7 +383,8 @@ function rosWorkRow(id) {
   _workNoteAt = Date.now();
   renderWork(_state);
   fetch("/api/work", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({call: c.call, mode: c.mode, freq_hz: c.freq_hz, band: c.band, grid: c.grid})})
+    body: JSON.stringify({call: c.call, mode: c.mode, freq_hz: c.freq_hz, band: c.band, grid: c.grid,
+      grid_assumed: !!c.grid_assumed})})
     .then(r => r.json())
     .then(res => { _workNote = (res && res.message) || ""; _workNoteAt = Date.now(); renderWork(_state); })
     .catch(() => { _workNote = "WS Skim did not answer."; renderWork(_state); });

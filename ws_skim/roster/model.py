@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import math
+import threading
 import time
 from dataclasses import dataclass
 
@@ -198,7 +199,10 @@ class RosterSession:
         self.ttl = float(ttl)
         self.log = LogStore()
         self._entries: dict[tuple[str, str], StationEntry] = {}
-        self.decodes = DecodeList(on_decode=self._on_decode, on_clear=self._entries.clear)
+        # Decodes arrive on the decoder threads while the roster page reads
+        # the table; every change and every read of the table takes this lock.
+        self._lock = threading.RLock()
+        self.decodes = DecodeList(on_decode=self._on_decode, on_clear=self._clear_entries)
         path = cty_path or find_cty_dat()
         self.cty = CtyIndex.load(path) if path else None
         self.rules = ChecklistRules(
@@ -243,14 +247,22 @@ class RosterSession:
         if my_grid:
             self.my_grid = _grid4(my_grid)
 
+    def _clear_entries(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
     def clear(self) -> None:
         self.decodes.clear()
-        self._entries.clear()
+        self._clear_entries()
 
     def _on_decode(self, rec: DecodeRecord, now: float | None = None) -> None:
         self.observe(rec, now=now)
 
     def observe(self, rec: DecodeRecord, now: float | None = None) -> None:
+        with self._lock:
+            self._observe(rec, now)
+
+    def _observe(self, rec: DecodeRecord, now: float | None = None) -> None:
         now = rec.epoch if now is None else float(now)
         call = (rec.call or "").strip().upper()
         if not call:
@@ -285,9 +297,10 @@ class RosterSession:
         self._entries[(call, "")] = StationEntry(rec=rec, last_seen=now, grid="")
 
     def _prune(self, now: float) -> None:
-        drop = [k for k, e in self._entries.items() if now - e.last_seen > self.ttl]
-        for k in drop:
-            del self._entries[k]
+        with self._lock:
+            drop = [k for k, e in self._entries.items() if now - e.last_seen > self.ttl]
+            for k in drop:
+                del self._entries[k]
 
     def snapshot(self, now: float | None = None) -> dict:
         """JSON close to Hub's ``roster_to_dict`` plus log / checklist."""
@@ -303,6 +316,8 @@ class RosterSession:
         except Exception:
             log.debug('%s: ignored error', 'snapshot', exc_info=True)
         self._prune(now)
+        with self._lock:
+            entries = list(self._entries.items())
         my = _base_call(self.my_call)
         cands = []
         needed = 0
@@ -310,7 +325,7 @@ class RosterSession:
         not_needed = 0
         live_bands = []
         seen_bands = set()
-        for (call, _g), ent in self._entries.items():
+        for (call, _g), ent in entries:
             rec = ent.rec
             grid = ent.grid or _grid4(rec.grid)
             verdict = self.rules.classify(

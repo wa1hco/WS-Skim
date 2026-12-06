@@ -33,7 +33,8 @@ import time
 from collections import deque
 
 from . import wsjtx_udp as wu
-from .skim_link import ALIVE_S, FRESH_S, PENDING_S, _base, decode_sender, reply_rank
+from .skim_link import (ALIVE_S, FRESH_S, PENDING_S, _base, decode_sender, is_reply_target,
+                        reply_rank, valid_grid)
 from .skim_wsjtx import APP_ID as SKIM_APP_ID
 
 log = logging.getLogger("ws_skim.operator_link")
@@ -251,8 +252,12 @@ class OperatorLink:
 
     def work(self, app_id: str, call: str, mode: str | None = None,
              df_hz: int | None = None, submode: str | None = None,
-             tr_period: int | None = None) -> str:
-        """Ask one operator WSJT-X to work ``call``; returns what happens next."""
+             tr_period: int | None = None, grid: str | None = None) -> str:
+        """Ask one operator WSJT-X to work ``call``; returns what happens next.
+
+        The call (and grid, when known) goes into DX Call / DX Grid at once and
+        WSJT-X generates its standard messages; Enable Tx is never touched.  The
+        Reply that selects the station waits for a CQ or QRZ decode of it."""
         call = (call or "").strip().upper()
         if not call:
             return "No call sign."
@@ -270,19 +275,26 @@ class OperatorLink:
             want_sub = (submode or "").upper()
             need_mode = bool(want and cur_mode and want != cur_mode)
             need_sub = bool(want_sub and want_sub != cur_sub)
-            if need_mode or need_sub or df_hz:
-                self._send(inst, wu.build_configure(
-                    app_id, mode=want if need_mode else None,
-                    submode=want_sub if need_sub else None,
-                    tr_period=int(tr_period) if tr_period and need_mode else None,
-                    rx_df=int(df_hz) if df_hz else None,
-                    dx_call=call,
-                ))
+            dx_grid = valid_grid(grid)
+            sent = self._send(inst, wu.build_configure(
+                app_id, mode=want if need_mode else None,
+                submode=want_sub if need_sub else None,
+                tr_period=int(tr_period) if tr_period and need_mode else None,
+                rx_df=int(df_hz) if df_hz else None,
+                dx_call=call, dx_grid=dx_grid, generate_messages=True,
+            ))
+            log.info("Click-to-work %s: sent Configure to %s (DX Call %s, DX Grid %s, mode %s, "
+                     "Rx DF %s Hz, generate messages; Tx not touched)%s",
+                     call, app_id, call, dx_grid or "unchanged",
+                     want if need_mode else "unchanged", df_hz if df_hz else "unchanged",
+                     "" if sent else " - NOT SENT")
             self.pending = {"id": app_id, "call": call, "mode": want,
-                            "until": self._clock() + PENDING_S}
+                            "until": self._clock() + PENDING_S, "ignored": set()}
             if self._try_pending():
                 return self.last_event
-            self.last_event = f"Waiting for WSJT-X to decode {call}, then it will be selected."
+            self.last_event = f"DX Call set to {call}; selecting it when WSJT-X hears its CQ."
+            log.info("Click-to-work %s: waiting for %s to decode a CQ from it (up to %d s)",
+                     call, app_id, int(PENDING_S))
             return self.last_event
 
     def cancel(self) -> None:
@@ -293,7 +305,10 @@ class OperatorLink:
         with self._lock:
             p = self.pending
             if p and self._clock() > p["until"]:
-                self.last_event = f"WSJT-X did not decode {p['call']}; gave up."
+                self.last_event = (f"WSJT-X did not decode a CQ from {p['call']}; stopped waiting. "
+                                   f"DX Call is still {p['call']}.")
+                log.info("Click-to-work %s: no CQ decoded within %d s; gave up (DX Call left set)",
+                         p["call"], int(PENDING_S))
                 self.pending = None
 
     def _try_pending(self) -> bool:
@@ -308,12 +323,21 @@ class OperatorLink:
         if inst is None:
             return False
         best = None
+        ignored = p.setdefault("ignored", set())
         for d in reversed(inst.decodes):
             if now - d.get("_at", now) > FRESH_S:
                 break
-            if _base(decode_sender(d.get("message", ""))) != _base(p["call"]):
+            msg = d.get("message", "")
+            if _base(decode_sender(msg)) != _base(p["call"]):
                 continue
-            rank = reply_rank(d.get("message", ""))
+            if not is_reply_target(msg):
+                # WSJT-X ignores a Reply to anything but a CQ / QRZ: keep waiting.
+                if msg not in ignored:
+                    ignored.add(msg)
+                    log.info("Click-to-work %s: %s decoded %r, which is not a CQ; "
+                             "still waiting for its CQ", p["call"], p["id"], msg)
+                continue
+            rank = reply_rank(msg)
             if best is None or rank > best[0]:
                 best = (rank, d)
         if best is None:
@@ -321,7 +345,10 @@ class OperatorLink:
         d = best[1]
         if self._send(inst, wu.build_reply(d, p["id"])):
             self.pending = None
-            self.last_event = f"WSJT-X has selected {p['call']}. Enable Tx when you are ready."
+            self.last_event = (f"DX Call set to {p['call']}; WSJT-X has selected it. "
+                               "Enable Tx when you are ready.")
+            log.info("Click-to-work %s: sent Reply to %s for its decode %r",
+                     p["call"], p["id"], d.get("message", ""))
             return True
         return False
 

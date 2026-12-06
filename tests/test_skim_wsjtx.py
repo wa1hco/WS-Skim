@@ -261,7 +261,7 @@ def test_work_waits_for_wsjtx_decode_then_replies_to_its_port():
     lk, clk, sock = _link()
     lk.feed(_status(), WSJTX)
     msg = lk.work("K1ABC", "FT8", 1234)
-    assert "Waiting" in msg
+    assert msg == "DX Call set to K1ABC; calling it when WSJT-X hears its CQ."
     configure = [wu.parse(d) for d, _a in sock.sent]
     assert all(m["type"] == wu.MSG_CONFIGURE and not m["mode"] for m in configure)
     sock.sent.clear()
@@ -300,7 +300,7 @@ def test_work_switches_mode_and_gives_up_after_a_while():
     lk.feed(_status(mode="FT4"), WSJTX)       # keep it alive
     clk.t += 200
     lk.tick()
-    assert lk.pending is None and "gave up" in lk.last_event
+    assert lk.pending is None and "stopped waiting" in lk.last_event
 
 
 def test_stale_decodes_are_not_answered():
@@ -742,7 +742,7 @@ def test_no_respawn_after_it_is_closed_until_next_double_click(tmp_path, monkeyp
     assert "starts again" in click_to_work.state(app)["event"]
     res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
     assert res["ok"] and len(s.procs) == 2 and "Starting WSJT-X for WS Skim" in res["message"]
-    assert lk.queued == ("K1ABC", "FT8", 1000) and lk.halt_next
+    assert lk.queued == ("K1ABC", "FT8", 1000, "") and lk.halt_next
     assert app.radio_client.held == [pytest.approx(24.915)]
 
 
