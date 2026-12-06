@@ -87,6 +87,7 @@ from typing import Optional
 from .common import FLEX_TCP_PORT, VITA_UDP_PORT, _pick_udp_listen_port, log
 from .discovery import discover
 from .models import FlexRadio, VitaPacket
+from . import agc_cal
 from .owned_pan import OwnedPan, RadioState
 from .setup import DAXIQSetup
 from .tcp_client import FlexTCPClient
@@ -133,6 +134,16 @@ class FlexDAXIQ:
         self._owned_stop      = threading.Event()
         self._owned_thread    = None
         self.owned_error      = None    # last owned-pan problem, for the UI
+        # Receive level of WS Skim's own slice for WSJT-X (agc_cal.py).  The factory
+        # is ``factory(slice_letter) -> tap or None``; a tap has
+        # ``read(seconds) -> np.ndarray | None`` (12 kHz mono, fresh audio)
+        # and ``close()``.  None: the fallback (AGC off, level 20) is used.
+        self.agc_audio_tap_factory = None
+        self.agc_status       = ""      # plain-language progress / result
+        self.agc_result       = None    # last agc_cal.CalResult
+        self._agc_gen         = 0
+        self._agc_wake        = threading.Event()
+        self._agc_thread      = None
 
     def _log_bound_context_diagnostics(self):
         """Log bound-context diagnostics via supported list commands."""
@@ -298,6 +309,11 @@ class FlexDAXIQ:
             self._owned_thread = threading.Thread(
                 target=self._owned_loop, name="flex-owned-pan", daemon=True)
             self._owned_thread.start()
+            try:
+                self.owned.log_slice_settings("start-up")
+            except Exception as e:
+                log.debug(f"slice settings log: {e}")
+            self.recalibrate_agc()
 
     # ── owned panadapter ──────────────────────────────────────────────────
     def _start_owned_pan(self, radio) -> int:
@@ -468,7 +484,10 @@ class FlexDAXIQ:
                 centre_moves = c is not None and (owned.target_center_mhz is None
                                                   or abs(c - owned.target_center_mhz) > 1e-6)
                 if centre_moves:
-                    owned.steer(c)
+                    prev_c = owned.target_center_mhz
+                    owned.steer(c)       # parks the slice on the dial first ...
+                    if prev_c is not None and abs(c - prev_c) > self.AGC_BAND_CHANGE_MHZ:
+                        self.recalibrate_agc()   # ... then the receive level is set there
                 elif home_changed:
                     owned.park_now("mode dial changed")   # same band, other mode
                 if r is not None and r != owned.rate:
@@ -487,6 +506,112 @@ class FlexDAXIQ:
                                     if owned.gone else None)
             except Exception as e:      # keep the worker alive
                 log.warning(f"owned pan worker: {e}")
+
+    # ── receive level of our slice: AGC off + level (agc_cal.py) ──────────
+    #: A pan move bigger than this (MHz) counts as a band change.
+    AGC_BAND_CHANGE_MHZ = 0.5
+    #: How long to wait for our slice to get its DAX audio channel.
+    AGC_WAIT_DAX_S = 30.0
+
+    def recalibrate_agc(self) -> None:
+        """(Re)start setting the receive level of WS Skim's own slice (AGC off,
+        level for WSJT-X); a running search is abandoned.  Only in own-pan
+        mode."""
+        if self.owned is None:
+            return
+        self._agc_gen += 1
+        self.agc_status = agc_cal.STATUS_RUNNING
+        self._agc_wake.set()
+        if self._agc_thread is None or not self._agc_thread.is_alive():
+            self._agc_thread = threading.Thread(target=self._agc_loop, name="flex-agc-cal",
+                                                daemon=True)
+            self._agc_thread.start()
+
+    @property
+    def agc_notice(self) -> str:
+        """Status-bar text about the receive level for WSJT-X (may be empty)."""
+        return self.agc_status
+
+    def _agc_loop(self):
+        while not self._owned_stop.is_set():
+            if not self._agc_wake.wait(timeout=1.0):
+                continue
+            self._agc_wake.clear()
+            gen = self._agc_gen
+            try:
+                self._agc_run(gen)
+            except agc_cal.CalibrationCancelled:
+                log.info("Receive level setting of WS Skim's slice restarted or stopped")
+            except Exception as e:      # keep the worker alive
+                log.warning(f"Receive level setting: {e}")
+                self.agc_status = ""
+
+    def _agc_run(self, gen: int):
+        owned = self.owned
+        if owned is None:
+            return
+
+        def cancelled():
+            return gen != self._agc_gen or self._owned_stop.is_set() or self.owned is not owned
+
+        log.info("WS Skim slice settings before the receive level is set: %s",
+                 agc_cal.describe_slice(owned.slice_settings()))
+        # AGC off first: nothing else is sent unless our slice is confirmed.
+        if not owned.set_agc_off():
+            self.agc_status = ""
+            return
+
+        # Our slice needs its DAX audio channel before there is audio to measure.
+        tap = None
+        factory = self.agc_audio_tap_factory
+        t_end = time.monotonic() + self.AGC_WAIT_DAX_S
+        while factory is not None and tap is None and time.monotonic() < t_end:
+            if cancelled():
+                raise agc_cal.CalibrationCancelled()
+            dax = owned.slice_settings().get("dax")
+            letter = owned.slice_letter
+            if dax not in (None, "", "0") and letter:
+                try:
+                    tap = factory(letter)
+                except Exception as e:
+                    log.info(f"No DAX audio to measure the receive level: {e}")
+                    break
+                if tap is None:
+                    break
+            else:
+                time.sleep(1.0)
+        try:
+            if tap is None:
+                if cancelled():
+                    raise agc_cal.CalibrationCancelled()
+                n = agc_cal.FALLBACK_LEVEL
+                ok = owned.set_agc_level(n)
+                self.agc_result = agc_cal.CalResult(
+                    n, False, reason="no DAX audio from WS Skim's slice to measure")
+                log.info("WS Skim slice receive level: %s", self.agc_result.summary() if ok
+                         else "not set (slice not confirmed as ours)")
+            else:
+                measure = agc_cal.make_measure(tap.read)
+                self.agc_result = agc_cal.find_level(owned.set_agc_level, measure,
+                                                     cancelled=cancelled)
+        finally:
+            if tap is not None:
+                try:
+                    tap.close()
+                except Exception:
+                    pass
+        if not cancelled():
+            log.info("WS Skim slice settings after the receive level was set: %s",
+                     agc_cal.describe_slice(owned.slice_settings()))
+            r = self.agc_result
+            if r is None:
+                self.agc_status = ""
+            elif r.measured:
+                self.agc_status = (f"Receive level for WSJT-X set (AGC off, level {r.level}, "
+                                   f"noise {r.levels.noise_db:.0f} dB)")
+            else:
+                self.agc_status = (f"Receive level for WSJT-X set to AGC off, level "
+                                   f"{r.level} (could not measure it)")
 
     def _teardown_owned(self):
         self._owned_stop.set()

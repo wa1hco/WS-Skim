@@ -8,6 +8,27 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ## Unreleased
 
+### Changed
+
+- **WS Skim now sets up the receive level of its own Flex slice for WSJT-X
+  the way FlexRadio users do for FT8: AGC off, and the level adjusted until
+  WSJT-X's input meter reads about 20 dB on the noise.**  With a high AGC-T
+  the radio's AGC keeps working on a busy band, and WSJT-X for WS Skim read
+  every station about 7-9 dB weaker than WS Skim and missed most weak ones.
+  When WS Skim makes its slice, and on every band change, it turns the
+  slice's AGC off, listens to the slice's audio (the same audio WSJT-X gets)
+  and moves the level until the quiet moments between FT8 periods read 20 dB
+  on WSJT-X's meter (within 3 dB).  It then checks the busy part: if
+  strong signals come within about 3 dB of clipping it lowers the level a
+  little.  Both readings are written to the log.  It takes about a minute;
+  the WSJT-X line in the Flex window says "Setting the receive level for
+  WSJT-X…" meanwhile and then shows the result.  If there is no audio to
+  listen to or the level cannot be brought in range, the slice stays AGC off
+  at level 20.  Only WS Skim's own slice is changed, never yours.  The log
+  now records each slice's AGC, filter, DAX channel and audio level at
+  start-up, and every change on WS Skim's slice, and WS Skim's slice before
+  and after the receive level is set.
+
 ### Fixed
 
 - **WS Skim's slice, and the WSJT-X that follows it, now stay on the FT8

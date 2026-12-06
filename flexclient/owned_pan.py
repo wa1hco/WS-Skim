@@ -40,8 +40,10 @@ Safety rules (an early test removed an operator's slices)
   1 is used only when no pan or stream has it.
 * A DAX IQ channel the radio moves off another pan while we create ours is
   noticed and reported, never re-assigned by us.
-* For WSJT-X for WS Skim our slice may be held at a dial (``hold_slice``)
-  and given a DAX audio channel (``set_dax_audio``); both only on our slice.
+* For WSJT-X for WS Skim our slice may be held at a dial (``hold_slice``),
+  given a DAX audio channel (``set_dax_audio``) and given AGC off and a
+  fixed receive level (``set_agc_off``, ``set_agc_level``, see agc_cal.py);
+  all only on our slice.
 """
 
 from __future__ import annotations
@@ -52,6 +54,8 @@ import os
 import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Sequence
+
+from .agc_cal import SLICE_SETTING_KEYS, clamp_level, describe_slice
 
 log = logging.getLogger("flexclient.owned_pan")
 
@@ -114,6 +118,9 @@ class RadioState:
         self.tx_from: Dict[int, Optional[int]] = {}
         #: Slices that actually transmitted since tx last moved to them.
         self.keyed: set = set()
+        #: Called as ``(slice, settings, previous)`` when a slice's AGC,
+        #: filter, DAX or audio level settings change (runs under ``lock``).
+        self.on_slice_settings: Optional[Callable[[int, dict, dict], None]] = None
 
     def feed(self, line: str) -> None:
         """Absorb one ``S<handle>|...`` status line (others are ignored)."""
@@ -171,10 +178,18 @@ class RadioState:
                     entry["pan"] = _hex(kv["pan"])
                 if "RF_frequency" in kv:
                     entry["freq"] = _mhz(kv["RF_frequency"])
+                before = {k: entry.get(k) for k in SLICE_SETTING_KEYS}
                 for k in ("in_use", "tx", "audio_mute", "rxant", "client_handle", "mode",
-                          "index_letter", "dax"):
+                          "index_letter", "dax", "agc_mode", "agc_threshold", "agc_off_level",
+                          "filter_lo", "filter_hi", "audio_level"):
                     if k in kv:
                         entry[k] = kv[k]
+                after = {k: entry.get(k) for k in SLICE_SETTING_KEYS}
+                if after != before and self.on_slice_settings is not None:
+                    try:
+                        self.on_slice_settings(n, dict(after), before)
+                    except Exception as exc:     # a listener must not break the reader
+                        log.debug("slice settings listener: %s", exc)
             elif toks[0] == "stream" and len(toks) >= 2:
                 sid = _hex(toks[1])
                 if sid is None:
@@ -366,9 +381,12 @@ class OwnedPan:
         #: Set when the radio moved a DAX IQ channel off a pan that is not
         #: ours while we created our pan (see ``create``).
         self.displaced_dax: Optional[dict] = None
+        #: Receive level WS Skim last set on its slice (None: never).
+        self.agc_level_set: Optional[int] = None
         self._last_check = 0.0
         self._last_resteer = -1e9
         self._lock = threading.RLock()
+        state.on_slice_settings = self._slice_settings_changed
 
     # ── plumbing ─────────────────────────────────────────────────────────
     def _send(self, cmd: str, timeout: float = 5.0, retry: bool = False) -> str:
@@ -760,6 +778,78 @@ class OwnedPan:
                             self.dax_audio_channel, self.slice_id, exc)
                 return False
             return True
+
+    # ── AGC threshold of OUR slice (for WSJT-X; see agc_cal.py) ──────────
+    def slice_settings(self, slice_id: Optional[int] = None) -> dict:
+        n = self.slice_id if slice_id is None else slice_id
+        with self.state.lock:
+            sl = self.state.slices.get(n, {}) if n is not None else {}
+            return {k: sl.get(k) for k in SLICE_SETTING_KEYS}
+
+    def set_agc_off(self) -> bool:
+        """``slice set <our slice> agc_mode=off`` — nothing else, on no other
+        slice.  False (and nothing sent) unless the slice is ours."""
+        with self._lock:
+            if not self._agc_allowed("AGC off"):
+                return False
+            try:
+                self._send(f"slice set {self.slice_id} agc_mode=off", retry=True)
+            except RuntimeError as exc:
+                log.warning("Could not turn AGC off on slice %s: %s", self.slice_id, exc)
+                return False
+            with self.state.lock:      # the radio may not echo our own change
+                self.state.slices.setdefault(self.slice_id, {})["agc_mode"] = "off"
+            return True
+
+    def set_agc_level(self, value: int) -> bool:
+        """The fixed gain of our slice while its AGC is off, as
+        ``slice set <our slice> agc_off_level=N agc_threshold=N`` (the Flex
+        AGC-T slider is ``agc_off_level`` with the AGC off and
+        ``agc_threshold`` with it on; both get the same number).  Nothing else,
+        on no other slice.  False (and nothing sent) unless the slice is ours."""
+        with self._lock:
+            if not self._agc_allowed("the receive level"):
+                return False
+            n = clamp_level(value)
+            try:
+                self._send(f"slice set {self.slice_id} agc_off_level={n} agc_threshold={n}",
+                           retry=True)
+            except RuntimeError as exc:
+                log.warning("Could not set receive level %d on slice %s: %s",
+                            n, self.slice_id, exc)
+                return False
+            self.agc_level_set = n
+            with self.state.lock:
+                sl = self.state.slices.setdefault(self.slice_id, {})
+                sl["agc_off_level"] = str(n)
+                sl["agc_threshold"] = str(n)
+            return True
+
+    def _agc_allowed(self, what: str) -> bool:
+        if self.is_our_slice():
+            return True
+        log.warning("Not changing %s: WS Skim's own slice is not confirmed "
+                    "(slice %s, pan %s)", what, self.slice_id,
+                    f"0x{self.pan_id:08X}" if self.pan_id else None)
+        return False
+
+    def log_slice_settings(self, why: str = "start-up") -> None:
+        """One log line per slice the radio reports (ours marked)."""
+        with self.state.lock:
+            items = sorted(self.state.slices.items())
+        for n, sl in items:
+            who = "WS Skim's" if n == self.slice_id else "operator's"
+            letter = sl.get("index_letter") or "?"
+            log.info("Slice %s %s (%s) %s: %s", n, letter, who, why,
+                     describe_slice({k: sl.get(k) for k in SLICE_SETTING_KEYS}))
+
+    def _slice_settings_changed(self, n: int, now: dict, before: dict) -> None:
+        if n != self.slice_id:
+            return
+        changed = {k: (before.get(k), v) for k, v in now.items() if before.get(k) != v}
+        log.info("WS Skim's slice %s settings changed (%s): %s", n,
+                 ", ".join(f"{k} {a}→{b}" for k, (a, b) in changed.items()),
+                 describe_slice(now))
 
     @property
     def slice_letter(self) -> Optional[str]:

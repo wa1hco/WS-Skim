@@ -1110,7 +1110,9 @@ def _connect_radio_client(self):
             **_kw,
         )
         if _own:
-            from . import flex_pan
+            from . import flex_pan, agc_audio
+            # Sets AGC off and the level of WS Skim's own slice from its DAX audio (WSJT-X's view).
+            self.radio_client.agc_audio_tap_factory = agc_audio.tap_for_letter
             flex_pan.reconcile(self)   # centre + rate before start() creates the pan
         t_connect = _time.monotonic()
         print(f"[radio] FlexDAXIQ connected ({t_connect - t_import:.2f}s in ctor; {t_connect - t0:.2f}s total)", flush=True)

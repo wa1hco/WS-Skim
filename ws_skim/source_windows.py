@@ -2763,6 +2763,9 @@ def _refresh_skim_wsjtx(self) -> None:
         st = click_to_work._state_own_pan(self)
         rc = getattr(self, 'radio_client', None)
         notice = str(getattr(rc, 'own_pan_notice', '') or '') if rc is not None else ''
+        agc_note = _agc_notice(self, rc)
+        if agc_note:
+            notice = f"{notice}\n{agc_note}" if notice else agc_note
     except Exception as exc:
         lbl.setText(f"WSJT-X for WS Skim: {exc}")
         return
@@ -2776,6 +2779,21 @@ def _refresh_skim_wsjtx(self) -> None:
     else:
         lbl.setText(text)
         lbl.setStyleSheet(lbl.styleSheet().replace("#a03000", "#333333"))
+
+
+def _agc_notice(self, rc) -> str:
+    """Receive-level (AGC-T) note for WS Skim's own slice; a new note also
+    goes to the status bar once."""
+    if rc is None or not getattr(rc, 'own_pan', False):
+        return ''
+    note = str(getattr(rc, 'agc_notice', '') or '')
+    if note and note != getattr(self, '_agc_note_shown', ''):
+        self._agc_note_shown = note
+        try:
+            self.statusBar().showMessage(note, 15000)
+        except Exception:
+            log.debug('%s: ignored error', '_agc_notice', exc_info=True)
+    return note
 
 
 def _on_set_up_wsjtx(self) -> None:
