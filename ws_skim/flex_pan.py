@@ -3,7 +3,9 @@
 Used when "WS Skim makes its own panadapter" is ticked in the Flex Radio
 window (setting ``flex_own_pan``).  The pan centre holds the dial of every
 FT8/FT4 mode being decoded on the selected band (40 m: FT8 7.074 and FT4
-7.0475) with the centre itself (DC) off every sub-band.  With MSK144
+7.0475) with the centre itself (DC) off every sub-band.  WS Skim's own slice (and WSJT-X for
+WS Skim, which follows it) does not sit on the centre: it sits on the dial
+of the mode being decoded (:func:`home_dial_mhz`).  With MSK144
 alongside FT8/FT4 (6 m, 2 m) the centre also holds MSK144's 48 kHz slice
 (``msk_alongside.fit_center_mhz``).  MSK144 on its own runs at 48 kHz
 centred on its calling frequency.
@@ -39,6 +41,21 @@ def band_dials_mhz(eng) -> tuple[float, list[float]]:
     return primary, dials
 
 
+def home_dial_mhz(eng) -> float | None:
+    """The dial WS Skim's own slice (and WSJT-X for WS Skim, which follows it)
+    sits on: the dial of the FT8/FT4 mode being decoded on this band, which is
+    the one the operator last used for that mode (or the standard one), as the
+    Band pulldown keeps it in ``calling_freq_mhz``.  It can differ from the pan
+    centre, which is put where all the sub-bands fit.  None for MSK144 on its
+    own: its slice sits at the centre, which is its calling frequency."""
+    mode = getattr(eng, "mode", "")
+    modes = [m for m in (getattr(eng, "period_modes", ()) or ()) if m in ("FT8", "FT4")]
+    if mode not in ("FT8", "FT4") and not modes:
+        return None
+    f = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
+    return round(f, 6) if f > 0 else None
+
+
 def wanted_center_mhz(eng, rate: int | None = None) -> float:
     """Pan centre for ``eng``'s band and modes at ``rate``."""
     from flexclient.owned_pan import choose_center_mhz
@@ -72,6 +89,10 @@ def reconcile(eng) -> None:
     want_rate = rates.wanted_rate(eng, "radio")
     if getattr(rc, "wanted_rate", None) != want_rate:
         rc.set_target_rate(want_rate)
+    # The dial first: the worker parks the slice on it when the centre moves.
+    home = home_dial_mhz(eng)
+    if hasattr(rc, "set_home_dial") and getattr(rc, "wanted_home_mhz", None) != home:
+        rc.set_home_dial(home)
     try:
         c = wanted_center_mhz(eng, stream_rate(rc, want_rate))
     except Exception:

@@ -128,6 +128,7 @@ class FlexDAXIQ:
         self._owned_want_rate   = None  # latest requested DAX IQ rate
         self._owned_want_hold   = None  # ("hold", MHz or None) for WSJT-X for WS Skim
         self._owned_want_dax    = None  # DAX audio channel for our slice
+        self._owned_want_home   = None  # the mode's dial our slice sits on (MHz)
         self._owned_wake      = threading.Event()
         self._owned_stop      = threading.Event()
         self._owned_thread    = None
@@ -324,6 +325,8 @@ class FlexDAXIQ:
         owned = OwnedPan(self._tcp.send_command, state,
                          client_ip=self._tcp.get_local_ip(), udp_port=self.listen_port,
                          store_path=self.owned_store_path, radio_key=str(radio.ip))
+        with self._owned_req_lock:      # the slice parks on the mode's dial from the start
+            owned.home_dial_mhz = self._owned_want_home
         if owned.remove_leftover():
             owned.refresh()
         owned.require_snapshot()
@@ -356,6 +359,19 @@ class FlexDAXIQ:
         with self._owned_req_lock:
             self._owned_want_center = round(float(center_mhz), 6)
         self._owned_wake.set()
+
+    def set_home_dial(self, dial_mhz) -> None:
+        """The dial of the mode being decoded (the last one used, else the
+        standard one).  WS Skim's own slice, and so WSJT-X for WS Skim, sits
+        there while the pan centre stays where it fits the sub-bands."""
+        with self._owned_req_lock:
+            self._owned_want_home = None if dial_mhz is None else round(float(dial_mhz), 6)
+        self._owned_wake.set()
+
+    @property
+    def wanted_home_mhz(self):
+        with self._owned_req_lock:
+            return self._owned_want_home
 
     def set_target_rate(self, rate: int) -> None:
         """Ask for a DAX IQ rate on the owned stream (48000 / 96000)."""
@@ -443,9 +459,18 @@ class FlexDAXIQ:
                     c, r = self._owned_want_center, self._owned_want_rate
                     hold, self._owned_want_hold = self._owned_want_hold, None
                     dax = self._owned_want_dax
-                if c is not None and (owned.target_center_mhz is None
-                                      or abs(c - owned.target_center_mhz) > 1e-6):
+                    home = self._owned_want_home
+                # The mode's dial first (no tune yet), so a centre move parks the
+                # slice straight on the new band's dial, not on the new centre.
+                home_changed = home != owned.home_dial_mhz
+                if home_changed:
+                    owned.set_home_dial(home, tune=False)
+                centre_moves = c is not None and (owned.target_center_mhz is None
+                                                  or abs(c - owned.target_center_mhz) > 1e-6)
+                if centre_moves:
                     owned.steer(c)
+                elif home_changed:
+                    owned.park_now("mode dial changed")   # same band, other mode
                 if r is not None and r != owned.rate:
                     owned.set_rate(r)
                 if dax and dax[0] != owned.dax_audio_channel and owned.slice_letter == dax[1]:

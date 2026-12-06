@@ -191,12 +191,45 @@ def _start_link(app):
     try:
         lk = SkimLink(group=rec.get("udp_group") or wu.DEFAULT_HOST,
                       port=int(rec.get("udp_port") or wu.DEFAULT_PORT))
+        lk.on_event = lambda kind, **kw: _on_skim_event(app, kind, **kw)
         lk.start()
     except OSError as exc:
         log.warning("Could not listen for WSJT-X for WS Skim: %s", exc)
         return None
     app._skim_link = lk
     return lk
+
+
+def home_mode(app) -> str:
+    """The FT8/FT4 mode WSJT-X for WS Skim belongs in between contacts."""
+    m = str(getattr(app, "mode", "") or "").upper()
+    return m if m in ("FT8", "FT4") else "FT8"
+
+
+def _on_skim_event(app, kind: str, **kw) -> None:
+    """Events from WSJT-X for WS Skim: log its dial next to the slice; after a
+    logged QSO put the slice (and WSJT-X's mode) back on the mode's dial."""
+    rc = getattr(app, "radio_client", None)
+    owned = getattr(rc, "owned", None) if rc is not None else None
+    if owned is None:
+        return
+    if kind == "dial":
+        dial = int(kw.get("dial_hz") or 0) / 1e6
+        c, hold, home = owned.target_center_mhz, owned.slice_hold_mhz, owned.home_dial_mhz
+        want = hold if hold is not None else home if home is not None else c
+        log.info("WSJT-X for WS Skim dial %.6f MHz (%s); WS Skim's slice should be at %s "
+                 "(pan centre %s, hold %s, mode dial %s)", dial, kw.get("mode") or "?",
+                 f"{want:.6f}" if want is not None else "?",
+                 f"{c:.6f}" if c is not None else "?",
+                 f"{hold:.6f}" if hold is not None else "none",
+                 f"{home:.6f}" if home is not None else "none")
+    elif kind == "logged":
+        log.info("QSO with %s logged in WSJT-X for WS Skim; slice goes back to the mode's dial",
+                 kw.get("call") or "?")
+        rc.hold_slice(None)
+        lk = getattr(app, "_skim_link", None)
+        if lk is not None:
+            lk.set_mode(home_mode(app))
 
 
 def apply_dax_audio(app) -> None:

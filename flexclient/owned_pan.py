@@ -350,6 +350,12 @@ class OwnedPan:
         #: Where our slice is held for WSJT-X for WS Skim (MHz), or None to
         #: park it at the pan centre.
         self.slice_hold_mhz: Optional[float] = None
+        #: The dial of the mode being decoded on this band (the last one the
+        #: operator used, else the standard one).  Our slice sits here, and so
+        #: does WSJT-X for WS Skim (it follows the slice), whenever it is inside
+        #: the received band; the pan centre may be elsewhere.  None: centre.
+        self.home_dial_mhz: Optional[float] = None
+        self._home_complained: Optional[tuple] = None
         #: DAX audio channel put on our slice for WSJT-X for WS Skim (None: leave).
         self.dax_audio_channel: Optional[int] = None
         #: Give transmit back to the operator's slice after our slice sent.
@@ -557,11 +563,7 @@ class OwnedPan:
             except RuntimeError as exc:
                 log.warning("Could not set pan centre %.6f: %s", c, exc)
             if self.slice_id is not None:
-                park = self.park_mhz(c)
-                try:
-                    self._send(f"slice tune {self.slice_id} {park:.6f}", retry=True)
-                except RuntimeError as exc:
-                    log.warning("Could not park slice %s: %s", self.slice_id, exc)
+                self._park(c, "pan centre moved" if not force else "pan created")
             if applied is not None:
                 self.reported_center_mhz = applied
                 with self.state.lock:
@@ -648,22 +650,86 @@ class OwnedPan:
     #: it would leave the received band (and drag the pan along with it).
     HOLD_MAX_OFFSET_KHZ = 40.0
 
+    def is_our_slice(self) -> bool:
+        """Our slice exists in a non-empty radio snapshot and sits on our pan."""
+        if self.slice_id is None or not self.pan_id:
+            return False
+        with self.state.lock:
+            if not self.state.pans or self.slice_id not in self.state.slices:
+                return False
+            return self.state.slices[self.slice_id].get("pan") == self.pan_id
+
     def park_mhz(self, center_mhz: float) -> float:
         """Where our slice goes when the pan centre is ``center_mhz``: the
-        WSJT-X hold frequency when it is inside the received band, else the
-        centre (a band change lets go of the hold)."""
+        WSJT-X hold frequency (a click-to-work dial) when it is inside the
+        received band, else the mode's dial (``home_dial_mhz``) when that is,
+        else the centre.  A band change lets go of the hold."""
         hold = self.slice_hold_mhz
         if hold is not None and abs(hold - center_mhz) * 1000.0 <= self.HOLD_MAX_OFFSET_KHZ:
             return round(hold, 6)
         if hold is not None:
             log.info("Letting go of slice hold %.6f (pan centre now %.6f)", hold, center_mhz)
             self.slice_hold_mhz = None
+        home = self.home_dial_mhz
+        if home is not None:
+            if abs(home - center_mhz) * 1000.0 <= self.HOLD_MAX_OFFSET_KHZ:
+                return round(home, 6)
+            key = (round(home, 6), round(center_mhz, 6))
+            if self._home_complained != key:
+                self._home_complained = key
+                log.warning("The dial %.6f MHz is more than %.0f kHz from the pan centre "
+                            "%.6f MHz; WS Skim's slice stays at the centre", home,
+                            self.HOLD_MAX_OFFSET_KHZ, center_mhz)
         return round(float(center_mhz), 6)
+
+    def _tune_slice(self, freq_mhz: float, why: str) -> bool:
+        """``slice tune <our slice> <MHz>``: only ever OUR slice, and only when
+        it is confirmed on our pan in a non-empty radio snapshot (never slice A
+        or any other slice).  Logs the pan centre, hold and dial."""
+        if not self.is_our_slice():
+            log.warning("Not tuning: WS Skim's own slice is not confirmed (slice %s, pan %s)",
+                        self.slice_id, f"0x{self.pan_id:08X}" if self.pan_id else None)
+            return False
+        try:
+            self._send(f"slice tune {self.slice_id} {freq_mhz:.6f}", retry=True)
+        except RuntimeError as exc:
+            log.warning("Could not tune slice %s: %s", self.slice_id, exc)
+            return False
+        c = self.target_center_mhz
+        log.info("WS Skim's slice %s → %.6f MHz (%s; pan centre %s, hold %s, dial %s)",
+                 self.slice_id, freq_mhz, why,
+                 f"{c:.6f}" if c is not None else "?",
+                 f"{self.slice_hold_mhz:.6f}" if self.slice_hold_mhz is not None else "none",
+                 f"{self.home_dial_mhz:.6f}" if self.home_dial_mhz is not None else "none")
+        return True
+
+    def _park(self, center_mhz: float, why: str) -> bool:
+        return self._tune_slice(self.park_mhz(center_mhz), why)
+
+    def set_home_dial(self, dial_mhz: Optional[float], tune: bool = True) -> bool:
+        """Remember the mode's dial for this band and (``tune``) put our slice
+        there unless a click-to-work hold is in force.  Returns True when it
+        sent a tune."""
+        with self._lock:
+            new = None if dial_mhz is None else round(float(dial_mhz), 6)
+            if new == self.home_dial_mhz:
+                return False
+            self.home_dial_mhz = new
+            return self.park_now("mode dial changed") if tune else False
+
+    def park_now(self, why: str) -> bool:
+        """Put our slice on its parking frequency for the current pan centre
+        (the mode's dial); does nothing while a click-to-work hold is in force."""
+        with self._lock:
+            if (self.slice_id is None or not self.pan_id
+                    or self.target_center_mhz is None or self.slice_hold_mhz is not None):
+                return False
+            return self._park(self.target_center_mhz, why)
 
     def hold_slice(self, freq_mhz: Optional[float]) -> bool:
         """Tune OUR slice to ``freq_mhz`` and keep it there (None: back to the
-        centre).  Returns False when there is no slice of ours or the
-        frequency is outside the received band."""
+        mode's dial, else the centre).  Returns False when there is no slice
+        of ours or the frequency is outside the received band."""
         with self._lock:
             if self.slice_id is None or not self.pan_id:
                 return False
@@ -672,15 +738,14 @@ class OwnedPan:
                     abs(float(freq_mhz) - centre) * 1000.0 > self.HOLD_MAX_OFFSET_KHZ:
                 return False
             self.slice_hold_mhz = None if freq_mhz is None else round(float(freq_mhz), 6)
-            target = self.slice_hold_mhz if self.slice_hold_mhz is not None else centre
-            if target is None:
+            if self.slice_hold_mhz is not None:
+                target = self.slice_hold_mhz
+            elif centre is not None:
+                target = self.park_mhz(centre)
+            else:
                 return True
-            try:
-                self._send(f"slice tune {self.slice_id} {target:.6f}", retry=True)
-            except RuntimeError as exc:
-                log.warning("Could not tune slice %s: %s", self.slice_id, exc)
-                return False
-            return True
+            return self._tune_slice(target, "click-to-work hold" if freq_mhz is not None
+                                    else "hold released")
 
     def set_dax_audio(self, channel: Optional[int]) -> bool:
         """Put DAX audio ``channel`` on OUR slice (for WSJT-X for WS Skim)."""

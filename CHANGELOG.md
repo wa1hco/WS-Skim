@@ -10,6 +10,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **WS Skim's slice, and the WSJT-X that follows it, now stay on the FT8
+  frequency after a restart or a band or mode change.**  On 40 m with both FT8
+  and FT4, WS Skim centres its panadapter between the two (7.0624 MHz) so that
+  the centre marker sits off both.  The slice was parked on that centre too,
+  so after a restart WSJT-X for WS Skim ended up on 7.062 instead of 7.074
+  unless a double-click had moved it.  Now the panadapter stays where it fits
+  and the slice sits on the dial of the mode WS Skim is decoding: the one you
+  last used for that mode on that band, else the standard one (7.074 on 40 m,
+  14.074 on 20 m, 50.313 on 6 m, also with MSK144 alongside).  It goes there at
+  start-up, on every band or mode change, and after a double-clicked contact is
+  logged (WSJT-X for WS Skim then also goes back to the mode WS Skim is
+  decoding if the contact had switched it).  Only WS Skim's own slice is ever
+  tuned.  The log shows the panadapter centre, the slice, any double-click hold
+  and the dial WSJT-X for WS Skim reports.
+
 - **Double-clicking a roster station now puts its call in WSJT-X's DX Call
   straight away.**  Before, WS Skim only passed the call on after WSJT-X had
   decoded that station itself, so a weak station that WSJT-X did not decode

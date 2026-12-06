@@ -114,6 +114,10 @@ class SkimLink:
         #: queued click-to-work request is sent.
         self.halt_next = False
         self.queued: tuple | None = None
+        #: Optional ``fn(kind, **kw)``: "dial" (WSJT-X's dial changed) and
+        #: "logged" (a QSO was logged in WSJT-X for WS Skim).
+        self.on_event = None
+        self._last_dial = None
 
     # ── socket ──────────────────────────────────────────────────────────
     def open(self) -> None:
@@ -207,6 +211,10 @@ class SkimLink:
                 log.info("Click-to-work %s: WSJT-X for WS Skim is up; %s", q[0].upper(), self.work(*q))
             if t == wu.MSG_STATUS:
                 self.status = msg
+                dial = msg.get("dial_frequency")
+                if dial and dial != self._last_dial:
+                    self._last_dial = dial
+                    self._event("dial", dial_hz=int(dial), mode=msg.get("mode") or "")
             elif t == wu.MSG_CLOSE:
                 self.last_seen = None
                 self.status = {}
@@ -216,6 +224,35 @@ class SkimLink:
                 msg["_at"] = now
                 self.decodes.append(msg)
                 self._try_pending()
+            elif t == wu.MSG_QSO_LOGGED:     # (the ADIF copy of the same QSO is ignored)
+                call = str(msg.get("dx_call") or "").upper()
+                self._event("logged", call=call)
+
+    def _event(self, kind: str, **kw) -> None:
+        ev = self.on_event
+        if ev is None:
+            return
+        try:
+            ev(kind, **kw)
+        except Exception:
+            log.exception("WSJT-X for WS Skim event %s failed", kind)
+
+    def set_mode(self, mode: str) -> str:
+        """Put WSJT-X for WS Skim back in ``mode`` (FT8/FT4) with a Configure that
+        changes nothing else.  Not while it is transmitting or Enable Tx is on."""
+        mode = (mode or "").upper()
+        with self._lock:
+            cur = (self.status.get("mode") or "").upper()
+            if not self.alive or mode not in ("FT8", "FT4") or not cur or cur == mode:
+                return ""
+            busy = self.busy_reason()
+            if busy:
+                log.info("WSJT-X for WS Skim stays in %s (not changed to %s): %s", cur, mode, busy)
+                return ""
+            sent = self._send(wu.build_configure(self.app_id, mode=mode))
+            log.info("WSJT-X for WS Skim: mode %s -> %s after the contact%s", cur, mode,
+                     "" if sent else " - NOT SENT, no address yet")
+            return mode if sent else ""
 
     @property
     def alive(self) -> bool:
