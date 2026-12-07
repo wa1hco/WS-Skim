@@ -3,7 +3,7 @@
 # Licensed under GPL-3.0-or-later.
 """Standalone launcher for the improved Qt AnalysisWindow.
 
-The AnalysisWindow lives in ``ws_skim.gui.analysis_window`` and is normally
+The AnalysisWindow lives in ``ws_skim.gui.analysis.window`` and is normally
 opened from inside the main map144 app (View → Open Analysis Window…), or
 from a right-click in the main-window decode list.  This launcher lets you
 open it directly on a WAV without booting the full app — useful for
@@ -27,7 +27,7 @@ sys.path.insert(0, str(REPO))
 
 from PyQt5 import QtCore, QtWidgets   # noqa: E402
 
-from ws_skim.gui.analysis_window import AnalysisWindow   # noqa: E402
+from ws_skim.gui.analysis.window import AnalysisWindow   # noqa: E402
 
 
 def main() -> int:

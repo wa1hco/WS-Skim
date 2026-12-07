@@ -18,10 +18,6 @@ and the signal / noise / peak level readouts.
 
 import numpy as np
 from PyQt5 import QtWidgets
-import logging
-
-
-log = logging.getLogger(__name__)
 
 
 def _stat_label(parent, attr_name, init="—", color="#1a6b1a", font_size=None):

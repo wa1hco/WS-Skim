@@ -17,7 +17,6 @@ legacy-vs-WSJT-X comparison run.
 """
 
 from .. import rates
-import logging
 import time
 import numpy as np
 from scipy.signal import hilbert
@@ -26,8 +25,6 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from .common import _set_dual_pol
-
-logger = logging.getLogger(__name__)
 
 
 def _resample_linear(samples: np.ndarray, src_rate: int, dst_rate: int) -> np.ndarray:

@@ -32,8 +32,8 @@ import queue
 import numpy as np
 from PyQt5 import QtCore
 
-from ..engine import Engine
-from ..processing import NB_FFT_SIZE
+from ...engine import Engine
+from ...processing import NB_FFT_SIZE
 
 
 # ── Helpers for the analysis-window freq-vs-time plot ────────────────────────
@@ -177,7 +177,7 @@ def _tfmf_peak_freq_envelope(surface: np.ndarray
     """
     # TFMF display constants — kept in sync with processing.py.  We import
     # them late to avoid a circular import at module load time.
-    from ..processing import (_TFMF_DISP_FS_HZ as _FS,
+    from ...processing import (_TFMF_DISP_FS_HZ as _FS,
                               _TFMF_DISP_STRIDE as _STRIDE,
                               _TFMF_DISP_TMPL_N as _N)
     n_win, n_freq = surface.shape
@@ -309,7 +309,7 @@ class AnalysisEngine(Engine):
         # dispatcher may still have work in flight; bypass it for analysis).
         # Uses the same _build_tfmf_display_surface as the live runtime, so
         # what the operator sees here matches the live sync-det display.
-        from ..processing import _build_tfmf_display_surface, _TFMF_PERIOD_SAMPLES
+        from ...processing import _build_tfmf_display_surface, _TFMF_PERIOD_SAMPLES
         tfmf_surface_h = None; tfmf_candidates_h = []
         tfmf_surface_v = None; tfmf_candidates_v = []
         # H and V channels.  `iq` is 1D for single-pol, 2D (N,2) for dual.
@@ -452,7 +452,7 @@ class AnalysisEngine(Engine):
             t_s       : as passed
             radio_khz : USB dial frequency in kHz
         """
-        from ..decode.detection import extract_and_decode
+        from ...decode.detection import extract_and_decode
         from datetime import datetime, timezone
         import queue as _queue
 
@@ -464,7 +464,7 @@ class AnalysisEngine(Engine):
             return (self._iq_ring_pos, self._iq_abs_sample)
 
         result_q = _queue.SimpleQueue()
-        from ..user_paths import analysis_dir
+        from ...user_paths import analysis_dir
         output_dir = str(analysis_dir())
         detect_ts  = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H:%M:%S.%f')[:21]
 

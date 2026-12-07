@@ -16,10 +16,7 @@
 """
 
 from PyQt5 import QtWidgets, QtCore
-import logging
 from .common import _form_group
-
-log = logging.getLogger(__name__)
 
 
 def setup_kiwi_window(self, view_action):

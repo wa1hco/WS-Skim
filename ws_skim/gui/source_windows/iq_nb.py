@@ -21,10 +21,6 @@ import pyqtgraph as pg
 from ..plot_style import (
     AXIS_LEFT_WIDTH, RULER_MAX_HEIGHT, RULER_MIN_HEIGHT, style_plot,
 )
-import logging
-
-
-log = logging.getLogger(__name__)
 
 
 class _BlankerBar(QtWidgets.QWidget):

@@ -1618,7 +1618,7 @@ def _open_analysis_window(self, wav_path):
     from pathlib import Path
     from PyQt5.QtCore import Qt
     from ..sources.capture import browse_captures
-    from .analysis_window import AnalysisWindow
+    from .analysis.window import AnalysisWindow
 
     if wav_path is None:
         wav_path = browse_captures(self)

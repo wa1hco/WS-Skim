@@ -39,7 +39,6 @@ appears in every radio window.  dBFS is computed from the running IQ
 magnitude buffer at ~5 Hz.
 """
 
-import logging
 from .common import _compute_dbfs
 from .iq_nb import _update_iq_nb_window
 from .flex import _update_flex_window
@@ -49,8 +48,6 @@ from .rtlsdr import _update_rtlsdr_window
 from .sdrconnect import _sdrconnect_status_bar, _update_sdrconnect_window
 from .sdrangel import _update_sdrangel_window
 from .kiwi import _update_kiwi_window
-
-log = logging.getLogger(__name__)
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────

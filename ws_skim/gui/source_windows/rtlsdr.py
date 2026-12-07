@@ -16,10 +16,7 @@
 """
 
 from PyQt5 import QtWidgets
-import logging
 from .common import _add_stream_rows, _form_group, _set_queue_label, _set_stream_vals, _setlbl, _stat_label
-
-log = logging.getLogger(__name__)
 
 
 def setup_rtlsdr_window(self, view_action):
