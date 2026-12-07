@@ -13,10 +13,39 @@ WS Skim receives IQ from a FlexRadio 6000/8000-series radio over DAX IQ.
    is controlling that panadapter and the assignment is refused, enable
    it by hand: right-click slice A and enable DAX IQ channel 1.
 
-## WS Skim's own panadapter (FT8 and FT4 at 96 kHz)
+## Work a station from the roster (same band, the normal way)
 
-Open **View → Flex Radio** and tick **WS Skim makes its own panadapter**.
-WS Skim then:
+Double-click a roster station that is on the band your radio is on. WS Skim
+retunes your radio through the hamlib server your WSJT-X already uses, puts
+the station's call in that WSJT-X's DX Call, and, when that WSJT-X decodes
+the station's CQ, starts the call the way a double-click in WSJT-X would.
+This works with any radio WSJT-X controls through hamlib, Flex or not, and
+does not need WS Skim's own panadapter.
+
+Settings are in **View → Transceiver and WSJT-X**: the hamlib host and port
+(this computer and 4532 by default), which WSJT-X to use, the radio mode for
+digital contacts (DATA-USB or PKTUSB by default, or USB, or leave it
+unchanged), how many minutes without transmitting before the radio is put
+back (5 by default), and a **Return the radio now** button.
+
+- If the radio is in SSB or CW, WS Skim first switches it to the digital
+  mode, then sets the frequency. A radio already in a data mode is left alone.
+- When the contact is logged, you cancel, or the time runs out, the earlier
+  mode, filter and frequency are put back, but only if the radio is still
+  where WS Skim left it, and never while it is transmitting.
+- A click is refused while Enable Tx is on, while the radio is transmitting,
+  when WSJT-X has not been heard, or for a station on another band. The
+  reason stays on the roster's status line and is written to the log.
+- To start a contact, turn Enable Tx off, then double-click. WS Skim never
+  turns Enable Tx on, never keys the radio and never sets transmit on a slice.
+
+## WS Skim's own panadapter (experimental; FT8, FT4 and MSK144 at 96 kHz)
+
+This is in the **Experimental** group of **View → Flex Radio** and is off by
+default. Normal click-to-work (above) does not need it. You need it for
+decoding the whole 96 kHz span, for MSK144 alongside FT8/FT4, and for the
+separate WSJT-X below. Tick **WS Skim makes its own panadapter**. WS Skim
+then:
 
 - opens a panadapter of its own on the radio. It shows in SmartSDR and on
   the front panel, with a slice that WS Skim mutes and parks at the pan
@@ -28,7 +57,10 @@ WS Skim then:
   the pan centre between them. If you drag the pan somewhere else, WS Skim
   moves it back within a few seconds;
 - uses a free DAX IQ channel (2, 3 or 4) for it and receives 96 kHz,
-  or 48 kHz while MSK144 is on.
+  or 48 kHz when you pick MSK144 on its own in the Mode menu. With
+  **MSK144 alongside FT8/FT4** (on by default) the pan stays at 96 kHz and
+  MSK144 gets its own 48 kHz slice; on 6 m the pan centre moves to about
+  50.281 MHz so that MSK144 50.260, FT8 50.313 and FT4 50.318 all fit.
 
 Your own panadapters, slices, DAX channels and transmit settings are not
 changed. Your other programs on DAX IQ channel 1 keep running.
@@ -51,7 +83,7 @@ Note: the radio's front panel (SmartSDR-M) shows at most two
 panadapters. With WS Skim's pan open, a third pan opened from a program
 is closed by the front panel right away, so keep to one pan of your own.
 
-## Work a station from the roster (WSJT-X for WS Skim)
+## Work a station on WS Skim's own slice (WSJT-X for WS Skim, experimental)
 
 WS Skim can hand a station you see in its roster to a WSJT-X of its own,
 "WSJT-X for WS Skim", which works it on WS Skim's slice while you carry
@@ -121,6 +153,66 @@ Skim first.
 Change bands with WS Skim's Band pulldown, not in WSJT-X for WS Skim:
 WS Skim keeps its pan, and the slice with it, on the band it is
 decoding.
+
+## Receive level: AGC off, set for WSJT-X
+
+When WS Skim makes its slice, and on every band change, it turns that
+slice's AGC off and adjusts the slice's level (the AGC-T slider) so the audio
+WSJT-X gets reads about 20 dB on WSJT-X's input meter during the quiet moments
+between FT8 periods (within 3 dB). Without this, a high AGC threshold lets
+the radio's AGC keep working on a busy band, and WSJT-X read every station
+about 7 to 9 dB weaker than WS Skim did.
+
+- It starts from the level the slice already has, assumes about 1 dB per level
+  point, and moves at most 10 points at a time.
+- It then checks the busy part of the period: if strong signals come within
+  about 3 dB of clipping, it lowers the level a little. Both readings are
+  written to the log.
+- It takes about a minute. The WSJT-X line in the Flex window says "Setting
+  the receive level for WSJT-X…" meanwhile, then shows the result.
+- If it cannot measure (no audio, or a transmission fell in the measurement,
+  which it repeats), it keeps the level the slice already had.
+- Only WS Skim's own slice is changed, never yours.
+
+## Home dial: the Pref line of WSJT-X's frequency list
+
+WS Skim's slice, and WSJT-X for WS Skim with it, sit on one dial frequency
+for the mode being decoded. That frequency is the line of that exact mode
+that has **Pref** ticked in WSJT-X for WS Skim's own list (its Settings →
+Frequencies tab). If two lines are ticked, the one nearest the dial you used
+last wins. If none is ticked, WS Skim uses the dial you used last, or the
+standard one (7.074 MHz on 40 m, 14.074 on 20 m, 50.313 on 6 m). Lines
+whose mode is "ALL" never count. WS Skim only reads the list, never changes
+it, and reads it again when it starts and when it changes.
+
+If WSJT-X for WS Skim moves its dial more than about 500 Hz from the home
+dial in FT8 or FT4 (for example because it applies its own list when it
+starts), WS Skim tunes its slice back, once more 1.5 seconds after WSJT-X
+starts. It leaves things alone while a click-to-work hold is in force, while
+Enable Tx is on, while WSJT-X is transmitting, and in any mode other than FT8
+or FT4 (MSK144, JT65 and the rest stay where you put them). It never tunes
+more than once a second, and after three tries in a row that do not bring
+WSJT-X back it stops and writes a warning to the log. To move the dial for
+good, use click-to-work or change the Pref line.
+
+**Keeping the frequency list sane (in WSJT-X for WS Skim, Settings →
+Frequencies):**
+
+- Tick **Pref** on one line per band per mode. If two lines for the same mode
+  on the same band are ticked, WSJT-X takes whichever is first in its table.
+- Check lines whose mode is **ALL** that have Pref ticked: WSJT-X treats a
+  ticked ALL line as preferred for every mode on that band that has no line of
+  its own ticked, so it can pull the dial away, for example to 50.320 for
+  MSK144 or to 7.052 for any mode.
+- Such lines usually come from a frequency table made by WSJT-X Improved: its
+  FT2 lines, with Pref ticked for FT2, load into official WSJT-X (which has no
+  FT2 mode) as ticked ALL lines. If you have used a table from Improved, save
+  a copy of yours (right-click the table, Save as…), then use **Reset** to
+  restore WSJT-X's own list, and tick Pref on the lines you want, for example
+  MSK144 50.260 and 144.150 for Region 2. Do the same in each other WSJT-X
+  configuration you have copied the table into.
+- Region 2 (the Americas) is the usual choice for North America. Lines for
+  other regions are not shown once your region is set.
 
 ## How it connects
 
