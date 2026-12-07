@@ -92,7 +92,8 @@ are attached.
    git push origin v0.1.4-test
    ```
 
-3. Watch the **Installers** workflow. When it finishes, the release
+3. Watch the **Installers** workflow. The workflow marks a tag with a suffix as a prerelease; the project's practice is to edit each test release afterwards so it is marked **Latest** (not prerelease).
+   Then: When it finishes, the release
    appears on the Releases page.
 4. For a test release, install it on a clean machine and check that
    the desktop icon appears. A Linux-only test tag has no Start-menu

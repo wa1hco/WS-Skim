@@ -95,7 +95,7 @@ no full release since them.
 
 ## 3. Signal processing
 
-- **Noise blanker** — View → Noise Blanker. Backend choices: **Bypass**, **Linrad** and **NR0V-Wideband** (needs a native library; falls back to Linrad where it is missing, for example on Windows), with the chosen backend's settings. The choice is saved per mode, and FT8/FT4 default to Bypass.
+- **Noise blanker** — View → Noise Blanker. Backend choices: **Bypass**, **Linrad** and **NR0V-Wideband** (needs a native library; falls back to Linrad where it is missing, for example on Windows), with K sliders for the H and V channels. The choice is saved per mode, and FT8/FT4 default to Bypass.
 - **Detection threshold and colour-scale** sliders in the detector windows.
 - **Time base** — one owner for sample-to-UTC time with a per-period re-pairing, so period boundaries stay right when processing falls behind.
 - **Two-clock safety** — dropped or missed packets are filled with gaps, not by squeezing time.

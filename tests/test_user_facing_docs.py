@@ -21,6 +21,8 @@ USER_FACING = (
     ROOT / "docs" / "flexradio-setup.md",
     ROOT / "docs" / "sdrplay-setup.md",
     ROOT / "docs" / "block-ab-bake-in.md",
+    ROOT / "docs" / "FEATURES.md",
+    ROOT / "docs" / "PERFORMANCE.md",
 )
 
 _FORBIDDEN = (
