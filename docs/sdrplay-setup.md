@@ -8,7 +8,7 @@ SDRconnect's WebSocket server and picks out the band it needs.
 
 1. Install SDRconnect from [sdrplay.com/sdrconnect](https://www.sdrplay.com/sdrconnect/)
    and plug in the radio.
-2. In WS Skim choose **Source → SDRplay (SDRconnect)**.
+2. In WS Skim choose **File → SDRplay (SDRconnect)**.
 
 That is all.  If SDRconnect is not running, WS Skim starts it in the
 background (no window), opens the RSPduo and starts streaming.
@@ -22,7 +22,7 @@ yourself first:
    Play (▶).
 2. Open the **⋯** menu at the right end of the toolbar and turn on
    **WebSocket Server** (port 5454).
-3. In WS Skim choose **Source → SDRplay (SDRconnect)**.  WS Skim connects
+3. In WS Skim choose **File → SDRplay (SDRconnect)**.  WS Skim connects
    to the running SDRconnect and does not start another one.
 
 While SDRconnect's window has the radio, WS Skim tuning the radio moves
@@ -61,7 +61,7 @@ frequency, the sample rate, the LNA state and any data gaps.
 The RSPduo has two tuners, so one WS Skim can decode two bands at once,
 for example 40 m and 30 m FT8, or 6 m and 2 m.
 
-1. Choose **Source → SDRplay (SDRconnect)**.
+1. Choose **File → SDRplay (SDRconnect)**.
 2. In the toolbar, next to **Band (Tuner 1)**, tick **Tuner 2** and pick
    its band.
 

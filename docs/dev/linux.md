@@ -75,7 +75,7 @@ or directly:
 | `--bind-client UUID` | — | Deprecated alias |
 | `--log-level LEVEL` | INFO | `DEBUG` … `CRITICAL` |
 
-Sample rate and source type are chosen in the app (**Source** menu),
+Sample rate and source type are chosen in the app (**File** menu),
 not on the command line. The first launch may take ~10 s while numba
 JIT-compiles hot paths.
 
@@ -111,7 +111,7 @@ a source, reporter, or decode is at risk).
 
 Output goes under `MSK144/simulations/` in a checkout (or, once the
 app has been started, `~/WS-Skim/recordings/simulations`). Load it with
-**Source → WAV File**.
+**File → WAV File**.
 
 ## jt9 not found
 

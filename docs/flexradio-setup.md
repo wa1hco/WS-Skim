@@ -8,7 +8,7 @@ WS Skim receives IQ from a FlexRadio 6000/8000-series radio over DAX IQ.
    computer running WS Skim.
 2. In SmartSDR, set the panadapter center and bandwidth you want.
    SmartSDR owns pan tuning; WS Skim follows it.
-3. Choose the FlexRadio source in WS Skim's **Source** menu. WS Skim
+3. Choose the FlexRadio source in WS Skim's **File** menu. WS Skim
    tries to assign DAX IQ channel 1 to the panadapter itself. If SmartSDR
    is controlling that panadapter and the assignment is refused, enable
    it by hand: right-click slice A and enable DAX IQ channel 1.

@@ -48,7 +48,7 @@ Latest.
 
 Linux is the best-tested path (Ubuntu 22.04 / 24.04); Windows works but has had
 less soak testing. Radio source and sample rate are chosen in the app
-under the **Source** menu. Reporting is set up under **View → Reporting**.
+under the **File** menu. Reporting is set up under **View → Reporting**.
 
 ## Status
 
@@ -70,7 +70,8 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
   Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
   can be resized, and long lines wrap.
   Every decode is listed in **View → Roster**, newest first; click a column
-  title to sort, and right-click an MSK144 decode to open its recording.
+  title to sort. On the Fast Graph, click an MSK144 detection marker to open
+  it in the Analysis Window.
   False FT8/FT4 decodes (a priori guesses, impossible callsigns, grids on
   the wrong continent, duplicates) are filtered out before they are shown
   or sent; the status bar counts them and they are kept in
@@ -86,7 +87,7 @@ under the **Source** menu. Reporting is set up under **View → Reporting**.
   **Show** box picks FT8 or FT4 when both are on), shows the
   Costas sections, candidate bars and decode labels by DT. A 15-second IQ window is passed to the decoder when a
   channel exceeds the threshold. Saved IQ files can be replayed from
-  the **Source** menu.
+  the **File** menu.
 - Reporting of decodes to PSKReporter, GridTracker, N1MM Logger+,
   JTAlert, and DX cluster nodes via the WSJT-X UDP protocol (plus
   PSKReporter IPFIX and DX cluster telnet).
@@ -103,22 +104,22 @@ Published builds are on the
 [Releases](https://github.com/wa1hco/WS-Skim/releases) page; the one
 marked Latest is the current installer.
 
+### Full feature list
+
+Everything WS Skim does, organised by area with the menu or window where
+you find each feature, is in [docs/FEATURES.md](docs/FEATURES.md). The
+performance features, including GPU acceleration, are in
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 ### In progress and planned
 
-The plans live on `main`. The feature work itself is not done yet.
-
-- FT8 and FT4 modes, and a receive-only WSJT-X-style UDP Status/Decode
-  feed to WS Hub (formerly WIMS)
-  ([plan](docs/plan/ft8-ft4-wims-udp.md))
-- The first installer release. The installers and the release workflow
-  are built and tested in CI; a version tag publishes them
-  ([plan](docs/plan/installer-and-release.md),
-  [releasing](docs/dev/releasing.md))
 - A bidirectional real-time decode stream over a web protocol (live
   WebSocket and an HTTPS history API). Each WS Skim can publish its
   decodes and subscribe to other skimmers, re-emitting them as local
   WSJT-X UDP so WS Hub sees a remote skimmer as another instance
   ([plan](docs/plan/decode-stream.md))
+- Moving the MSK144 decoder to the new block pipeline by default
+  ([A/B test](docs/block-ab-bake-in.md))
 
 ## Supported hardware
 
@@ -127,6 +128,8 @@ The plans live on `main`. The feature work itself is not done yet.
 | FlexRadio | DAX IQ via SmartSDR (TCP/UDP) | Linux and Windows. Documented for the 6000 series. |
 | USRP B210 (Ettus) | UHD | Primarily Linux. |
 | SDRplay (RSPduo and others) | SDRconnect WebSocket server | Linux and Windows. WS Skim starts SDRconnect if needed; see [docs/sdrplay-setup.md](docs/sdrplay-setup.md). |
+| KiwiSDR | Network (up to 8 receive slots, about 12 kHz each) | FT8/FT4 on HF; see FEATURES.md. |
+| Airspy HF+, RTL-SDR (NESDR Smart), SDRangel | Vendor libraries / UDP | Listed in the File menu; less tested. |
 | IQ WAV file | stereo float32, left=I, right=Q | Linux and Windows, for testing. |
 
 There is no macOS support for the main application.

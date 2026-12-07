@@ -1,3 +1,5 @@
+> **Historical.** Written before the rename from MAP144 and before the installers. Names, install steps, folder paths and the 40 kHz width below are out of date. For current information see the [README](../README.md) and [FEATURES.md](FEATURES.md). The Windows B210 kit notes are unverified since the rename.
+
 # MAP144 — Alpha tester notes
 
 Welcome, and thank you for testing. This page captures what MAP144 is, how to

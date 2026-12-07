@@ -117,7 +117,7 @@ $env:WS_SKIM_JT9 = "C:\Path\To\jt9.exe"
 ```
 
 Output goes under `MSK144\simulations\`. Load it with
-**Source → WAV File**.
+**File → WAV File**.
 
 ## Common pitfalls
 
