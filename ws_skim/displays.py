@@ -74,12 +74,15 @@ _format_bandwidth_hz(bandwidth_hz)
 """
 
 import datetime
+import logging
 import time
 
 import numpy as np
 from PyQt5 import QtCore
 
 from .buildinfo import display_version
+
+log = logging.getLogger(__name__)
 
 _MSG_COL_WIDTH = 13   # matches WSJT-X displaytext.cpp WORD1_WIDTH / WORD2_WIDTH
                       # worst-case callsign: <...>/AB1CDE = 12 chars → fits with 1-space pad
@@ -393,6 +396,17 @@ def update_displays(self):
                 self._rt_v_range_key = _rt_v_range_key
                 _rt_v_plot.setXRange(0, self.realtime_time + 0.5, padding=0)
                 _rt_v_plot.setYRange(freq_min, freq_max, padding=0)
+
+    # MSK144 alongside FT8/FT4: its detections, drawn on both Fast Graph panes
+    # at their RF frequency (the main engine does not run MSK144 itself).
+    if _fg_visible or getattr(self, '_fg_marks', None) is not None:
+        try:
+            from .fast_graph_marks import update as _fg_marks_update
+            _fg_marks_update(self, freq_min, freq_max)
+        except Exception:
+            if not getattr(self, '_fg_marks_failed', False):
+                self._fg_marks_failed = True
+                log.exception("Fast Graph: could not draw the MSK144 detections")
 
     # ── jt9 decode results — always drain the queue so decode_panel stays current
     all_markers = list(getattr(self, '_jt9_markers', []))

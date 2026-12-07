@@ -172,6 +172,64 @@ class _Hidden:
 
 _HIDDEN = _Hidden()
 
+#: Seconds of 96 kHz IQ the MSK144 thread may fall behind before the oldest is
+#: dropped.  The Flex hands over 1024-sample blocks (about 10 ms) and a stall
+#: of a second or two (start-up, a band change) must not lose any of it.
+QUEUE_SECONDS = 20.0
+#: The MSK144 engine is fed this many 48 kHz samples per call (0.1 s, so about
+#: ten channelizer calls a second instead of one per radio block).  A multiple
+#: of the channelizer's decimation (4) so batching never moves a sample.
+BATCH_OUT = 4800
+#: A block this far (s) from where the previous one ended starts a new batch.
+GAP_S = 0.5
+#: How often the ``[msk144]`` summary line is logged (seconds).
+STATS_PERIOD_S = 60.0
+
+_WARM_LOCK = threading.Lock()
+_WARMED = False
+
+
+def warm_up() -> float:
+    """Load the numba kernels and start their thread pool; seconds taken (0 if done).
+
+    The first MSK144 block otherwise pays for it: the cached channelizer and
+    sync-correlator kernels load and numba starts one worker per core, about
+    1.5 s during which the IQ queue used to overflow.  Runs the same kernels the
+    MSK144 engine uses on throw-away state, so nothing live is touched and no
+    decode is launched.  Safe to call from any thread, any number of times.
+    """
+    global _WARMED
+    with _WARM_LOCK:
+        if _WARMED:
+            return 0.0
+        t0 = time.monotonic()
+        try:
+            from . import channelizer as ch
+            from . import msk144_spd
+            rng = np.random.default_rng(0)
+            taps = ch.design_channelizer_filter(msk_subband.OUT_RATE)
+            st = ch.make_channelizer_state(ch.N_CHANNELS, taps, msk_subband.OUT_RATE)
+            x = (rng.standard_normal(BATCH_OUT)
+                 + 1j * rng.standard_normal(BATCH_OUT)).astype(np.complex64)
+            for _ in range(2):              # takes PARALLEL_KERNEL_LOCK itself
+                ch.apply_channelizer(x, st, lp_taps=taps)
+            msk144_spd._sync_correlate_batch(
+                np.zeros((ch.N_CHANNELS, msk144_spd.NSPM), dtype=np.complex64))
+            msk144_spd._sync_correlate(np.zeros(msk144_spd.NSPM, dtype=np.complex64))
+        except Exception:
+            log.debug("MSK144 alongside: warm-up failed", exc_info=True)
+        _WARMED = True
+        dt = time.monotonic() - t0
+        log.info("MSK144 alongside: kernels ready in %.1f s", dt)
+        return dt
+
+
+def warm_up_async() -> None:
+    """Start :func:`warm_up` in the background (once)."""
+    if _WARMED or _WARM_LOCK.locked():
+        return
+    threading.Thread(target=warm_up, name="msk144-warmup", daemon=True).start()
+
 
 class MskCompanion:
     """A bare MSK144 Engine fed with the 48 kHz slice of a 96 kHz stream."""
@@ -199,7 +257,9 @@ class MskCompanion:
                 log.debug("MSK144 alongside: blanker %r not available", blanker)
         self.engine = eng
         self.threaded = bool(threaded)
-        self._q: queue.Queue = queue.Queue(maxsize=QUEUE_BLOCKS)
+        self._q: queue.Queue = queue.Queue()
+        self._q_samples = 0                 # 96 kHz samples waiting in _q
+        self._q_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.dropped = 0
@@ -207,6 +267,19 @@ class MskCompanion:
         self.out_of_band = False
         self._last_center = None
         self.decode_times: deque = deque(maxlen=2000)
+        # 48 kHz samples waiting to make a full batch: [array, wall of its first sample]
+        self._pend: list[list] = []
+        self._pend_n = 0
+        # Detections: every jt9 launch leaves a marker (id -> marker dict).  The
+        # engine clears its own list every 15 s; this keeps the last two periods
+        # for the Fast Graph and the counts for the status line.
+        self.marker_log: dict[int, dict] = {}
+        self.detections = 0
+        self._det_times: deque = deque(maxlen=5000)
+        self._decoded_ids: set = set()      # markers a decoder read a message for
+        self._result_ids: set = set()       # markers a decoder has finished with
+        self._stats_t = time.monotonic()
+        self._stats_prev = (0, 0, 0, 0)
 
     # ── lifecycle ──
     def start(self) -> None:
@@ -240,24 +313,33 @@ class MskCompanion:
         if not self.threaded:
             self.feed(*item)
             return
-        try:
+        n = int(item[0].shape[0])
+        limit = int(QUEUE_SECONDS * max(1, int(rate)))
+        with self._q_lock:
             self._q.put_nowait(item)
-        except queue.Full:
-            try:
-                self._q.get_nowait()
-            except queue.Empty:
-                pass
-            self.dropped += 1
-            if self.dropped <= 3 or self.dropped % 100 == 0:
-                log.warning("MSK144 alongside is behind; dropped %d blocks", self.dropped)
-            try:
-                self._q.put_nowait(item)
-            except queue.Full:
-                pass
+            self._q_samples += n
+            while self._q_samples > limit:
+                try:
+                    old = self._q.get_nowait()
+                except queue.Empty:
+                    break
+                self._q_samples -= int(old[0].shape[0])
+                self.dropped += 1
+                if self.dropped <= 3 or self.dropped % 100 == 0:
+                    log.warning("MSK144 alongside is behind; dropped %d blocks",
+                                self.dropped)
+
+    def queued_seconds(self) -> float:
+        return self._q_samples / float(msk_subband.IN_RATE)
 
     def feed(self, samples, wall: float, center_mhz: float, rate: int) -> None:
-        """Cut the MSK144 slice out of one block and run the MSK144 engine on it."""
+        """Cut the MSK144 slice out of one block and run the MSK144 engine on it.
+
+        The slice is collected until :data:`BATCH_OUT` samples (0.1 s) are ready,
+        then the engine gets them in one call.
+        """
         if int(rate) != self.dec.in_rate:
+            self._drop_pending()
             return                          # not a 96 kHz block: nothing to cut
         x = np.asarray(samples)
         if x.ndim == 2:
@@ -267,24 +349,145 @@ class MskCompanion:
         if abs(shift) > limit:
             # The receiver has not reached the alongside centre yet.
             self.out_of_band = True
+            self._drop_pending()
             return
         self.out_of_band = False
         if self._last_center is None or abs(self._last_center - center_mhz) > 1e-9:
+            self._drop_pending()
             self.dec.set_shift(shift)
             self._last_center = float(center_mhz)
         y = self.dec.process(x)
         if y.shape[0] == 0:
             return
+        w = float(wall) - self.dec.delay_s
+        if self._pend:
+            last, lw = self._pend[-1][0], self._pend[-1][1]
+            if abs(w - (lw + last.shape[0] / float(msk_subband.OUT_RATE))) > GAP_S:
+                self._drop_pending()        # IQ went missing: do not splice across it
+        self._pend.append([y, w])
+        self._pend_n += int(y.shape[0])
+        while self._pend_n >= BATCH_OUT:
+            chunk, w0 = self._take(BATCH_OUT)
+            self._process(chunk, w0)
+        self._tick()
+
+    def _drop_pending(self) -> None:
+        self._pend.clear()
+        self._pend_n = 0
+
+    def _take(self, n: int):
+        """The first ``n`` pending samples and the wall time of the first."""
+        w0 = self._pend[0][1]
+        parts, need = [], n
+        while need:
+            arr, wl = self._pend[0]
+            if arr.shape[0] <= need:
+                parts.append(arr)
+                self._pend.pop(0)
+                need -= arr.shape[0]
+            else:
+                parts.append(arr[:need])
+                self._pend[0] = [arr[need:], wl + need / float(msk_subband.OUT_RATE)]
+                need = 0
+        self._pend_n -= n
+        return (parts[0] if len(parts) == 1 else np.concatenate(parts)), w0
+
+    def _process(self, chunk, wall0: float) -> None:
         eng = self.engine
-        eng._chunk_rx_wall = float(wall) - self.dec.delay_s
-        eng.process_iq_data(y, 0, 0)
+        eng._chunk_rx_wall = float(wall0)
+        eng.process_iq_data(chunk, 0, 0)
+        self.poll_markers()
+
+    # ── detections ──
+    def poll_markers(self) -> None:
+        """Remember every marker the engine has made (called from the MSK144 thread)."""
+        mk = getattr(self.engine, "_jt9_markers", None)
+        if not mk:
+            return
+        for m in list(mk):
+            if not isinstance(m, dict):
+                continue
+            mid = m.get("id")
+            if mid is None or mid in self.marker_log:
+                continue
+            self.marker_log[mid] = m
+            if m.get("outcome") != "suppressed":
+                self.detections += 1
+                self._det_times.append(time.monotonic())
+        cur = int(getattr(self.engine, "_ch_snr_boundary", 0) or 0)
+        for mid in [k for k, m in self.marker_log.items()
+                    if int(m.get("boundary", cur) or 0) < cur - 1]:
+            del self.marker_log[mid]
+
+    def note_result(self, rec: dict) -> None:
+        """A jt9/SPD result for a marker came back (GUI thread)."""
+        m = self.marker_log.get(rec.get("marker_id", -1))
+        outcome = rec.get("outcome", "decoded")
+        decoded = outcome == "decoded" or bool(rec.get("decoded"))
+        if m is not None:
+            if decoded:
+                m["decoded"] = True
+                m["outcome"] = "decoded"
+                m["decoder"] = rec.get("decoder", "jt9")
+                m["message"] = rec.get("message")
+            else:
+                m["outcome"] = outcome
+        mid = rec.get("marker_id", -1)
+        self._result_ids.add(mid)
+        if decoded:
+            self._decoded_ids.add(mid)
+
+    @property
+    def decodes(self) -> int:
+        return len(self._decoded_ids)
+
+    @property
+    def no_decodes(self) -> int:
+        return len(self._result_ids - self._decoded_ids)
+
+    def markers(self, boundary: int) -> list[dict]:
+        """Markers of one 15-s period (``boundary`` = the engine's period number)."""
+        return [m for m in list(self.marker_log.values())
+                if int(m.get("boundary", -1) or -1) == int(boundary)
+                and m.get("outcome") != "suppressed"]
+
+    def detections_last_minute(self) -> int:
+        """Detections (jt9 launches) in the last 60 s."""
+        now = time.monotonic()
+        while self._det_times and now - self._det_times[0] > 60.0:
+            self._det_times.popleft()
+        return len(self._det_times)
+
+    def current_boundary(self) -> int:
+        return int(getattr(self.engine, "_ch_snr_boundary", 0) or 0)
+
+    def stats_line(self, seconds: float, prev) -> str:
+        det, dec, nod, drp = self.detections, self.decodes, self.no_decodes, self.dropped
+        pend = max(0, (det - prev[0]) - (dec - prev[1]) - (nod - prev[2]))
+        return (f"[msk144] last {seconds:.0f} s: {det - prev[0]} detections, "
+                f"{det - prev[0]} jt9 launches, {dec - prev[1]} decoded, "
+                f"{nod - prev[2]} no decode ({pend} pending), "
+                f"{drp - prev[3]} IQ blocks dropped (queue {self.queued_seconds():.1f} s)")
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        if now - self._stats_t < STATS_PERIOD_S:
+            return
+        line = self.stats_line(now - self._stats_t, self._stats_prev)
+        self._stats_t = now
+        self._stats_prev = (self.detections, self.decodes, self.no_decodes, self.dropped)
+        log.info("%s", line)
 
     def _drain(self) -> None:
+        warm_up()                           # numba kernels and pool, before live IQ
         while not self._stop.is_set():
             try:
                 item = self._q.get(timeout=0.5)
             except queue.Empty:
+                self._tick()
                 continue
+            with self._q_lock:
+                self._q_samples -= int(item[0].shape[0])
             try:
                 self.feed(*item)
             except Exception as exc:
@@ -315,6 +518,8 @@ def reconcile(eng, threaded: bool = True) -> None:
             return
         if comp is not None and abs(comp.msk_mhz - p.msk_mhz) < 1e-9:
             return
+        if threaded:
+            warm_up_async()                 # load the kernels while the engine is built
         if comp is not None:
             comp.stop()
         comp = MskCompanion(eng, p.msk_mhz, threaded=threaded)
@@ -367,6 +572,7 @@ def drain_decodes(main, handle) -> int:
             break
         if not isinstance(rec, dict) or rec.get("clear"):
             continue
+        comp.note_result(rec)
         if rec.get("outcome", "decoded") == "decoded" or rec.get("decoded"):
             comp.decode_times.append(time.monotonic())
         handle(rec, comp.msk_mhz)
@@ -375,9 +581,10 @@ def drain_decodes(main, handle) -> int:
 
 
 def rate_text(main) -> str:
-    """``MSK144 4/min`` while the alongside decoder runs, else empty."""
+    """``MSK144 4/min (22 detections/min)`` while the alongside decoder runs, else empty."""
     comp = getattr(main, "_msk_companion", None)
     if comp is None:
         return ""
     cut = time.monotonic() - 60.0
-    return f"MSK144 {sum(1 for t in comp.decode_times if t >= cut)}/min"
+    n = sum(1 for t in comp.decode_times if t >= cut)
+    return f"MSK144 {n}/min ({comp.detections_last_minute()} detections/min)"

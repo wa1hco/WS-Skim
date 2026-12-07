@@ -204,3 +204,169 @@ def test_sdrconnect_output_centre_moves_for_the_layout_and_band_change_resets_it
     assert src.center_freq_mhz == pytest.approx(50.313)
     src._update_offset()
     assert src.offset_hz == pytest.approx(50_313_000 - 50_800_000)
+
+
+# ── start-up drops, batching, detections visible ──────────────────────────
+
+def _stub_main():
+    return SimpleNamespace(source_mode="radio", _msk144_blanker="Bypass")
+
+
+def _wide_noise(n, seed=0):
+    rng = np.random.default_rng(seed)
+    return ((rng.standard_normal(n) + 1j * rng.standard_normal(n)) * 0.01).astype(np.complex64)
+
+
+def test_a_two_second_stall_at_96k_with_200_sample_blocks_drops_nothing():
+    import threading
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=True)
+    gate, seen = threading.Event(), []
+    comp.feed = lambda s, w, c, r: (gate.wait(10), seen.append(len(s)))   # stalled drain
+    msk_alongside._WARMED = True                                          # no warm-up here
+    comp.start()
+    try:
+        blk = _wide_noise(200)
+        for i in range(960):                                  # 2 s of 200-sample blocks
+            comp.submit(blk, 1e9 + i * 200 / FS, 50.2807, FS)
+        assert comp.dropped == 0
+        assert comp.queued_seconds() > 1.9
+        gate.set()
+        deadline = time.monotonic() + 10
+        while len(seen) < 960 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert len(seen) == 960 and comp.dropped == 0
+    finally:
+        gate.set()
+        comp.stop()
+
+
+def test_queue_is_bounded_in_seconds_and_drops_the_oldest():
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=True)   # not started
+    blk = _wide_noise(FS)                                     # 1 s blocks
+    n = int(msk_alongside.QUEUE_SECONDS) + 5
+    for i in range(n):
+        comp.submit(blk, float(i), 50.2807, FS)
+    assert comp.dropped == 5
+    assert comp.queued_seconds() == pytest.approx(msk_alongside.QUEUE_SECONDS)
+
+
+def test_warm_up_is_idempotent_and_launches_nothing():
+    msk_alongside._WARMED = False
+    first = msk_alongside.warm_up()
+    assert first >= 0.0 and msk_alongside._WARMED
+    assert msk_alongside.warm_up() == 0.0
+
+
+def test_batched_slice_gives_the_same_detections_as_small_batches(tmp_path, monkeypatch):
+    from scipy.signal import resample_poly
+    from ws_skim.runtime import _load_wav_complex
+    monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("MAP144_OUTPUT_DIR", str(tmp_path))
+    x48, _ = _load_wav_complex(str(FIXTURE), 48_000)
+    x48 = np.asarray(x48, dtype=np.complex64).ravel()[: 10 * 48_000]
+    x96 = resample_poly(x48, 2, 1).astype(np.complex64)
+    center = msk_alongside.fit_center_mhz(50.260, [50.313], FS)
+    x96 = x96 * _tone((50.260 - center) * 1e6, len(x96))
+
+    def run(batch):
+        monkeypatch.setattr(msk_alongside, "BATCH_OUT", batch)
+        comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
+        comp.engine._analysis_no_decode = True           # count detections, no jt9
+        for s in range(0, len(x96), 1024):
+            comp.feed(x96[s:s + 1024], 1_780_000_000.0 + s / FS, center, FS)
+        comp.poll_markers()
+        return sorted((round(m["t"], 3), round(m["freq_khz"], 3))
+                      for m in comp.marker_log.values())
+
+    small = run(1200)
+    big = run(4800)
+    assert small, "the fixture pings were not detected"
+    assert len(big) == len(small)
+    # Same detections at the same frequencies; a detection is stamped when its
+    # batch is processed, so the time moves by at most one batch (0.1 s) + a hop.
+    assert np.allclose(sorted(f for _t, f in big), sorted(f for _t, f in small), atol=0.15)
+    assert np.allclose(sorted(t for t, _f in big), sorted(t for t, _f in small), atol=0.2)
+
+
+def test_channelizer_output_does_not_depend_on_batch_size():
+    from ws_skim import channelizer as ch
+    taps = ch.design_channelizer_filter(48_000)
+    x = _wide_noise(48_000, seed=2)
+
+    def run(n):
+        st = ch.make_channelizer_state(ch.N_CHANNELS, taps, 48_000)
+        return np.concatenate([ch.apply_channelizer(x[i:i + n], st, lp_taps=taps)
+                               for i in range(0, len(x), n)], axis=1)
+    a, b = run(1200), run(4800)
+    assert a.shape == b.shape
+    assert float(np.max(np.abs(a - b))) < 1e-3 * float(np.max(np.abs(a)))   # float32 only
+
+
+def test_summary_line_counts_detections_and_results(caplog):
+    import logging
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
+    comp.engine._jt9_markers.extend(
+        {"id": i, "t": 1.0 + i, "freq_khz": -5.0, "boundary": 7, "outcome": "launched",
+         "decoded": False} for i in range(3))
+    comp.poll_markers()
+    comp.note_result({"marker_id": 0, "outcome": "decoded", "decoded": True})
+    comp.note_result({"marker_id": 1, "outcome": "no_decode"})
+    assert (comp.detections, comp.decodes, comp.no_decodes) == (3, 1, 1)
+    line = comp.stats_line(60.0, (0, 0, 0, 0))
+    assert line.startswith("[msk144] last 60 s: 3 detections, 3 jt9 launches, 1 decoded, 1 no decode (1 pending)")
+    comp._stats_t -= 100
+    with caplog.at_level(logging.INFO, logger=msk_alongside.log.name):
+        comp._tick()
+    assert any("[msk144]" in r.getMessage() for r in caplog.records)
+    main = SimpleNamespace(_msk_companion=comp)
+    assert "3 detections/min" in msk_alongside.rate_text(main)
+
+
+def test_fast_graph_marks_use_shape_and_true_rf(qapp_offscreen):
+    from ws_skim import fast_graph_marks as fgm
+    ms = [{"id": 1, "t": 2.0, "freq_khz": -10.0, "outcome": "decoded", "decoded": True},
+          {"id": 2, "t": 3.0, "freq_khz": 4.0, "outcome": "no_decode"},
+          {"id": 3, "t": 4.0, "freq_khz": 0.0, "outcome": "launched"}]
+    dec, nod, run = fgm.split_by_state(ms)
+    assert [m["id"] for m in dec] == [1] and [m["id"] for m in nod] == [2] \
+        and [m["id"] for m in run] == [3]
+    x, y = fgm.marker_xy(ms, 50.260)
+    assert list(x) == [2.0, 3.0, 4.0]
+    assert y == pytest.approx([50.250, 50.264, 50.260])
+
+
+@pytest.fixture
+def qapp_offscreen():
+    import os
+    import sys
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt5 import QtWidgets
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+
+
+def test_fast_graph_overlay_draws_markers_and_slice_without_showing(qapp_offscreen):
+    """Overlay on two plain plots: no show(), no event pump (Qt offscreen can SIGSEGV)."""
+    import pyqtgraph as pg
+    from ws_skim import fast_graph_marks as fgm
+    eng = SimpleNamespace(realtime_plot=pg.PlotWidget(), spectrogram_plot=pg.PlotWidget())
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
+    comp.engine._ch_snr_boundary = 9
+    comp.marker_log = {
+        1: {"id": 1, "t": 2.0, "freq_khz": -10.0, "boundary": 9, "outcome": "decoded",
+            "decoded": True},
+        2: {"id": 2, "t": 3.0, "freq_khz": 4.0, "boundary": 9, "outcome": "no_decode"},
+        3: {"id": 3, "t": 5.0, "freq_khz": 1.0, "boundary": 8, "outcome": "launched"},
+    }
+    eng._msk_companion = comp
+    fgm.update(eng, 50.2327, 50.3287)
+    marks = eng._fg_marks
+    assert len(marks.cur.decoded.data) == 1 and len(marks.cur.nodec.data) == 1
+    assert len(marks.cur.running.data) == 0
+    assert len(marks.prev.running.data) == 1                 # previous 15 s pane
+    assert marks.cur.decoded.data["y"][0] == pytest.approx(50.250)
+    half = msk_subband.SLICE_HALF_KHZ / 1000.0
+    assert marks.cur.lo.value() == pytest.approx(50.260 - half)
+    assert marks.cur.hi.value() == pytest.approx(50.260 + half)
+    eng._msk_companion = None
+    fgm.update(eng, 50.2327, 50.3287)                        # no companion: overlay hidden
+    assert not marks.cur.decoded.isVisible()
