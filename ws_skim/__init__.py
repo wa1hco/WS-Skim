@@ -57,7 +57,7 @@ pulling the full GUI/DSP stack — hence the lazy ``WSSkimVisualizer`` load.
 """
 
 #: Package version.  Single source of truth — referenced by:
-#:   - the main-window title bar (ws_skim.displays / ws_skim.ui)
+#:   - the main-window title bar (ws_skim.gui.displays / ws_skim.gui.ui)
 #:   - the startup log line in ws_skim.py
 #:   - the "ready" banner printed by scripts/install.sh / scripts/windows/install.ps1
 #:   - bug reports (lands in the user log folder automatically; see user_paths)
@@ -71,6 +71,6 @@ def __getattr__(name):
     # Lazy: importing ws_skim.router (or __version__) must not require
     # numba / the full Engine+Visualizer stack.
     if name == "WSSkimVisualizer":
-        from .visualizer import WSSkimVisualizer
+        from .gui.visualizer import WSSkimVisualizer
         return WSSkimVisualizer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

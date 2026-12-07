@@ -115,7 +115,7 @@ closeEvent(self, event)
 """
 
 from . import env as _ws_env
-from . import rates
+from .sources import rates
 import logging
 import queue
 import time
@@ -209,7 +209,7 @@ def _connect_airspy_client(self):
         self.airspy_client.center_freq_mhz = self.calling_freq_mhz
         return
     try:
-        from .airspy_source import AirspyHFSource
+        from .sources.airspy_source import AirspyHFSource
         self.airspy_client = AirspyHFSource(
             center_freq_mhz=self.calling_freq_mhz,
             target_rate=rates.BASE_RATE,
@@ -279,7 +279,7 @@ def _connect_rtlsdr_client(self):
         self.rtlsdr_client.center_freq_mhz = self.calling_freq_mhz
         return
     try:
-        from .rtlsdr_source import NesdrSmartSource
+        from .sources.rtlsdr_source import NesdrSmartSource
         self.rtlsdr_client = NesdrSmartSource(
             center_freq_mhz=self.calling_freq_mhz,
             target_rate=rates.BASE_RATE,
@@ -323,9 +323,9 @@ def _stop_rtlsdr_source(self):
 def _load_kiwi_plan(self):
     """Load the saved KiwiSDR slot plan, creating one if needed."""
     import json
-    from .visualizer import _SETTINGS as _S
-    from .kiwi_source import DEFAULT_HOST, DEFAULT_PORT
-    from .kiwi_slots import KiwiSlotPlan
+    from .gui.visualizer import _SETTINGS as _S
+    from .sources.kiwi_source import DEFAULT_HOST, DEFAULT_PORT
+    from .sources.kiwi_slots import KiwiSlotPlan
 
     existing = getattr(self, "_kiwi_plan", None) if self is not None else None
     if existing is not None:
@@ -356,7 +356,7 @@ def _load_kiwi_plan(self):
 
 def _save_kiwi_plan(self, plan) -> None:
     import json
-    from .visualizer import _SETTINGS as _S
+    from .gui.visualizer import _SETTINGS as _S
     if self is not None:
         self._kiwi_plan = plan
     _S.setValue("kiwi_slot_plan", json.dumps(plan.to_dict()))
@@ -376,7 +376,7 @@ def _kiwi_sources(self) -> dict:
 
 def _refresh_kiwi_occupancy(plan, timeout: float = 1.5) -> None:
     """Read /status and /users (both read-only; neither takes a channel)."""
-    from .kiwi_slots import fetch_kiwi_status, fetch_kiwi_users
+    from .sources.kiwi_slots import fetch_kiwi_status, fetch_kiwi_users
     info = fetch_kiwi_status(plan.host, plan.port, timeout=timeout)
     if info:
         plan.apply_status(info)
@@ -499,7 +499,7 @@ def _reconcile_kiwi_slots(self) -> None:
 
 
 def _reconcile_kiwi_slots_locked(self) -> None:
-    from .kiwi_source import KiwiSDRSource, IDENT_USER
+    from .sources.kiwi_source import KiwiSDRSource, IDENT_USER
     plan = _load_kiwi_plan(self)
     srcs = _kiwi_sources(self)
     running = {}
@@ -565,7 +565,7 @@ def _reconcile_kiwi_slots_locked(self) -> None:
     self.kiwi_client = _primary_kiwi_source(self)
     self._kiwi_started = bool(srcs)
     _refresh_kiwi_slot_status(self)
-    from . import kiwi_rx
+    from .sources import kiwi_rx
     kiwi_rx.reconcile_engines(self)
 
 
@@ -575,7 +575,7 @@ def _stop_kiwi_source(self):
 
 
 def _stop_kiwi_source_locked(self):
-    from . import kiwi_rx
+    from .sources import kiwi_rx
     kiwi_rx.stop_all(self)
     srcs = _kiwi_sources(self)
     for i, src in list(srcs.items()):
@@ -602,8 +602,8 @@ def _sdrconnect_autostart(_S, _bool) -> bool:
 
 def _sdrconnect_settings():
     """SDRplay (SDRconnect) source settings from QSettings, with defaults."""
-    from .visualizer import _SETTINGS as _S
-    from .sdrconnect_source import DEFAULT_HOST, DEFAULT_PORT
+    from .gui.visualizer import _SETTINGS as _S
+    from .sources.sdrconnect_source import DEFAULT_HOST, DEFAULT_PORT
 
     def _int(key, default):
         try:
@@ -636,7 +636,7 @@ def _connect_sdrconnect_client(self):
         self.sdrconnect_client.retune(self.calling_freq_mhz)
         return
     try:
-        from .sdrconnect_source import SDRconnectSource
+        from .sources.sdrconnect_source import SDRconnectSource
         cfg = _sdrconnect_settings()
         if getattr(self, '_rx2_enabled', False):
             # Two receivers: tuner A here, tuner B in receivers.py, and a
@@ -687,7 +687,7 @@ def _reconcile_rate(self):
     # Output centre: the calling frequency, or the MSK144-alongside layout
     # once the stream really runs at 96 kHz.
     if hasattr(sc, 'set_center'):
-        from . import msk_alongside
+        from .decode import msk_alongside
         c = msk_alongside.wanted_center_mhz(self, int(getattr(self, 'sample_rate', 0) or 0))
         if c is None:
             c = getattr(sc, 'calling_freq_mhz', None) or getattr(self, 'calling_freq_mhz', None)
@@ -702,7 +702,7 @@ def _reconcile_rx2(self, force: bool = False):
     if not force and now - getattr(self, '_rx2_checked', 0.0) < 0.5:
         return
     self._rx2_checked = now
-    from . import receivers
+    from .sources import receivers
     sc = getattr(self, 'sdrconnect_client', None)
     if (receivers.wanted(self) and getattr(self, 'rx2', None) is None
             and sc is not None and getattr(sc, 'tuner', 'primary') != 'primary'):
@@ -717,7 +717,7 @@ def _reconcile_rx2(self, force: bool = False):
 
 def _stop_sdrconnect_source(self):
     if getattr(self, 'rx2', None) is not None:
-        from . import receivers
+        from .sources import receivers
         receivers.stop(self)
     if not getattr(self, '_sdrconnect_started', False):
         return
@@ -743,8 +743,8 @@ def _connect_sdrangel_client(self):
             sc_v.calling_freq_mhz = self.calling_freq_mhz
         return
     try:
-        from .sdrangel_source import SDRAngelSource
-        from .visualizer import _SETTINGS as _S
+        from .sources.sdrangel_source import SDRAngelSource
+        from .gui.visualizer import _SETTINGS as _S
         _host = str(_S.value('sdrangel_host', 'localhost'))
         try:
             _rest_port = int(_S.value('sdrangel_rest_port', 8091))
@@ -866,7 +866,7 @@ def _stop_sdrangel_source(self):
     # Close the SDRangel process so hardware is released for other sources.
     sc = getattr(self, 'sdrangel_client', None)
     if sc is not None:
-        from .sdrangel_source import _terminate_sdrangel, _save_sdrangel_layout
+        from .sources.sdrangel_source import _terminate_sdrangel, _save_sdrangel_layout
         _terminate_sdrangel(sc.host, sc.rest_port)
         # SDRangel has now exited and flushed its Qt settings file.
         # Auto-save the layout so the next launch restores it.
@@ -881,7 +881,7 @@ def _sdrangel_ensure_ssb_service(self):
     Configures SSBDemod in each device set to output to the respective sink.
     Returns a dict with keys 'audio_h', 'audio_v' (or None if not created).
     """
-    from .sdrangel_source import create_virtual_audio_sink
+    from .sources.sdrangel_source import create_virtual_audio_sink
     sc   = getattr(self, 'sdrangel_client',   None)
     sc_v = getattr(self, 'sdrangel_client_v', None)
     result = {'audio_h': None, 'audio_v': None}
@@ -922,8 +922,8 @@ def _connect_usrp_client(self):
         self.usrp_client.center_freq_mhz = self.calling_freq_mhz
         return
     try:
-        from .usrp_source import USRPSource
-        from .visualizer import _SETTINGS as _S
+        from .sources.usrp_source import USRPSource
+        from .gui.visualizer import _SETTINGS as _S
         try:
             _gain = float(_S.value('usrp_gain_db', 50.0))
         except (ValueError, TypeError):
@@ -951,7 +951,7 @@ def _connect_usrp_client(self):
         # then); idempotent if both run.
         if getattr(self, 'map65_exporter', None) is not None:
             try:
-                from .map65_window import _on_map65_apply
+                from .gui.map65_window import _on_map65_apply
                 _on_map65_apply(self)
             except Exception as exc:
                 logger.warning("[map65] auto-restore failed: %s", exc)
@@ -980,7 +980,7 @@ def _setup_wsjtx_audio_export(self, dual: bool):
         return                                      # already built this session
     if _ws_env.getenv("WSJTX_AUDIO", "1") == "0":
         return                                      # explicit opt-out
-    from .wsjtx_audio_export import WsjtxAudioExporter
+    from .wsjtx.wsjtx_audio_export import WsjtxAudioExporter
     n_ports = 2 if dual else 1
     exports = {}
     for rf in range(n_ports):
@@ -1098,7 +1098,7 @@ def _connect_radio_client(self):
             **_kw,
         )
         if _own:
-            from . import flex_pan, agc_audio
+            from .sources import flex_pan, agc_audio
             # Sets AGC off and the level of WS Skim's own slice from its DAX audio (WSJT-X's view).
             self.radio_client.agc_audio_tap_factory = agc_audio.tap_for_letter
             flex_pan.reconcile(self)   # centre + rate before start() creates the pan
@@ -1256,7 +1256,7 @@ def _reconcile_flex_pan(self):
         return
     self._flex_pan_checked = now
     try:
-        from . import flex_pan
+        from .sources import flex_pan
         flex_pan.reconcile(self)
     except Exception as exc:
         print(f"[radio] owned-pan reconcile error: {exc}", flush=True)
@@ -1463,7 +1463,7 @@ def _run_wav_comparison(wav_path: str, run_start: datetime | None,
     placements = manifest.get("placements", [])
 
     # Read decode log and launch log, filtered to entries since run_start
-    from .detection import production_output_dir
+    from .decode.detection import production_output_dir
     detections_dir = production_output_dir()
 
     def _read_jsonl(path):
@@ -1849,7 +1849,7 @@ def run_radio_source(self):
                                     packet = self.sdrangel_client.sample_queue.get(timeout=1.0)
                                 except queue.Empty:
                                     # Check whether the SDRangel process is still alive.
-                                    import ws_skim.sdrangel_source as _ss
+                                    import ws_skim.sources.sdrangel_source as _ss
                                     _proc = _ss._sdrangel_proc
                                     if _proc is not None and _proc.poll() is not None:
                                         print(f"[sdrangel] process died (exit {_proc.poll()})"
@@ -2125,7 +2125,7 @@ def run_radio_source(self):
                         # don't overflow the accumulation buffer on re-entry.
                         self._ch_buf_end = 0
                         self._ch_buf[:] = 0
-                        from .channelizer import make_channelizer_state, N_CHANNELS
+                        from .dsp.channelizer import make_channelizer_state, N_CHANNELS
                         self._ch_state = make_channelizer_state(N_CHANNELS, self._ch_taps, self.sample_rate)
                         # 500 ms settling gate at current sample rate
                         self._tx_settle_remaining = int(self.sample_rate * 0.5)
@@ -2238,7 +2238,7 @@ def _get_tuned_frequency_mhz(self):
 
 def closeEvent(self, event):
     """Clean up on window close."""
-    from .visualizer import _SETTINGS
+    from .gui.visualizer import _SETTINGS
 
     # Signal panel windows that this is a real shutdown so their closeEvent
     # does not ignore the event and block teardown.
@@ -2297,7 +2297,7 @@ def closeEvent(self, event):
 
     # WSJT-X for WS Skim lives for the WS Skim session; close it (only it).
     try:
-        from . import click_to_work
+        from .wsjtx import click_to_work
         click_to_work.stop(self)
     except Exception as exc:
         print(f"Could not close WSJT-X for WS Skim: {exc}", flush=True)
@@ -2350,7 +2350,7 @@ def closeEvent(self, event):
     # any remaining visible _PanelWindow that wasn't in the list above.
     try:
         from PyQt5 import QtWidgets as _QtW
-        from .ui import _PanelWindow as _PW
+        from .gui.ui import _PanelWindow as _PW
         for _w in _QtW.QApplication.topLevelWidgets():
             if isinstance(_w, _PW) and _w.isVisible():
                 _w.close()

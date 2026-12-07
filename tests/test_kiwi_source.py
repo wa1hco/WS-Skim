@@ -13,8 +13,8 @@ import time
 import numpy as np
 import pytest
 
-from ws_skim import stream_source as ss
-from ws_skim.kiwi_source import (
+from ws_skim.sources import stream_source as ss
+from ws_skim.sources.kiwi_source import (
     BANDWIDTH_HZ,
     DEFAULT_KIWI_RATE,
     TARGET_RATE,
@@ -227,7 +227,7 @@ def test_classify_and_describe_kiwi_are_control_and_12khz():
 def test_click_to_work_ignores_kiwi_span():
     """A Kiwi on 20 m must not block a same-band click on the transceiver's 40 m."""
     from test_same_band_click import FakeRigctl, WSJTX, _app, _op_status
-    from ws_skim import click_to_work as ctw
+    from ws_skim.wsjtx import click_to_work as ctw
 
     rig = FakeRigctl(freq=7_074_000, mode="PKTUSB")
     app, lk, _clk, _sock = _app(rig, follows=False, centre=14_074_000, bw=12_000)
@@ -308,7 +308,7 @@ def test_rate_converter_passband_is_flat_enough_for_ft8():
 
 
 def test_connection_ids_are_never_reused(monkeypatch):
-    import ws_skim.kiwi_source as ks
+    import ws_skim.sources.kiwi_source as ks
     monkeypatch.setattr(ks, "_last_stamp", 0)      # restored after the test
     base = 1_000_000
     first = next_connection_stamp(base)
@@ -344,7 +344,7 @@ def test_slots_started_together_all_get_an_answer():
 
 
 def test_a_kiwi_that_never_answers_ends_in_a_clear_error(monkeypatch):
-    import ws_skim.kiwi_source as ks
+    import ws_skim.sources.kiwi_source as ks
     monkeypatch.setattr(ks, "CONNECT_ATTEMPTS", 2)
     fake = _FakeKiwi()
     fake.silent = True
@@ -367,7 +367,7 @@ def test_a_kiwi_that_never_answers_ends_in_a_clear_error(monkeypatch):
 
 
 def test_agc_is_off_by_default_and_uses_the_fixed_gain():
-    from ws_skim.kiwi_source import (
+    from ws_skim.sources.kiwi_source import (
         AGC_ON_DECAY_MS, AGC_ON_SLOPE_DB, AGC_ON_THRESH_DB,
         DEFAULT_MAN_GAIN, KiwiSDRSource, clamp_man_gain,
     )

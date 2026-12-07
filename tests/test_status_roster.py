@@ -18,7 +18,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import status_panel as sp  # noqa: E402
+from ws_skim.gui import status_panel as sp  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 T0 = 1_700_000_010.0
@@ -93,7 +93,7 @@ def test_band_row_names_the_band_not_the_dial_frequency():
 
 
 def test_status_rows_modes_and_filtered(monkeypatch):
-    from ws_skim import ft8_engine
+    from ws_skim.decode import ft8_engine
     eng = SimpleNamespace(source_mode="radio", sample_rate=48000.0, _iq_abs_sample=0,
                           mode="FT8", period_modes=("FT8", "FT4"),
                           _ft8_filtered={"ap": 3, "call": 1}, reporter=None)
@@ -110,8 +110,8 @@ def test_status_rows_modes_and_filtered(monkeypatch):
 
 
 def test_averaging_row_shows_last_period_and_running_totals(monkeypatch):
-    from ws_skim import average_dispatch as ad
-    from ws_skim import ft8_engine
+    from ws_skim.decode import average_dispatch as ad
+    from ws_skim.decode import ft8_engine
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {"FT8": 10.0})
     eng = SimpleNamespace(source_mode="radio", sample_rate=48000.0, _iq_abs_sample=0,
                           mode="FT8", period_modes=("FT8",), average_modes=(),
@@ -140,7 +140,7 @@ def test_averaging_row_shows_last_period_and_running_totals(monkeypatch):
 
 def test_status_panel_widgets(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    from ws_skim import ft8_engine
+    from ws_skim.decode import ft8_engine
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
 
     class Eng(QtWidgets.QMainWindow):
@@ -178,7 +178,7 @@ def test_status_panel_widgets(qapp, monkeypatch):
 def test_status_window_is_resizable(qapp, monkeypatch):
     """The status window can grow and shrink; saved geometry is restored."""
     from PyQt5 import QtWidgets
-    from ws_skim import ft8_engine
+    from ws_skim.decode import ft8_engine
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
 
     class Eng(QtWidgets.QMainWindow):
@@ -242,8 +242,8 @@ def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     """Ctrl +/− / 0 zoom the status fonts; the size is saved and restored."""
     from PyQt5 import QtCore
     from PyQt5.QtTest import QTest
-    from ws_skim import ft8_engine
-    import ws_skim.visualizer as vis
+    from ws_skim.decode import ft8_engine
+    import ws_skim.gui.visualizer as vis
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
     settings = _Settings()
     monkeypatch.setattr(vis, "_SETTINGS", settings)
@@ -267,7 +267,7 @@ def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     assert any(s.replace(" ", "") == "Ctrl+-" or s.endswith("+-") for s in out_seqs)
     assert any(s.replace(" ", "") == "Ctrl+0" or s.endswith("+0") for s in reset_seqs)
 
-    from ws_skim import ws_style
+    from ws_skim.gui import ws_style
     body0 = eng._status_widgets["udp"][1].font().pointSize()
     assert eng._status_head.font().pointSize() == ws_style.TITLE_PT
     assert eng._status_head.font().bold()
@@ -364,8 +364,8 @@ def test_roster_queue_records():
 
 def test_roster_window_visibility_setting(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    import ws_skim.visualizer as vis
-    from ws_skim import roster_window as rw
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import roster_window as rw
     for saved, shown in (({}, True), ({rw.VISIBLE_KEY: "false"}, False)):
         monkeypatch.setattr(vis, "_SETTINGS", _Settings(saved))
         eng = QtWidgets.QMainWindow()
@@ -391,7 +391,7 @@ def test_roster_window_visibility_setting(qapp, monkeypatch):
 # ── MSK144 bands ───────────────────────────────────────────────────────────
 
 def test_msk144_offered_on_6_2_and_1p25_m_only():
-    from ws_skim import ui
+    from ws_skim.gui import ui
     assert [f for _l, f, _s in ui.MSK144_BANDS] == [50.260, 144.150, 222.090]
     for f in (50.260, 50.313, 144.174, 222.090):
         assert ui.msk144_allowed(f), f
@@ -441,8 +441,8 @@ def _cleanup(eng):
 
 
 def test_msk144_menu_disabled_off_vhf_and_saved_msk144_on_70cm_falls_back(qapp, monkeypatch):
-    import ws_skim.visualizer as vis
-    from ws_skim import ft8_window
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import ft8_window
     settings = _Settings(mode="MSK144", calling_freq_mhz=432.360)
     monkeypatch.setattr(vis, "_SETTINGS", settings)
     eng = _mode_eng(qapp, mode="MSK144", freq=14.074)
@@ -466,8 +466,8 @@ def test_msk144_menu_disabled_off_vhf_and_saved_msk144_on_70cm_falls_back(qapp, 
 
 
 def test_saved_msk144_on_2m_is_kept(qapp, monkeypatch):
-    import ws_skim.visualizer as vis
-    from ws_skim import ft8_window
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import ft8_window
     monkeypatch.setattr(vis, "_SETTINGS", _Settings(mode="MSK144", calling_freq_mhz=144.150))
     eng = _mode_eng(qapp, mode="MSK144", freq=144.150)
     try:
@@ -486,10 +486,10 @@ _SMOKE = textwrap.dedent('''
     sys.path.insert(0, sys.argv[1])
     from PyQt5 import QtWidgets, QtCore
     app = QtWidgets.QApplication(sys.argv)
-    from ws_skim.visualizer import _SETTINGS
+    from ws_skim.gui.visualizer import _SETTINGS
     w0 = QtWidgets.QWidget(); w0.setGeometry(40, 60, 420, 800)
     _SETTINGS.setValue("window_geometry", w0.saveGeometry())     # old main window
-    from ws_skim.visualizer import WSSkimVisualizer
+    from ws_skim.gui.visualizer import WSSkimVisualizer
     w = WSSkimVisualizer()
     w.show()
     for _ in range(10):

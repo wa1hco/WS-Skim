@@ -263,7 +263,7 @@ def test_stage_writes_release_file(tmp_path):
 
 def test_help_menu_gets_check_for_updates(tmp_path, monkeypatch):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
-    from ws_skim import update_ui
+    from ws_skim.gui import update_ui
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     monkeypatch.setattr(uc, "installed_tag", lambda root=uc.ROOT: "")
     win = QtWidgets.QMainWindow()
@@ -285,7 +285,7 @@ def _wait_for(app, cond, timeout=5.0):
 @pytest.mark.parametrize("fail", [False, True])
 def test_download_completion_reaches_hand_off_or_error(monkeypatch, tmp_path, fail):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
-    from ws_skim import update_ui
+    from ws_skim.gui import update_ui
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     installer = tmp_path / uc.LINUX_ASSET
 

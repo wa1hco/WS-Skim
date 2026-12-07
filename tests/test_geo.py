@@ -1,11 +1,11 @@
-"""Unit tests for ws_skim/geo.py — pure geographic helpers."""
+"""Unit tests for ws_skim/output/geo.py — pure geographic helpers."""
 import math
 import os
 
 import numpy as np
 import pytest
 
-from ws_skim import geo
+from ws_skim.output import geo
 
 
 # --- Maidenhead ------------------------------------------------------------

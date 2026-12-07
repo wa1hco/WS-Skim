@@ -12,10 +12,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import click_to_work, rigctl, stream_source, wsjtx_udp as wu
-from ws_skim.operator_link import OperatorLink, call_from_adif
-from ws_skim.stream_source import Capabilities, StreamState, StreamWatch
-from ws_skim.rigctl import RigctlError
+from ws_skim.wsjtx import click_to_work, rigctl, wsjtx_udp as wu
+from ws_skim.sources import stream_source
+from ws_skim.wsjtx.operator_link import OperatorLink, call_from_adif
+from ws_skim.sources.stream_source import Capabilities, StreamState, StreamWatch
+from ws_skim.wsjtx.rigctl import RigctlError
 
 from test_skim_wsjtx import Clock, FakeSock, WSJTX, _decode
 
@@ -465,7 +466,7 @@ def test_operator_state_ready_before_wsjtx_is_heard():
 def test_refused_click_is_logged(rig, caplog):
     app, lk, clk, sock = _app(rig)
     lk.feed(_op_status(txen=True, dx="W1AW"), WSJTX)
-    with caplog.at_level("INFO", logger="ws_skim.click_to_work"):
+    with caplog.at_level("INFO", logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_234})
     assert not res["ok"] and "Enable Tx is on" in res["message"]
     assert any("refused" in r.message and "Enable Tx is on" in r.message for r in caplog.records)
@@ -475,7 +476,7 @@ def test_refused_click_is_logged(rig, caplog):
 def test_flex_window_puts_own_pan_in_experimental_group():
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim import source_windows
+    from ws_skim.gui import source_windows
     host = QtWidgets.QMainWindow()
     source_windows.setup_flex_window(host, QtWidgets.QAction("Flex", host))
     boxes = host._flex_win.findChildren(QtWidgets.QGroupBox)
@@ -493,7 +494,7 @@ def test_flex_window_puts_own_pan_in_experimental_group():
 def test_transceiver_window_has_mode_and_restore_settings():
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim.transceiver_window import setup_transceiver_window
+    from ws_skim.gui.transceiver_window import setup_transceiver_window
     host = QtWidgets.QMainWindow()
     host._operator_link = OperatorLink(clock=Clock(), sock=FakeSock())
     host._trx_settings_loaded = True

@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """ChannelizerBlock — Block-form polyphase channelizer.
 
-Wraps :func:`ws_skim.channelizer.apply_channelizer` as a Phase 3
+Wraps :func:`ws_skim.dsp.channelizer.apply_channelizer` as a Phase 3
 :class:`Block`.  No DSP changes — same NCO grid, same LP / HP taps, same
 4× decimation, same per-channel state evolution.  This block is purely a
 packaging change.
@@ -66,7 +66,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..channelizer import (
+from ..dsp.channelizer import (
     CH_SAMPLE_RATE,
     DECIMATE_FACTOR,
     N_CHANNELS,

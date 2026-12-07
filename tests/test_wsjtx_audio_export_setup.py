@@ -10,7 +10,7 @@ import types
 import pytest
 
 import ws_skim.runtime as runtime
-import ws_skim.wsjtx_audio_export as wae
+import ws_skim.wsjtx.wsjtx_audio_export as wae
 
 
 class _FakeExporter:

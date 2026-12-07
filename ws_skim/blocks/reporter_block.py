@@ -16,7 +16,7 @@
 
 Durable consumer of :class:`DecodeEventStream` from
 :class:`DecoderBlock`.  Wraps the existing
-:class:`ws_skim.reporting.Reporter` (PSKReporter IPFIX uploads +
+:class:`ws_skim.output.reporting.Reporter` (PSKReporter IPFIX uploads +
 DX cluster + WSJT-X UDP broadcast) so it slots into the block-pipeline
 graph without changing any of the network protocol code.
 
@@ -129,7 +129,7 @@ class ReporterBlock(Block):
         super().configure(config)
         # Lazy import to keep import-time impact small for tests that
         # don't need a Reporter (e.g. the basic construction test).
-        from ..reporting import Reporter
+        from ..output.reporting import Reporter
         self._reporter = Reporter()
         # Replay any pre-configure apply_settings / set_dial_freq calls
         # the GUI made before the runtime started.

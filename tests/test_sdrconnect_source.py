@@ -35,14 +35,14 @@ pytest.importorskip("scipy")
 from websockets.exceptions import ConnectionClosed  # noqa: E402
 from websockets.sync.server import serve  # noqa: E402
 
-from ws_skim import sdrconnect_source as sc_mod  # noqa: E402
+from ws_skim.sources import sdrconnect_source as sc_mod  # noqa: E402
 import os
 import signal
 import subprocess
 import sys
 import textwrap
 
-from ws_skim.sdrconnect_source import (  # noqa: E402
+from ws_skim.sources.sdrconnect_source import (  # noqa: E402
     Decimator, PolyphaseResampler, SDRconnectSource, UNREACHABLE_MSG,
     HEADLESS_EXITED_MSG,
 )
@@ -715,7 +715,7 @@ def test_headless_survives_after_the_launcher_exits(monkeypatch, tmp_path):
     launcher.write_text(textwrap.dedent(f"""
         import sys
         sys.path.insert(0, {str(repo)!r})
-        from ws_skim.sdrconnect_source import _popen_with_held_stdin
+        from ws_skim.sources.sdrconnect_source import _popen_with_held_stdin
         proc = _popen_with_held_stdin(
             [{str(exe)!r}, "--websocket_port=5454"],
             {str(tmp_path)!r},

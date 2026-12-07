@@ -170,7 +170,7 @@ fi
 # Verify jt9 discovery.  Don't hard-fail — the operator can install
 # WSJT-X afterwards (or, from a checkout, set WS_SKIM_JT9); a warning is enough.
 echo "Verifying jt9 discovery ..."
-JT9_PATH="$("$VENV_PY" -c 'from ws_skim.detection import find_jt9; p = find_jt9(); print(p if p else "")')"
+JT9_PATH="$("$VENV_PY" -c 'from ws_skim.decode.detection import find_jt9; p = find_jt9(); print(p if p else "")')"
 if [ -z "$JT9_PATH" ]; then
     echo "WARNING: jt9 not found.  Install WSJT-X (https://wsjt.sourceforge.io/)," >&2
     echo "         which provides jt9, then start WS Skim again." >&2

@@ -15,10 +15,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import click_to_work, skim_session, wsjtx_udp as wu
+from ws_skim.wsjtx import click_to_work, skim_session, wsjtx_udp as wu
 from ws_skim.roster.model import RosterSession
 from ws_skim.roster.server import RosterServer
-from ws_skim.skim_link import SkimLink
+from ws_skim.wsjtx.skim_link import SkimLink
 
 from test_skim_wsjtx import Clock, FakeSock, WSJTX, _status
 
@@ -45,12 +45,12 @@ def _own_pan_app(monkeypatch, *, letter="B", centre=14.071, rec=REC, running=Tru
 
 
 def _lines(caplog):
-    return [r.getMessage() for r in caplog.records if r.name == "ws_skim.click_to_work"]
+    return [r.getMessage() for r in caplog.records if r.name == "ws_skim.wsjtx.click_to_work"]
 
 
 def test_request_logs_arrival_and_success(monkeypatch, caplog):
     app, lk, sock = _own_pan_app(monkeypatch)
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is True
     lines = _lines(caplog)
@@ -75,7 +75,7 @@ def test_every_own_pan_refusal_is_logged(monkeypatch, caplog, name, kw, row, tex
         lk.last_seen = None
         app._skim_session.seen = False
         app._skim_autostart = False          # View → Flex Radio box unticked
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(row))
     assert res["ok"] is False and text in res["message"], name
     assert any("refused" in m and text in m for m in _lines(caplog)), name
@@ -85,7 +85,7 @@ def test_every_own_pan_refusal_is_logged(monkeypatch, caplog, name, kw, row, tex
 def test_refusal_when_link_cannot_listen_is_logged(monkeypatch, caplog):
     app, lk, _sock = _own_pan_app(monkeypatch, with_link=False)
     monkeypatch.setattr(click_to_work, "link", lambda _app, create=True: None)
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert not res["ok"]
     assert any("refused" in m and "could not listen" in m for m in _lines(caplog))
@@ -98,7 +98,7 @@ def test_request_exception_is_logged_and_explained(monkeypatch, caplog):
         raise RuntimeError("radio exploded")
 
     app.radio_client.hold_slice = boom
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is False
     assert "unexpected problem" in res["message"] and "log" in res["message"]
@@ -109,7 +109,7 @@ def test_request_exception_is_logged_and_explained(monkeypatch, caplog):
 
 
 def test_request_with_junk_body_is_logged(caplog):
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(SimpleNamespace(radio_client=None), {"call": "", "freq_hz": 0})
     assert res == {"ok": False, "message": "That row has no call or frequency."}
     assert any("refused" in m for m in _lines(caplog))

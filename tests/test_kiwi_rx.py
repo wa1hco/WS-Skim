@@ -17,10 +17,10 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import kiwi_rx  # noqa: E402
-from ws_skim.kiwi_slots import KiwiSlotPlan  # noqa: E402
-from ws_skim.kiwi_source import BANDWIDTH_HZ  # noqa: E402
-from ws_skim.wsjtx_udp import source_tag  # noqa: E402
+from ws_skim.sources import kiwi_rx  # noqa: E402
+from ws_skim.sources.kiwi_slots import KiwiSlotPlan  # noqa: E402
+from ws_skim.sources.kiwi_source import BANDWIDTH_HZ  # noqa: E402
+from ws_skim.wsjtx.wsjtx_udp import source_tag  # noqa: E402
 
 FS = 48000
 
@@ -166,8 +166,8 @@ def qapp():
 
 def test_band_activity_shows_one_pane_per_enabled_slot(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    import ws_skim.visualizer as vis
-    from ws_skim import band_activity_window as ba
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import band_activity_window as ba
 
     settings = type("S", (), {
         "value": lambda self, key, default=None, type=None: default,

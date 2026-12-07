@@ -419,7 +419,7 @@ class _FakeProc:
 
 
 def test_pipewire_tap_reads_and_closes():
-    from ws_skim import agc_audio
+    from ws_skim.sources import agc_audio
     x = (np.sin(np.arange(RATE * 20) * 0.1) * 1000).astype("<i2")
     procs = []
 
@@ -437,14 +437,15 @@ def test_pipewire_tap_reads_and_closes():
 
 
 def test_no_ndax_means_no_tap(monkeypatch):
-    from ws_skim import agc_audio, skim_wsjtx
+    from ws_skim.sources import agc_audio
+    from ws_skim.wsjtx import skim_wsjtx
     monkeypatch.setattr(skim_wsjtx, "find_helpers",
                         lambda letter: skim_wsjtx.Helpers(letter=letter))
     assert agc_audio.tap_for_letter("B") is None
 
 
 def test_parec_command_only_reads_the_source(monkeypatch):
-    from ws_skim import agc_audio
+    from ws_skim.sources import agc_audio
     monkeypatch.setattr(agc_audio.shutil, "which", lambda n: "/usr/bin/" + n if n == "parec" else None)
     cmd = agc_audio._command("flex.sliceB.rx")
     assert cmd[0].endswith("parec") and "--device=flex.sliceB.rx" in cmd
@@ -465,7 +466,7 @@ def test_band_change_calibrates_after_the_slice_is_on_the_new_dial():
 
     from flexclient.client import FlexDAXIQ
     from test_flex_owned_pan import FakeRadio, _owned
-    from ws_skim import flex_pan
+    from ws_skim.sources import flex_pan
 
     radio = FakeRadio()
     e = SimpleNamespace(mode="FT8", period_modes=("FT8", "FT4"), source_mode="radio",

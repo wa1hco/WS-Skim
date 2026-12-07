@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..map65_export import Map65Exporter
+from ..output.map65_export import Map65Exporter
 
 log = logging.getLogger(__name__)
 

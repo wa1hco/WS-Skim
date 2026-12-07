@@ -2,8 +2,9 @@
 import numpy as np
 import pytest
 
-from ws_skim import costas_search as cs
-from ws_skim import modes, spectrogram as spg
+from ws_skim.dsp import costas_search as cs
+from ws_skim.decode import modes
+from ws_skim.dsp import spectrogram as spg
 
 
 def test_level_names_match_the_v4_table():

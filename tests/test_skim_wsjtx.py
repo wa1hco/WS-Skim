@@ -17,8 +17,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import click_to_work, skim_wsjtx as sw, wsjtx_udp as wu
-from ws_skim.skim_link import SkimLink, decode_sender, reply_rank
+from ws_skim.wsjtx import click_to_work, skim_wsjtx as sw, wsjtx_udp as wu
+from ws_skim.wsjtx.skim_link import SkimLink, decode_sender, reply_rank
 
 from test_flex_owned_pan import FakeRadio, OP_SLICE, _owned, _touches_operator
 
@@ -409,7 +409,7 @@ class FakeProc:
 
 def _session(tmp_path, record=None, program=None, running=False, which=None, env=None,
              run=None):
-    from ws_skim.skim_session import SkimSession
+    from ws_skim.wsjtx.skim_session import SkimSession
     procs = []
 
     def popen(args, **kw):
@@ -505,7 +505,7 @@ def test_roster_server_work_endpoint(tmp_path):
 def test_flex_window_has_set_up_button_that_explains_what_is_missing(monkeypatch, tmp_path):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim import source_windows
+    from ws_skim.gui import source_windows
     monkeypatch.setattr(click_to_work, "load_record", lambda: None)
     host = QtWidgets.QMainWindow()
     source_windows.setup_flex_window(host, QtWidgets.QAction("Flex", host))

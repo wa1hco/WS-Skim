@@ -30,7 +30,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from ws_skim import decode_filter, ft8_decode, ft8_engine  # noqa: E402
+from ws_skim.decode import decode_filter, ft8_decode, ft8_engine  # noqa: E402
 
 
 def load(path: str) -> dict:
@@ -132,7 +132,7 @@ def main() -> int:
         paths = paths[:a.limit]
     jt9 = None
     if a.jt9 != "none":
-        from ws_skim.detection import find_jt9
+        from ws_skim.decode.detection import find_jt9
         jt9 = a.jt9 or find_jt9()
     print(f"{len(paths)} periods, jt9: {jt9 or 'not used'}")
     run(paths, jt9, a.dial)

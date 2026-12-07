@@ -18,8 +18,9 @@ from types import SimpleNamespace
 import pytest
 
 from flexclient.client import FlexDAXIQ
-from ws_skim import click_to_work, flex_pan
-from ws_skim.skim_link import SkimLink
+from ws_skim.wsjtx import click_to_work
+from ws_skim.sources import flex_pan
+from ws_skim.wsjtx.skim_link import SkimLink
 
 from test_flex_owned_pan import OP_SLICE, FakeRadio, _owned, _touches_operator
 
@@ -183,13 +184,13 @@ def test_dial_event_logs_pan_centre_hold_and_wsjtx_dial(caplog):
 
 
 def _status(dial):
-    from ws_skim import wsjtx_udp as wu
+    from ws_skim.wsjtx import wsjtx_udp as wu
     return wu.build_status(dial, "WA1HCO", "FN42EV", "FT8", "WSJT-X - Skim")
 
 
 def _qso_logged(call):
     import struct
-    from ws_skim import wsjtx_udp as wu
+    from ws_skim.wsjtx import wsjtx_udp as wu
     return (wu.header(wu.MSG_QSO_LOGGED, "WSJT-X - Skim", wu.SCHEMA)
             + struct.pack(">qIB", 2461000, 0, 1)          # QDateTime (UTC)
             + wu.pack_utf8(call) + wu.pack_utf8("KO50") + wu.pack_u64(7074000)
@@ -218,7 +219,7 @@ def test_set_mode_sends_only_a_mode_configure_and_never_while_busy():
     lk._send = lambda data: sent.append(data) or True
     addr = ("127.0.0.1", 40000)
     def st(**kw):
-        from ws_skim import wsjtx_udp as wu
+        from ws_skim.wsjtx import wsjtx_udp as wu
         return wu.build_status(7047500, "WA1HCO", "FN42EV", "FT4", "WSJT-X - Skim", **kw)
     lk.feed(st(), addr)
     assert lk.set_mode("FT8") == "FT8" and len(sent) == 1

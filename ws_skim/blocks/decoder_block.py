@@ -87,7 +87,7 @@ from typing import Any
 
 import numpy as np
 
-from ..detection import extract_and_decode  # noqa: F401 — patch target; resolved via the module at call time
+from ..decode.detection import extract_and_decode  # noqa: F401 — patch target; resolved via the module at call time
 from .block import Block
 from .types import BlockConfig, Event, Record, StreamClosed
 
@@ -502,7 +502,7 @@ class DecoderBlock(Block):
     def _worker_run(self, det_evt: Event, gen_at_dispatch: int) -> None:
         """Decode-worker entry point.  Runs in its own daemon thread.
 
-        Calls into ``ws_skim.detection.extract_and_decode`` — the
+        Calls into ``ws_skim.decode.detection.extract_and_decode`` — the
         same battle-tested SPD + jt9 fallback path the legacy engine
         uses.  We pass the block's ring + ``_ring_state`` / ``_ring_gen_get``
         callbacks so the function sees the same interface it consumes

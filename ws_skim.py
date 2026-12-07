@@ -122,7 +122,7 @@ os.environ.setdefault("MKL_NUM_THREADS",     "1")
 os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
 os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
 
-from ws_skim.visualizer import WSSkimVisualizer
+from ws_skim.gui.visualizer import WSSkimVisualizer
 
 
 def _configure_logging(level_name: str):
@@ -199,7 +199,7 @@ def main():
 
     _configure_logging(args.log_level)
 
-    from ws_skim.detection import find_jt9
+    from ws_skim.decode.detection import find_jt9
     jt9_path = find_jt9()
 
     from PyQt5 import QtCore, QtWidgets
@@ -228,7 +228,7 @@ def main():
         # Started from an icon there is no console, so say it in a dialog.
         logging.getLogger(__name__).warning(
             "jt9 (WSJT-X) not found; continuing without the jt9 fallback decoder")
-        from ws_skim.jt9_guide import show_jt9_missing_dialog
+        from ws_skim.gui.jt9_guide import show_jt9_missing_dialog
         show_jt9_missing_dialog()
     else:
         logging.getLogger(__name__).info("Using jt9 binary: %s", jt9_path)

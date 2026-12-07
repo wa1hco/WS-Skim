@@ -58,8 +58,8 @@ from scipy.signal import decimate
 # ── Path setup ────────────────────────────────────────────────────────────────
 sys.path.insert(0, str(Path(__file__).parent))
 from generate_msk144 import generate_ping_msk144code
-from ws_skim.detection import JT9_BASE_ARGS
-from ws_skim.msk144_spd import msk144_spd_decode, FC_JT9
+from ws_skim.decode.detection import JT9_BASE_ARGS
+from ws_skim.decode.msk144_spd import msk144_spd_decode, FC_JT9
 
 # ── Audio layout constants — must match detection.py ─────────────────────────
 _IQ_RATE    = 48_000

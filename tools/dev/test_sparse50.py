@@ -26,11 +26,11 @@ log = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from ws_skim.detection import (
+from ws_skim.decode.detection import (
     _DECIMATE_FACTOR, _DECODE_RATE, _TARGET_FC_HZ,
     _apply_audio_bpf, JT9_BASE_ARGS,
 )
-from ws_skim.msk144_spd import msk144_spd_decode
+from ws_skim.decode.msk144_spd import msk144_spd_decode
 
 
 def load_wav_iq(path: str) -> tuple[np.ndarray, int]:

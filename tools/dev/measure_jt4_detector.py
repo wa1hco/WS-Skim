@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ws_skim import modes  # noqa: E402
-from ws_skim import sync_tone as st  # noqa: E402
+from ws_skim.decode import modes  # noqa: E402
+from ws_skim.dsp import sync_tone as st  # noqa: E402
 
 
 def synth(snr_db, f0, rng, fs, letter, dt_s=0.0):

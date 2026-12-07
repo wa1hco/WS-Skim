@@ -125,18 +125,18 @@ except Exception as _cupy_err:   # ImportError, RuntimeError, AttributeError, �
 
 import numpy as np
 
-from .rates import BASE_RATE
-from .channelizer import (
+from .sources.rates import BASE_RATE
+from .dsp.channelizer import (
     apply_channelizer,
     N_CHANNELS,
     CHANNEL_SPACING_HZ,
     CH_SAMPLE_RATE,
 )
-from .channel_plan import NYQUIST_EDGE_CHANNEL_SKIP
-from .detection import extract_and_decode, production_output_dir, _read_ring
+from .dsp.channel_plan import NYQUIST_EDGE_CHANNEL_SKIP
+from .decode.detection import extract_and_decode, production_output_dir, _read_ring
 from .iq_records import BlankedChunk, ChannelChunk, ChunkRecord
-from .waterfall import fft_row as _wf_fft_row, row_index as _wf_row_index
-from .msk144_spd import (
+from .dsp.waterfall import fft_row as _wf_fft_row, row_index as _wf_row_index
+from .decode.msk144_spd import (
     _sync_correlate_batch as _msk144_sync_correlate_batch,
     _sync_phase_features as _msk144_sync_phase_features,
 )
@@ -145,7 +145,7 @@ from .msk144_spd import (
 # time only — does NOT affect triggering.  Per-launch enrichment so we can
 # compare the new metric against the legacy `sq_metric_db_h` field after a run.
 # Disable via env: WS_SKIM_SHADOW_SQDET=0
-from .sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
+from .dsp.sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
 # Step 1 of sensitivity-improvement plan — coherent MSK144 sync-word
@@ -612,7 +612,7 @@ def _tfmf_candidate_coherence(wb_iq: np.ndarray, c, template_length: int = 1536,
     """
     try:
         from scipy.signal import decimate as _decimate
-        from .msk144_spd import (_sync_phase_features as _spf,
+        from .decode.msk144_spd import (_sync_phase_features as _spf,
                                   _sync_correlate_batch as _scb,
                                   NSPM as _NSPM)
         FS = 48000
@@ -1021,9 +1021,9 @@ def advance_iq_silence(self, n: int, rx_wall: float = 0.0) -> None:
     if tb.should_mark_period(wall):
         tb.mark_period_start(sample=self._iq_abs_sample, wall=wall)
     _zero_fill_iq(self, int(n))
-    from .ft8_engine import maybe_dispatch_period
+    from .decode.ft8_engine import maybe_dispatch_period
     maybe_dispatch_period(self)
-    from .average_dispatch import maybe_dispatch_averaging
+    from .decode.average_dispatch import maybe_dispatch_averaging
     maybe_dispatch_averaging(self)
 
 
@@ -1188,7 +1188,7 @@ def _stage_ring(self, blk: BlankedChunk, dual_pol: bool) -> None:
     self._iq_ring_pos    = (pos + chunk_len) % ring_size
     if getattr(self, '_history', None) is not None:
         # Averaging history (only with a Q65 / JT65 / JT4 mode enabled).
-        from .history_ring import engine_history_write
+        from .dsp.history_ring import engine_history_write
         engine_history_write(self, cleaned, self._iq_abs_sample)
     # ``_iq_abs_sample`` is the running IQ-ring sample counter; the sample→UTC
     # mapping is owned by ``self.timebase`` (anchored + re-paired at the top of
@@ -1434,10 +1434,10 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
     # channelised samples instead of running the MSK144 detectors on them.
     # (A small gate, not a migration of this loop: FT8 has its own home in
     # ft8_engine and never touches the legacy detect/decode code.)
-    from .average_dispatch import maybe_dispatch_averaging
+    from .decode.average_dispatch import maybe_dispatch_averaging
     maybe_dispatch_averaging(self)
     if getattr(self, 'mode', 'MSK144') != 'MSK144':
-        from .ft8_engine import maybe_dispatch_period
+        from .decode.ft8_engine import maybe_dispatch_period
         maybe_dispatch_period(self)
         self._ch_buf_end = 0
         if dual_pol:
@@ -2243,7 +2243,7 @@ def _stage_display(self, rec: ChunkRecord, blk: BlankedChunk) -> None:
                 current_wall_time = self._sbuf_t0
 
                 if _ba_wanted:
-                    from .waterfall import occupied_spectrum
+                    from .dsp.waterfall import occupied_spectrum
                     _ba_row, _ba_fs = occupied_spectrum(
                         magnitude, float(self.sample_rate),
                         getattr(self, 'bandwidth_hz', None))
@@ -2401,7 +2401,7 @@ def process_iq_data(self, iq_samples, timestamp_int, timestamp_frac):
     # goes to a separate MSK144 decoder.  No-op unless ticked in the Mode menu.
     # Before the source stage, which consumes the block's arrival stamp.
     if getattr(self, '_msk144_alongside', False) or getattr(self, '_msk_companion', None):
-        from .msk_alongside import tap as _msk_tap
+        from .decode.msk_alongside import tap as _msk_tap
         _msk_tap(self, iq_samples)
     rec = _stage_source(self, iq_samples, timestamp_int, timestamp_frac)
     dual_pol = rec.dual_pol

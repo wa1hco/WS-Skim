@@ -11,11 +11,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim import costas_search as cs
-from ws_skim import ft8_engine, rates, receivers
+from ws_skim.dsp import costas_search as cs
+from ws_skim.decode import ft8_engine
+from ws_skim.sources import rates, receivers
 from ws_skim.engine import Engine
-from ws_skim.sdrconnect_source import SDRconnectSource
-from ws_skim.wsjtx_udp import MSG_DECODE, instance_id, parse
+from ws_skim.sources.sdrconnect_source import SDRconnectSource
+from ws_skim.wsjtx.wsjtx_udp import MSG_DECODE, instance_id, parse
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_sdrconnect_source import FakeSDRconnect, _wait  # noqa: E402
@@ -120,8 +121,8 @@ def test_40m_ft4_dial_7_0475_is_inside_96k_but_not_48k():
 
 
 def test_engine_at_96k_decodes_ft4_7_0475_next_to_ft8_7_074(tmp_path, monkeypatch):
-    from ws_skim import ft8_decode
-    from ws_skim.reporting import Reporter
+    from ws_skim.decode import ft8_decode
+    from ws_skim.output.reporting import Reporter
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setattr(ft8_decode, "run_jt9",
                         lambda cmd, cwd, timeout_s=0: "000000 -10  0.3 1500 ~  CQ K1JT FN20\n")
@@ -286,7 +287,7 @@ def test_dc_spur_kept_out_of_the_96k_band_when_tuning_is_allowed():
 
 
 def test_band_activity_waterfall_span_follows_the_rate():
-    from ws_skim.band_activity_window import BandWaterfall
+    from ws_skim.gui.band_activity_window import BandWaterfall
     wf = BandWaterfall(span_s=60.0)
     for fs, n in ((48_000, 2048), (WIDE, 4096)):
         for i in range(40):

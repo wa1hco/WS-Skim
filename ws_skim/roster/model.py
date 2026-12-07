@@ -160,7 +160,7 @@ class DecodeList:
 
 def add_queue_record(panel: DecodeList, result: dict, calling_freq_mhz: float) -> DecodeRecord:
     """Add one decoded record from ``engine._decode_queue``."""
-    from ws_skim.band_activity_window import record_time
+    from ws_skim.gui.band_activity_window import record_time
 
     mode = str(result.get("mode") or "MSK144")
     radio_khz = float(result.get("radio_khz", 0.0) or 0.0)
@@ -345,7 +345,7 @@ class RosterSession:
             bearing_source = None
             if grid and self.my_grid:
                 try:
-                    from ws_skim.geo import grid_to_latlon
+                    from ws_skim.output.geo import grid_to_latlon
                     de = grid_to_latlon(self.my_grid)
                     dx = grid_to_latlon(grid)
                     if de is not None and dx is not None:
@@ -356,7 +356,7 @@ class RosterSession:
                     log.debug('%s: ignored error', 'snapshot', exc_info=True)
             if az is None and self.cty is not None and self.my_grid:
                 try:
-                    from ws_skim.geo import grid_to_latlon
+                    from ws_skim.output.geo import grid_to_latlon
                     de = grid_to_latlon(self.my_grid)
                     mid = self.cty.centroid(call)
                     if de is not None and mid is not None:

@@ -20,9 +20,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ws_skim import costas_search as cs
-from ws_skim import ft8_decode as fd
-from ws_skim import ft8_engine
+from ws_skim.dsp import costas_search as cs
+from ws_skim.decode import ft8_decode as fd
+from ws_skim.decode import ft8_engine
 
 FS = 48000.0
 
@@ -179,7 +179,7 @@ def test_publish_decodes_queue_and_jsonl(tmp_path, monkeypatch):
     line = json.loads((tmp_path / "decodes.jsonl").read_text().strip())
     assert line["mode"] == "FT8" and line["timestamp"] == "2023-11-14_22:13:30"
 
-    from ws_skim.spot_bus import normalize_map144
+    from ws_skim.output.spot_bus import normalize_map144
     spot = normalize_map144(line, "WA1HCO", "FN42")
     assert spot.mode == "FT8" and spot.tx_call == "K1ABC"
     assert spot.freq_hz == pytest.approx(7_075_200.0)
@@ -192,8 +192,8 @@ def test_parse_jt9_ex_flags_low_confidence():
 
 
 def test_wsjtx_decode_datagram_carries_mode_and_audio_offset():
-    from ws_skim import reporting
-    from ws_skim.wsjtx_udp import parse
+    from ws_skim.output import reporting
+    from ws_skim.wsjtx.wsjtx_udp import parse
     rec = ft8_engine.decode_record(_decode())
     pkt = reporting.build_decode(rec, "WA1HCO", 7_074_000)
     msg = parse(pkt)
@@ -211,7 +211,7 @@ def test_wsjtx_decode_datagram_carries_mode_and_audio_offset():
 # ── end to end with real WSJT-X tools ─────────────────────────────────
 
 def _wsjtx_tools():
-    from ws_skim.detection import find_jt9
+    from ws_skim.decode.detection import find_jt9
     jt9 = find_jt9()
     if not jt9:
         return None, None

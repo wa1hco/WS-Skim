@@ -24,7 +24,7 @@ import weakref
 
 import numpy as np
 
-from .channelizer import design_channelizer_filter, make_channelizer_state, N_CHANNELS
+from .dsp.channelizer import design_channelizer_filter, make_channelizer_state, N_CHANNELS
 from .timebase import TimeBase
 # The block runtime (incl. the engine-bridge sink) is its own component now.
 from .block_pipeline import BlockPipeline, _make_engine_bridge_sink_class  # noqa: F401
@@ -180,7 +180,7 @@ class Engine:
         # Selected noise-blanker backend.  State above is owned by the engine
         # so display/reset paths are unchanged across backends; the backend
         # itself is swappable at runtime via ``set_blanker(name)``.
-        from .noise_blanker import LinradBlanker
+        from .dsp.noise_blanker import LinradBlanker
         self.blanker = LinradBlanker()
 
         # Operating mode (ft8_engine.MODES).  MSK144 runs the burst
@@ -313,7 +313,7 @@ class Engine:
         # cached metrics that render as horizontal bands in the sync heatmap.
         # The channelizer already places signal energy at DC in each channel
         # output, so no pre-mix is needed before correlation.
-        from .msk144_spd import NSPM as _SYNC_NSPM
+        from .decode.msk144_spd import NSPM as _SYNC_NSPM
         self._sync_buf       = np.zeros((N_CHANNELS, _SYNC_NSPM), dtype=np.complex64)
         self._sync_buf_v     = np.zeros((N_CHANNELS, _SYNC_NSPM), dtype=np.complex64)
         self._sync_metric_hist_buf   = np.zeros((_METRIC_HIST_DEPTH, N_CHANNELS), dtype=np.float32)
@@ -509,7 +509,7 @@ class Engine:
         self._iq_abs_sample = 0
         self._iq_ring_gen = getattr(self, "_iq_ring_gen", 0) + 1
         if getattr(self, "_history", None) is not None:
-            from .history_ring import configure_engine_history
+            from .dsp.history_ring import configure_engine_history
             self._history = None                  # new rate: reallocate
             configure_engine_history(self, self._history_modes)
         self._iq_gaps = []
@@ -537,7 +537,7 @@ class Engine:
 
     def set_mode(self, mode: str) -> None:
         """Switch between MSK144 and one FT8/FT4 period mode at runtime."""
-        from .ft8_engine import MODES, is_period_mode
+        from .decode.ft8_engine import MODES, is_period_mode
         if mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}; expected one of {MODES}")
         if is_period_mode(mode):
@@ -557,7 +557,7 @@ class Engine:
         order.  Modes newly turned on start with a fresh period clock and
         decode history; modes turned off drop their last result.
         """
-        from .ft8_engine import PERIOD_MODES, normalize_period_modes
+        from .decode.ft8_engine import PERIOD_MODES, normalize_period_modes
         want = normalize_period_modes(modes)
         if not want:
             raise ValueError(f"no period mode in {modes!r}; expected some of {PERIOD_MODES}")
@@ -597,7 +597,7 @@ class Engine:
         Returns the entries now on.  A submode change takes effect
         immediately and clears that family's averaging state.
         """
-        from . import average_menu as am
+        from .gui import average_menu as am
         want = am.normalize(menu_modes)
         if submodes is None:
             chosen = dict(getattr(self, "average_submodes", {}) or {})
@@ -615,7 +615,7 @@ class Engine:
         self.average_submodes = chosen
         self.average_modes = names
         if not want:
-            from . import history_ring as hr
+            from .dsp import history_ring as hr
             hr.configure_engine_history(self, ())
             self._clear_average_state()
         elif names != old_names:
@@ -669,7 +669,7 @@ class Engine:
         stream gap is introduced — the next ``process_iq_data`` call simply
         runs under the new backend.
         """
-        from .noise_blanker import make
+        from .dsp.noise_blanker import make
         new = make(name)
         old = getattr(self, 'blanker', None)
         if old is not None:
@@ -827,7 +827,7 @@ class Engine:
         """
         self._background_stopping = True
         if getattr(self, "_msk_companion", None) is not None:
-            from .msk_alongside import stop as _stop_msk_alongside
+            from .decode.msk_alongside import stop as _stop_msk_alongside
             _stop_msk_alongside(self)
         self._stop_block_runtime(timeout_s=min(5.0, timeout_s))
         threads: list[threading.Thread] = []

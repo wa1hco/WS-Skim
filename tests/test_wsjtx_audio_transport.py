@@ -4,7 +4,7 @@ import types
 
 import numpy as np
 
-import ws_skim.wsjtx_audio_export as wae
+import ws_skim.wsjtx.wsjtx_audio_export as wae
 
 
 class _FakeTransport(wae.AudioTransport):

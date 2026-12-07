@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim import history_ring as hr
-from ws_skim import modes
+from ws_skim.dsp import history_ring as hr
+from ws_skim.decode import modes
 
 P0 = 1_700_000_000 // 120 * 120          # an even UTC minute
 
@@ -185,7 +185,7 @@ def test_candidate_at_snaps_the_dial():
 
 
 def test_engine_ring_view_reads_the_existing_ring():
-    from ws_skim.detection import _read_ring
+    from ws_skim.decode.detection import _read_ring
     n = 48_000
     x = _cnoise(70_000, 6)
     ring = np.zeros((n, 2), np.complex64)
@@ -276,7 +276,7 @@ def test_history_block_fills_the_ring():
 def _find_fork_jt9():
     from pathlib import Path
 
-    from ws_skim.detection import find_jt9
+    from ws_skim.decode.detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "jt65code").is_file():
             return p
@@ -298,7 +298,7 @@ def _analytic_iq(audio12k, dial_hz, fs):
 @pytest.mark.skipif(JT9 is None, reason="fork jt9 with jt65code not installed")
 def test_router_decodes_weak_jt65_from_the_ring():
     import _router_synth as synth
-    from ws_skim import decoder_router as dr
+    from ws_skim.decode import decoder_router as dr
     m = modes.get("JT65A")
     tone0 = 7_270.0
     cand = hr.candidate_at("JT65A", tone0, score=1.0)

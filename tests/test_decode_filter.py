@@ -1,11 +1,11 @@
-"""The FT8 / FT4 false-decode filter (ws_skim/decode_filter.py)."""
+"""The FT8 / FT4 false-decode filter (ws_skim/decode/decode_filter.py)."""
 import json
 
 import pytest
 
-from ws_skim import decode_filter as df
-from ws_skim import ft8_decode as fd
-from ws_skim import ft8_engine
+from ws_skim.decode import decode_filter as df
+from ws_skim.decode import ft8_decode as fd
+from ws_skim.decode import ft8_engine
 
 
 def _d(msg, snr=-10, rf=14_075_500.0, ap=0, mode="FT8"):
@@ -138,7 +138,7 @@ def test_jt9_ap_annotation_parsed():
 
 
 def test_jt9_runs_without_mycall_dxcall(tmp_path):
-    from ws_skim import costas_search as cs
+    from ws_skim.dsp import costas_search as cs
     sec = cs.Section(base_hz=0.0, low_audio_hz=280.0, high_audio_hz=3300.4, candidates=[])
     c = fd.jt9_command("jt9", "FT8", sec, tmp_path / "p.wav")
     assert c[c.index("-c") + 1] == "b" and c[c.index("-x") + 1] == "b"

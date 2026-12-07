@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import ws_style as st  # noqa: E402
+from ws_skim.gui import ws_style as st  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,8 +52,8 @@ def test_style_constants_are_light_and_well_formed():
 
 def test_status_panel_uses_launcher_look(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    from ws_skim import ft8_engine
-    from ws_skim import status_panel as sp
+    from ws_skim.decode import ft8_engine
+    from ws_skim.gui import status_panel as sp
 
     monkeypatch.setattr(ft8_engine, "decode_rates", lambda e: {})
 

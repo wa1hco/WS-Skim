@@ -72,7 +72,7 @@ class GraphSpec:
     #: Extra decode-event consumers, each ``(block, config)``; their input
     #: port must be ``config.input_port_name``.  The engine passes its bridge.
     decode_consumers: list[tuple[Any, Any]] = field(default_factory=list)
-    #: Optional :class:`~ws_skim.history_ring.HistoryRing` filled from the
+    #: Optional :class:`~ws_skim.dsp.history_ring.HistoryRing` filled from the
     #: cleaned IQ by a ``HistoryBlock`` on its own Tee output (averaging
     #: modes).  None (default) leaves the graph exactly as before.
     history: Any = None

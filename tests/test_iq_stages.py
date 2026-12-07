@@ -126,7 +126,7 @@ def test_blank_stage_returns_cleaned_chunk_and_sets_freeze_flags():
 # ── R3 ring stage ────────────────────────────────────────────────────────────
 
 def test_ring_stage_appends_and_wraps():
-    from ws_skim.detection import _read_ring
+    from ws_skim.decode.detection import _read_ring
     e = _engine()
     ring_n = e._iq_ring.shape[0]
     e._iq_ring_pos = ring_n - 100              # force a wrap on the next write
@@ -206,7 +206,7 @@ def test_detect_stage_ft8_hands_period_to_ft8_engine():
     e.mode = "FT8"
     rec, blk = _through_ring(e, _noise(4096))
     chan = processing._stage_channelize(e, rec, blk)
-    with mock.patch("ws_skim.ft8_engine.maybe_dispatch_period") as disp:
+    with mock.patch("ws_skim.decode.ft8_engine.maybe_dispatch_period") as disp:
         processing._stage_detect(e, chan, rec.dual_pol)
     disp.assert_called_once_with(e)
     assert e._ch_buf_end == 0

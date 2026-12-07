@@ -18,7 +18,7 @@ import traceback
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from ..noise_blanker import NB_FACTOR, available as blanker_available
+from ..dsp.noise_blanker import NB_FACTOR, available as blanker_available
 from .band_plan import DialChannel, bands, channels_for_band
 from .engine import RouterConfig, RouterEngine
 from .lo_planner import LoPlanError

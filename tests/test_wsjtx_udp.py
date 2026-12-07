@@ -6,7 +6,7 @@
 # (at your option) any later version.
 """WSJT-X-faithful UDP export: field layout, instance ids, and WS Hub ingest.
 
-The parser in ``ws_skim.wsjtx_udp.parse`` is an independent decoder written
+The parser in ``ws_skim.wsjtx.wsjtx_udp.parse`` is an independent decoder written
 from NetworkMessage.hpp (not a copy of WS Hub).  When the WS-Hub tree is
 available, a second test round-trips the same datagrams through
 ``wims.udp.messages.parse``.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from ws_skim.wsjtx_udp import (
+from ws_skim.wsjtx.wsjtx_udp import (
     HEARTBEAT_INTERVAL_S,
     MAX_SCHEMA,
     MSG_CLEAR,
@@ -265,7 +265,7 @@ def test_choose_dial_prefers_standard_in_audio_range():
 
 
 def test_reporter_emits_one_instance_per_mode_and_sends_close(tmp_path):
-    from ws_skim.reporting import Reporter
+    from ws_skim.output.reporting import Reporter
 
     recv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     recv.bind(("127.0.0.1", 0))

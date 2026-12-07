@@ -11,7 +11,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim import flex_pan, msk_alongside, msk_subband, rates
+from ws_skim.sources import flex_pan, rates
+from ws_skim.decode import msk_alongside
+from ws_skim.dsp import msk_subband
 
 FS = 96_000
 FIXTURE = Path(__file__).parent / "fixtures" / "parity_strong10.wav"
@@ -192,7 +194,7 @@ def test_msk144_decodes_from_96k_stream_with_true_rf(tmp_path, monkeypatch):
 
 
 def test_sdrconnect_output_centre_moves_for_the_layout_and_band_change_resets_it():
-    from ws_skim.sdrconnect_source import SDRconnectSource
+    from ws_skim.sources.sdrconnect_source import SDRconnectSource
     src = SDRconnectSource(calling_freq_mhz=50.313, control_tuning=False)
     src.device_rate = 2_000_000.0
     src.device_center_hz = 50_800_000.0
@@ -289,7 +291,7 @@ def test_batched_slice_gives_the_same_detections_as_small_batches(tmp_path, monk
 
 
 def test_channelizer_output_does_not_depend_on_batch_size():
-    from ws_skim import channelizer as ch
+    from ws_skim.dsp import channelizer as ch
     taps = ch.design_channelizer_filter(48_000)
     x = _wide_noise(48_000, seed=2)
 
@@ -323,7 +325,7 @@ def test_summary_line_counts_detections_and_results(caplog):
 
 
 def test_fast_graph_marks_use_shape_and_true_rf(qapp_offscreen):
-    from ws_skim import fast_graph_marks as fgm
+    from ws_skim.gui import fast_graph_marks as fgm
     ms = [{"id": 1, "t": 2.0, "freq_khz": -10.0, "outcome": "decoded", "decoded": True},
           {"id": 2, "t": 3.0, "freq_khz": 4.0, "outcome": "no_decode"},
           {"id": 3, "t": 4.0, "freq_khz": 0.0, "outcome": "launched"}]
@@ -347,7 +349,7 @@ def qapp_offscreen():
 def test_fast_graph_overlay_draws_markers_and_slice_without_showing(qapp_offscreen):
     """Overlay on two plain plots: no show(), no event pump (Qt offscreen can SIGSEGV)."""
     import pyqtgraph as pg
-    from ws_skim import fast_graph_marks as fgm
+    from ws_skim.gui import fast_graph_marks as fgm
     eng = SimpleNamespace(realtime_plot=pg.PlotWidget(), spectrogram_plot=pg.PlotWidget())
     comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
     comp.engine._ch_snr_boundary = 9
@@ -388,7 +390,7 @@ def _comp_with_markers():
 
 def test_click_picks_the_marker_under_the_pointer_in_the_right_pane(qapp_offscreen):
     import pyqtgraph as pg
-    from ws_skim import fast_graph_marks as fgm
+    from ws_skim.gui import fast_graph_marks as fgm
     comp = _comp_with_markers()
     plot = pg.PlotWidget()
     plot.setXRange(0, 15.5, padding=0)
@@ -407,9 +409,9 @@ def test_click_picks_the_marker_under_the_pointer_in_the_right_pane(qapp_offscre
 def test_open_detection_uses_saved_ping_else_the_iq_around_it(tmp_path, monkeypatch,
                                                               qapp_offscreen):
     import time
-    from ws_skim import capture
-    from ws_skim import fast_graph_marks as fgm
-    from ws_skim import ui
+    from ws_skim.sources import capture
+    from ws_skim.gui import fast_graph_marks as fgm
+    from ws_skim.gui import ui
     opened = []
     monkeypatch.setattr(ui, "_open_analysis_window", lambda eng, p: opened.append(str(p)))
     monkeypatch.setattr(capture, "default_captures_dir", lambda: tmp_path)
@@ -456,7 +458,7 @@ def test_a_decoded_result_keeps_the_saved_ping_path_on_its_marker():
 
 
 def test_msk144_panels_stay_open_in_period_modes_only_with_alongside_on_an_msk_band():
-    from ws_skim import ft8_window
+    from ws_skim.gui import ft8_window
     eng = SimpleNamespace(_msk144_alongside=True, calling_freq_mhz=50.313)
     assert ft8_window._keeps_msk144_windows(eng)             # 6 m, alongside on
     eng.calling_freq_mhz = 14.074

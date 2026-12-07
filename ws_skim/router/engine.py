@@ -21,7 +21,7 @@ from typing import Sequence
 import numpy as np
 
 from ..blocks.noise_blanker_block import _BlankerState
-from ..noise_blanker import NB_FACTOR, available as blanker_names, make as make_blanker
+from ..dsp.noise_blanker import NB_FACTOR, available as blanker_names, make as make_blanker
 from .band_plan import DialChannel
 from .dial_audio import DialAudioBank
 from .lo_planner import DEFAULT_HW_RATE_HZ, LoPlan, LoPlanError, plan_lo
@@ -163,7 +163,7 @@ class RouterEngine:
                 f"USRPSource yet (only {DEFAULT_HW_RATE_HZ} Hz); shrink selection"
             )
 
-        from ..usrp_source import USRPSource
+        from ..sources.usrp_source import USRPSource
         factory = usrp_factory or USRPSource
 
         dual = bool(config.dual_channel or config.dual_rf_audio

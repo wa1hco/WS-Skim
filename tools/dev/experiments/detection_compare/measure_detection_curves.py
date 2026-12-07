@@ -36,7 +36,7 @@ from scipy.signal import decimate
 
 from ws_skim.gpu_tfmf import tfmf, sync_template
 from experiments.gpu_tfmf import synthetic
-from ws_skim.sq_det import sq_det, NSPM
+from ws_skim.dsp.sq_det import sq_det, NSPM
 
 # Configuration
 SNR_GRID_DB    = list(range(-12, 6))   # -12 to +5 dB

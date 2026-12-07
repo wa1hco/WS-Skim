@@ -10,8 +10,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5 import QtCore, QtWidgets  # noqa: E402
 
-from ws_skim import band_map_window as bmw  # noqa: E402
-from ws_skim import geo  # noqa: E402
+from ws_skim.gui import band_map_window as bmw  # noqa: E402
+from ws_skim.output import geo  # noqa: E402
 
 _APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 

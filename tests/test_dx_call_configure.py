@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import click_to_work, skim_session, wsjtx_udp as wu
-from ws_skim.operator_link import OperatorLink
+from ws_skim.wsjtx import click_to_work, skim_session, wsjtx_udp as wu
+from ws_skim.wsjtx.operator_link import OperatorLink
 from ws_skim.roster.model import RosterSession
-from ws_skim.skim_link import SkimLink, is_reply_target, valid_grid
+from ws_skim.wsjtx.skim_link import SkimLink, is_reply_target, valid_grid
 
 from test_skim_wsjtx import Clock, FakeSock, WSJTX, _decode, _status
 
@@ -70,7 +70,7 @@ def _link():
 
 def test_work_sets_dx_call_before_any_decode_and_does_not_enable_tx(caplog):
     lk, clk, sock = _link()
-    with caplog.at_level(logging.INFO, logger="ws_skim.skim_link"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.skim_link"):
         msg = lk.work("EX7CQ", "FT8", 1876, "MN72")
     assert msg == "DX Call set to EX7CQ; calling it when WSJT-X hears its CQ."
     assert _types(sock) == [wu.MSG_CONFIGURE]                # no Reply, nothing else
@@ -88,7 +88,7 @@ def test_a_non_cq_decode_does_not_reply_or_clear_the_pending_request(caplog):
     lk.work("EX7CQ", "FT8", 1876)
     sock.sent.clear()
     clk.t += 5
-    with caplog.at_level(logging.INFO, logger="ws_skim.skim_link"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.skim_link"):
         lk.feed(_decode("SV5ADM EX7CQ -15"), WSJTX)           # EX7CQ answering someone
         lk.feed(_decode("W9XYZ EX7CQ RR73"), WSJTX)
         lk.feed(_decode("W9XYZ EX7CQ R-10"), WSJTX)
@@ -124,7 +124,7 @@ def test_giving_up_keeps_dx_call_and_says_so(caplog):
     lk, clk, sock = _link()
     lk.work("EX7CQ", "FT8", 1876)
     clk.t += 200
-    with caplog.at_level(logging.INFO, logger="ws_skim.skim_link"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.skim_link"):
         lk.tick()
     assert lk.pending is None
     assert "DX Call is still EX7CQ" in lk.last_event
@@ -154,7 +154,7 @@ def _own_pan_app(monkeypatch, status):
 ])
 def test_own_pan_refuses_while_enable_tx_is_on_or_transmitting(monkeypatch, caplog, status, text):
     app, lk, sock = _own_pan_app(monkeypatch, status)
-    with caplog.at_level(logging.INFO, logger="ws_skim.click_to_work"):
+    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is False and text in res["message"]
     assert sock.sent == []                    # nothing sent to WSJT-X

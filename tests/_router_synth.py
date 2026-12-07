@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ws_skim import modes
+from ws_skim.decode import modes
 
 MSG = "K1ABC W9XYZ EN37"
 FS = 12000

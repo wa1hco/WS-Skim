@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ws_skim import decoder_router as dr
-from ws_skim import modes
+from ws_skim.decode import decoder_router as dr
+from ws_skim.decode import modes
 
 # An even UTC minute: 2023-11-14 22:12:00.
 P0 = 1_700_000_000 // 120 * 120
@@ -243,7 +243,7 @@ def test_runner_handles_missing_binary(tmp_path):
 # ── real jt9 (skipped when the fork's jt9 and its tone tools are absent) ─
 
 def _find_fork_jt9() -> str | None:
-    from ws_skim.detection import find_jt9
+    from ws_skim.decode.detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "q65code").is_file() \
                 and (Path(p).parent / "jt65code").is_file() and (Path(p).parent / "jt4code").is_file():

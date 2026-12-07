@@ -16,8 +16,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import band_activity_window as ba  # noqa: E402
-from ws_skim.ft8_decode import Decode  # noqa: E402
+from ws_skim.gui import band_activity_window as ba  # noqa: E402
+from ws_skim.decode.ft8_decode import Decode  # noqa: E402
 
 CENTER = 14.074
 FS = 48000.0
@@ -75,7 +75,7 @@ def _stop_timers():
 
 def _window(qapp, monkeypatch, settings=None, **eng_attrs):
     from PyQt5 import QtWidgets
-    import ws_skim.visualizer as vis
+    import ws_skim.gui.visualizer as vis
     settings = _Settings() if settings is None else settings
     monkeypatch.setattr(vis, "_SETTINGS", settings)
 
@@ -403,7 +403,7 @@ def test_legend_updates_when_modes_change(qapp, monkeypatch):
 # ── Occupied bandwidth (narrow sources such as KiwiSDR) ────────────────────
 
 def test_occupied_spectrum_crops_fftshifted_row_to_passband():
-    from ws_skim.waterfall import occupied_spectrum
+    from ws_skim.dsp.waterfall import occupied_spectrum
     n, fs, bw = 2048, 48000.0, 12000.0
     mag = np.arange(n, dtype=np.float32)
     cropped, out_fs = occupied_spectrum(mag, fs, bw)
@@ -427,7 +427,7 @@ def test_empty_skirts_no_longer_saturate_colour_scale():
     that percentile sat on the skirts and the real 12 kHz exceeded the
     30 dB range.  Cropping to the occupied width fixes it.
     """
-    from ws_skim.waterfall import occupied_spectrum
+    from ws_skim.dsp.waterfall import occupied_spectrum
     n, fs, bw = 2048, 48000.0, 12000.0
     mag = np.full(n, 1e-8, dtype=np.float32)          # interpolation skirts
     n_occ = int(round(n * bw / fs))
@@ -458,7 +458,7 @@ def test_push_spectrum_uses_occupied_bandwidth(qapp, monkeypatch):
     # push_spectrum needs a wanted waterfall and enough time for a row;
     # check the cropped geometry via a direct BandWaterfall too.
     wf = ba.BandWaterfall(span_s=60.0)
-    from ws_skim.waterfall import occupied_spectrum
+    from ws_skim.dsp.waterfall import occupied_spectrum
     row, fs = occupied_spectrum(mag, FS, 12000)
     hop = (n // 2) / FS
     t = T0
@@ -550,8 +550,9 @@ def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
 
 
 def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
-    from ws_skim import runtime, source_windows
-    from ws_skim.kiwi_slots import KiwiSlotPlan
+    from ws_skim import runtime
+    from ws_skim.gui import source_windows
+    from ws_skim.sources.kiwi_slots import KiwiSlotPlan
     saved, reconciled = [], []
     monkeypatch.setattr(runtime, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
     monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda app: reconciled.append(1))
@@ -593,7 +594,7 @@ def test_kiwi_panes_added_while_running_are_filled_with_waterfall_rows(qapp, mon
                  for i, f in enumerate((10.1396, 14.0786))]
     views = [(0, eng, 7.0756)] + [(1 + i, e, e.center_freq_mhz)
                                   for i, e in enumerate(slot_engs)]
-    monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main: views)
+    monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main: views)
     ba._sync_kiwi_panes(eng, win)
     panes = win._ba_kiwi_panes
     assert len(panes) == 2
@@ -729,7 +730,7 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
 
     slot_eng = SimpleNamespace(rx_id=11, center_freq_mhz=10.1396)
     views = [(0, eng, 7.0756), (1, slot_eng, 10.1396)]
-    monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main: views)
+    monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main: views)
     ba._sync_kiwi_panes(eng, win)
     _fill_waterfall(win._ba_wf, T0, 30.0)
     _fill_waterfall(win._ba_kiwi_panes[0]._ba_wf, T0, 30.0)
@@ -796,7 +797,7 @@ def test_every_waterfall_has_a_description_line_below_it(qapp, monkeypatch):
     sizes = ((800, 600), (1000, 900), (700, 500))
     for n in (1, 3, 7):
         views = _kiwi_slot_views(eng, n)
-        monkeypatch.setattr("ws_skim.kiwi_rx.slot_views", lambda main, v=views: v)
+        monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main, v=views: v)
         ba._sync_kiwi_panes(eng, win)
         for width, height in sizes:
             win.setMinimumSize(0, 0)

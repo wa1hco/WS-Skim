@@ -17,7 +17,7 @@ from flexclient.owned_pan import (
     OwnedPan, OwnedPanError, RadioState, choose_center_mhz, pick_dax_channel,
     rate_from_class_id,
 )
-from ws_skim import flex_pan, rates
+from ws_skim.sources import flex_pan, rates
 
 OP_PAN = 0x40000000      # the operator's pan
 OP_STREAM = 0x20000000   # the operator's DAX IQ stream (channel 1)

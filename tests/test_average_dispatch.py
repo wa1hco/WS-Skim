@@ -7,9 +7,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim import average_dispatch as ad
-from ws_skim import history_ring as hr
-from ws_skim import modes
+from ws_skim.decode import average_dispatch as ad
+from ws_skim.dsp import history_ring as hr
+from ws_skim.decode import modes
 from ws_skim.timebase import TimeBase
 
 P0 = 1_700_000_000 // 120 * 120
@@ -98,7 +98,7 @@ def test_hook_dispatches_a_due_period_and_records_candidates():
 
 def _find_fork_jt9():
     from pathlib import Path
-    from ws_skim.detection import find_jt9
+    from ws_skim.decode.detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "q65code").is_file():
             return p
@@ -112,8 +112,8 @@ JT9 = _find_fork_jt9()
 def test_detect_router_jt9_end_to_end():
     """A weak Q65-30A in the history ring is detected, averaged, and decoded."""
     import _router_synth as synth
-    from ws_skim import decoder_router as dr
-    from ws_skim.sync_tone import detect
+    from ws_skim.decode import decoder_router as dr
+    from ws_skim.dsp.sync_tone import detect
 
     mode, f0, snr, fs = "Q65-30A", 7_270.0, -20.0, 48_000
     m = modes.get(mode)
@@ -159,8 +159,8 @@ def test_detect_router_jt9_end_to_end_jt4():
     decoded by jt9 from the audio at the detected tone-0 frequency."""
     import _router_synth as synth
     from tests.test_history_ring import _analytic_iq
-    from ws_skim import decoder_router as dr
-    from ws_skim.sync_tone import detect
+    from ws_skim.decode import decoder_router as dr
+    from ws_skim.dsp.sync_tone import detect
 
     mode, f0, snr, fs = "JT4A", 7_270.0, -24.0, 48_000
     m = modes.get(mode)

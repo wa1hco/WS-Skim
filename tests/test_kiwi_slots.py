@@ -14,7 +14,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim.kiwi_slots import (  # noqa: E402
+from ws_skim.sources.kiwi_slots import (  # noqa: E402
     CUSTOM_LABEL,
     DEFAULT_SLOT_LABELS,
     FREQ_RANGE_MESSAGE,
@@ -199,7 +199,7 @@ def test_parse_kiwi_status_reads_users_max_and_rx_mode():
 # ── Centred slots ────────────────────────────────────────────────────────────
 
 def test_centred_slots_put_ft8_and_ft4_subbands_in_the_middle():
-    from ws_skim.kiwi_slots import CENTRED_DIALS, PICKER_DIALS, STANDARD_DIALS
+    from ws_skim.sources.kiwi_slots import CENTRED_DIALS, PICKER_DIALS, STANDARD_DIALS
     centres = {band: freq for _label, _m, band, freq in CENTRED_DIALS}
     ft8 = {b: f for _l, m, b, f in STANDARD_DIALS if m == "FT8"}
     ft4 = {b: f for _l, m, b, f in STANDARD_DIALS if m == "FT4"}
@@ -220,7 +220,7 @@ def test_centred_slots_put_ft8_and_ft4_subbands_in_the_middle():
 
 
 def test_dial_near_keeps_the_decoder_on_the_standard_dial():
-    from ws_skim.kiwi_slots import dial_near
+    from ws_skim.sources.kiwi_slots import dial_near
     assert dial_near(14.0786) == 14.074       # centred slot → FT8 dial
     assert dial_near(7.0756) == 7.074
     assert dial_near(14.080) == 14.080        # exactly the FT4 dial stays
@@ -317,7 +317,7 @@ def test_fetch_kiwi_status_reads_a_status_page_and_survives_a_dead_host():
     import http.server
     import threading
 
-    from ws_skim.kiwi_slots import fetch_kiwi_status
+    from ws_skim.sources.kiwi_slots import fetch_kiwi_status
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):                                    # noqa: N802
@@ -389,7 +389,8 @@ def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatc
     """The AGC checkbox and gain box are off / 50 dB by default, saved, and
     applied to running slots without reconnecting."""
     from PyQt5 import QtWidgets
-    from ws_skim import runtime, source_windows
+    from ws_skim import runtime
+    from ws_skim.gui import source_windows
 
     plan = KiwiSlotPlan()
     saved = []
@@ -574,7 +575,8 @@ def test_fetch_kiwi_users_reads_the_list_and_survives_a_dead_host():
 def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
     """Every row shows its Kiwi channel number; channel 0 is the 7.074 session."""
     from PyQt5 import QtWidgets
-    from ws_skim import runtime, source_windows
+    from ws_skim import runtime
+    from ws_skim.gui import source_windows
 
     plan = KiwiSlotPlan()
     for i in (1, 2, 3):

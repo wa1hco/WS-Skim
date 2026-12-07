@@ -23,7 +23,7 @@ def qapp():
 
 def test_style_plot_sets_label_and_tick_fonts(qapp):
     import pyqtgraph as pg
-    from ws_skim.plot_style import AXIS_LABEL_PT, AXIS_LEFT_WIDTH, AXIS_TICK_PT, style_plot
+    from ws_skim.gui.plot_style import AXIS_LABEL_PT, AXIS_LEFT_WIDTH, AXIS_TICK_PT, style_plot
 
     plot = pg.PlotWidget()
     plot.setLabel("left", "Frequency (MHz)")

@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import scipy.io.wavfile as sio
 
-from ws_skim.channelizer import (apply_channelizer, N_CHANNELS, CH_SAMPLE_RATE,
+from ws_skim.dsp.channelizer import (apply_channelizer, N_CHANNELS, CH_SAMPLE_RATE,
                                      make_channelizer_state, design_channelizer_filter)
 from ws_skim.processing import (
     CH_DETECT_SIZE, _CH_DETECT_HOP,

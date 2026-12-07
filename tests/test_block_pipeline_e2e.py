@@ -175,7 +175,7 @@ class _PrebakedIQSource(Source):
 
 
 class _FakeReporter:
-    """Stub for ``ws_skim.reporting.Reporter`` (no sockets)."""
+    """Stub for ``ws_skim.output.reporting.Reporter`` (no sockets)."""
 
     def __init__(self):
         self.my_call = ""
@@ -368,7 +368,7 @@ class TestBlockPipelineEndToEnd(unittest.TestCase):
 
         # ── ReporterBlock with fake Reporter (no sockets) ─────────────
         fake_reporter = _FakeReporter()
-        import ws_skim.reporting as _rep
+        import ws_skim.output.reporting as _rep
         real_reporter_cls = _rep.Reporter
         _rep.Reporter = lambda: fake_reporter
         self.addCleanup(setattr, _rep, "Reporter", real_reporter_cls)

@@ -1,7 +1,7 @@
 # Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
 #
 # Licensed under GPL-3.0-or-later.
-"""HistoryBlock — feeds a :class:`~ws_skim.history_ring.HistoryRing` from an
+"""HistoryBlock — feeds a :class:`~ws_skim.dsp.history_ring.HistoryRing` from an
 IQ stream.
 
 A sink on one Tee output of the block graph.  Each IQ ``Record`` is written
@@ -9,7 +9,7 @@ at its ``start_sample`` (the stream's gap-free counter; dropped records leave
 zero-filled gaps) with ``wall_clock_at_production`` as the UTC of its first
 sample, which is the source stage's TimeBase stamp, so the ring's own time
 anchors locate old periods.  The decoder router reads periods from the ring
-through :class:`~ws_skim.history_ring.BufferAudioSource`.
+through :class:`~ws_skim.dsp.history_ring.BufferAudioSource`.
 
 Only wired when :class:`~ws_skim.blocks.topology.GraphSpec` carries a
 history ring, which nothing does by default.

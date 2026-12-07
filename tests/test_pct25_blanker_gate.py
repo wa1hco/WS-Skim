@@ -46,7 +46,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 # Engine import — no Qt subclass — fine for headless test.
 from ws_skim.engine import Engine     # noqa: E402
-from ws_skim.noise_blanker import (   # noqa: E402
+from ws_skim.dsp.noise_blanker import (   # noqa: E402
     BypassBlanker,
 )
 
@@ -178,8 +178,8 @@ class TestPct25BlankerGate(unittest.TestCase):
         doesn't advance.
         """
         from ws_skim.processing import _compute_sync_metric_db
-        from ws_skim.channelizer import N_CHANNELS
-        from ws_skim.msk144_spd import NSPM
+        from ws_skim.dsp.channelizer import N_CHANNELS
+        from ws_skim.decode.msk144_spd import NSPM
 
         # Synthesise a sync_window of weak noise.
         rng = np.random.default_rng(42)
@@ -249,7 +249,7 @@ class TestPct25BlankerGate(unittest.TestCase):
         and history should grow normally.  This is the regression
         guard: blanker doesn't false-positive on quiet operation."""
         # Replace the fake blanker with the real default.
-        from ws_skim.noise_blanker import LinradBlanker
+        from ws_skim.dsp.noise_blanker import LinradBlanker
         self.engine.blanker = LinradBlanker()
         cnt_before = self.engine._metric_hist_cnt
         for _ in range(10):

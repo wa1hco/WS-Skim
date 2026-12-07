@@ -198,7 +198,7 @@ def run_scenario(name: str, out_dir: Path) -> dict:
                 st.enter_context(mock.patch.object(mod, "threading",
                                                    mock.Mock(Thread=_SyncThread,
                                                              Lock=__import__("threading").Lock)))
-        import ws_skim.ft8_engine as _ft8e
+        import ws_skim.decode.ft8_engine as _ft8e
         st.enter_context(mock.patch.object(_ft8e, "maybe_dispatch_period", _rec_ft8))
 
         eng = Engine(center_freq_mhz=50.260, calling_freq_mhz=50.260,

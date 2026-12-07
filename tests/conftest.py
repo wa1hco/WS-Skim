@@ -67,7 +67,7 @@ def _never_start_real_wsjtx(monkeypatch):
     """No test may start (or raise) a real WSJT-X: sessions made by
     ``skim_session.get`` get a program finder that finds nothing."""
     try:
-        from ws_skim import skim_session
+        from ws_skim.wsjtx import skim_session
     except Exception:
         yield
         return
@@ -92,7 +92,7 @@ def _no_real_wsjtx_frequency_list(monkeypatch, tmp_path_factory):
     """WS Skim's home dial reads the Pref flags from WSJT-X for WS Skim's ini;
     a test must never read the developer's real one."""
     try:
-        from ws_skim import flex_pan
+        from ws_skim.sources import flex_pan
     except Exception:
         yield
         return

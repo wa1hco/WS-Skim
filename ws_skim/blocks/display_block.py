@@ -75,9 +75,9 @@ from typing import Any
 
 import numpy as np
 
-from ..channelizer import N_CHANNELS
+from ..dsp.channelizer import N_CHANNELS
 from .block import Block
-from ..waterfall import fft_row, row_index, waterfall_window
+from ..dsp.waterfall import fft_row, row_index, waterfall_window
 from .types import BlockConfig, ChannelMetricRecord, Event, Record, StreamClosed
 
 log = logging.getLogger(__name__)
@@ -335,7 +335,7 @@ class DisplayBlock(Block):
         # Decode panel reset.
         self._decode_panel_entries = []
 
-        # FFT window — Hanning, shared with the legacy display stage (ws_skim/waterfall.py): RMS
+        # FFT window — Hanning, shared with the legacy display stage (ws_skim/dsp/waterfall.py): RMS
         # window gain, so block and legacy waterfalls read the same dB.
         self._fft_window, self._fft_window_gain = waterfall_window(fft_size)
 

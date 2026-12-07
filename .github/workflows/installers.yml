@@ -28,7 +28,7 @@ on:
       - "ws_skim/__init__.py"
       - "ws_skim/buildinfo.py"
       - "ws_skim/user_paths.py"
-      - "ws_skim/jt9_guide.py"
+      - "ws_skim/gui/jt9_guide.py"
       - ".github/workflows/installers.yml"
   workflow_dispatch:
     inputs:

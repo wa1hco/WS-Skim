@@ -1,8 +1,9 @@
 """The shared mode table and the constants derived from it."""
 import pytest
 
-from ws_skim import costas_search as cs
-from ws_skim import ft8_decode, ft8_engine, modes, wsjtx_udp
+from ws_skim.dsp import costas_search as cs
+from ws_skim.decode import ft8_decode, ft8_engine, modes
+from ws_skim.wsjtx import wsjtx_udp
 
 
 def test_table_covers_the_v4_mode_list():

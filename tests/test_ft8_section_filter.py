@@ -14,9 +14,9 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import costas_search as cs  # noqa: E402
-from ws_skim import ft8_engine as fe  # noqa: E402
-from ws_skim.ft8_decode import Decode  # noqa: E402
+from ws_skim.dsp import costas_search as cs  # noqa: E402
+from ws_skim.decode import ft8_engine as fe  # noqa: E402
+from ws_skim.decode.ft8_decode import Decode  # noqa: E402
 
 FS = 48000.0
 CENTER = 7.0783

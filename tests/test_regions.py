@@ -15,10 +15,10 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import costas_search as cs  # noqa: E402
-from ws_skim import ft8_engine as fe  # noqa: E402
-from ws_skim import ft8_decode  # noqa: E402
-from ws_skim.wsjtx_udp import (  # noqa: E402
+from ws_skim.dsp import costas_search as cs  # noqa: E402
+from ws_skim.decode import ft8_engine as fe  # noqa: E402
+from ws_skim.decode import ft8_decode  # noqa: E402
+from ws_skim.wsjtx.wsjtx_udp import (  # noqa: E402
     MSG_CLEAR, MSG_CLOSE, MSG_DECODE, MSG_HEARTBEAT, MSG_STATUS, parse, region_name,
 )
 
@@ -99,7 +99,7 @@ def test_search_period_sections_are_whole_khz_and_dial_section_merges():
 # ── UDP: only active regions ────────────────────────────────────────────
 
 def _reporter():
-    from ws_skim.reporting import Reporter
+    from ws_skim.output.reporting import Reporter
     rpt = Reporter()
     rpt.my_call, rpt.my_grid = "WA1HCO", "FN42"
     rpt.wsjtx_enabled = True
@@ -138,7 +138,7 @@ def test_no_preannounce_only_decoding_regions():
 
 @pytest.mark.parametrize("mode,limit", [("FT8", 120.0), ("FT4", 60.0), ("MSK144", 120.0)])
 def test_idle_region_closed_after_8_periods(mode, limit):
-    from ws_skim import reporting
+    from ws_skim.output import reporting
     assert reporting.idle_limit_s(mode) == limit
     rpt, sent = _reporter()
     rpt.set_context(source="radio", center_hz=7_060_000, bandwidth_hz=48_000)

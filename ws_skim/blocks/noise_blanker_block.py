@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """NoiseBlankerBlock — Block-form wideband noise blanker.
 
-Wraps the existing :mod:`ws_skim.noise_blanker` backends (Linrad / Bypass /
+Wraps the existing :mod:`ws_skim.dsp.noise_blanker` backends (Linrad / Bypass /
 NR0V-Wideband) as a Phase 3 :class:`Block`.  No DSP changes — same backend, same
 per-bin spectrum averages, same Hann-tapered soft blanking.  This is a packaging
 change toward Option 3 of the cut-over (TODO #13.7 / Phase 5): moving the noise
@@ -60,8 +60,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .. import noise_blanker
-from ..noise_blanker import NB_FACTOR
+from ..dsp import noise_blanker
+from ..dsp.noise_blanker import NB_FACTOR
 from .block import Block
 from .types import BlockConfig, Record, StreamClosed
 

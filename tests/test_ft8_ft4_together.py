@@ -20,8 +20,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import costas_search as cs  # noqa: E402
-from ws_skim import ft8_engine  # noqa: E402
+from ws_skim.dsp import costas_search as cs  # noqa: E402
+from ws_skim.decode import ft8_engine  # noqa: E402
 
 FS = 48000.0
 
@@ -111,7 +111,7 @@ def _drain(e):
 
 
 def test_engine_decodes_ft8_and_ft4_together(tmp_path, monkeypatch):
-    from ws_skim import ft8_decode
+    from ws_skim.decode import ft8_decode
     from ws_skim.engine import Engine
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     calls = []
@@ -161,7 +161,7 @@ def test_engine_decodes_ft8_and_ft4_together(tmp_path, monkeypatch):
 
 
 def test_udp_instances_per_mode():
-    from ws_skim.wsjtx_udp import instance_id
+    from ws_skim.wsjtx.wsjtx_udp import instance_id
     a = instance_id("radio", 14_074_000, "FT8")
     b = instance_id("radio", 14_080_000, "FT4")
     assert a.endswith("-20m-FT8-74") and b.endswith("-20m-FT4-80") and a != b
@@ -170,7 +170,7 @@ def test_udp_instances_per_mode():
 # ── UI: Mode menu ─────────────────────────────────────────────────────
 
 def test_saved_modes_migrates_single_mode():
-    from ws_skim import ft8_window
+    from ws_skim.gui import ft8_window
     assert ft8_window.saved_modes(_Settings()) == ("MSK144",)
     assert ft8_window.saved_modes(_Settings(mode="MSK144")) == ("MSK144",)
     assert ft8_window.saved_modes(_Settings(mode="FT8")) == ("FT8", "FT4")
@@ -184,8 +184,8 @@ def test_saved_modes_migrates_single_mode():
 
 def test_mode_menu_ft8_ft4_independent_msk144_exclusive(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    import ws_skim.visualizer as vis
-    from ws_skim import ft8_window
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import ft8_window
     settings = _Settings(mode="FT8")              # an older install: FT8 only
     monkeypatch.setattr(vis, "_SETTINGS", settings)
 
@@ -250,8 +250,8 @@ def test_sync_map_show_box_picks_mode(qapp, monkeypatch):
     (it moved there from the old FT8 Activity window)."""
     from types import SimpleNamespace
     from PyQt5 import QtWidgets
-    import ws_skim.visualizer as vis
-    from ws_skim import ft8_window
+    import ws_skim.gui.visualizer as vis
+    from ws_skim.gui import ft8_window
     settings = _Settings(activity_view_mode="FT4")     # migrated once
     monkeypatch.setattr(vis, "_SETTINGS", settings)
 

@@ -257,7 +257,7 @@ def _run_block_pipeline_on_iq(
 
     # Fake Reporter — no sockets.
     fake = _FakeReporter()
-    import ws_skim.reporting as _rep
+    import ws_skim.output.reporting as _rep
     real_cls = _rep.Reporter
     _rep.Reporter = lambda: fake
     try:
@@ -632,7 +632,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
 
         # Fake Reporter so no sockets open.
         fake = _FakeReporter()
-        import ws_skim.reporting as _rep
+        import ws_skim.output.reporting as _rep
         real_cls = _rep.Reporter
         _rep.Reporter = lambda: fake
         self.addCleanup(setattr, _rep, "Reporter", real_cls)

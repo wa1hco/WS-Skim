@@ -12,13 +12,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import average_dispatch as ad  # noqa: E402
-from ws_skim import average_output as ao  # noqa: E402
-from ws_skim import band_activity_window as ba  # noqa: E402
-from ws_skim import ft8_engine as fe  # noqa: E402
-from ws_skim.decoder_router import Candidate, RouterDecode  # noqa: E402
-from ws_skim.ft8_decode import Decode  # noqa: E402
-from ws_skim.wsjtx_udp import (  # noqa: E402
+from ws_skim.decode import average_dispatch as ad  # noqa: E402
+from ws_skim.decode import average_output as ao  # noqa: E402
+from ws_skim.gui import band_activity_window as ba  # noqa: E402
+from ws_skim.decode import ft8_engine as fe  # noqa: E402
+from ws_skim.decode.decoder_router import Candidate, RouterDecode  # noqa: E402
+from ws_skim.decode.ft8_decode import Decode  # noqa: E402
+from ws_skim.wsjtx.wsjtx_udp import (  # noqa: E402
     MSG_DECODE, MSG_STATUS, build_decode, parse,
 )
 
@@ -109,7 +109,7 @@ def test_record_matches_the_ft8_record_shape_plus_extras():
 # ── publish: queue + decodes.jsonl ───────────────────────────────────────
 
 def test_publish_sends_queue_records_and_jsonl(tmp_path, monkeypatch):
-    monkeypatch.setattr("ws_skim.detection.production_output_dir", lambda: tmp_path)
+    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
     eng = SimpleNamespace(center_freq_mhz=CENTER_HZ / 1e6, _decode_queue=queue.SimpleQueue(),
                           rx_id=1)
     n = ao.publish(eng, [_rd(), _rd("JT65B", "CQ DL1ABC JO31", averaged=False, n=1)])
@@ -123,8 +123,8 @@ def test_publish_sends_queue_records_and_jsonl(tmp_path, monkeypatch):
 
 
 def test_band_map_reads_the_q65_line(tmp_path, monkeypatch):
-    from ws_skim import spot_bus
-    monkeypatch.setattr("ws_skim.detection.production_output_dir", lambda: tmp_path)
+    from ws_skim.output import spot_bus
+    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
     eng = SimpleNamespace(center_freq_mhz=CENTER_HZ / 1e6, _decode_queue=queue.SimpleQueue())
     ao.publish(eng, [_rd()])
     tail = spot_bus.JsonlTailer(str(tmp_path / "decodes.jsonl"),
@@ -137,7 +137,7 @@ def test_band_map_reads_the_q65_line(tmp_path, monkeypatch):
 # ── WSJT-X UDP, as WS Hub receives it ────────────────────────────────────
 
 def _reporter():
-    from ws_skim.reporting import Reporter
+    from ws_skim.output.reporting import Reporter
     rpt = Reporter()
     rpt.my_call, rpt.my_grid = "WA1HCO", "FN42"
     rpt.wsjtx_enabled = True
@@ -197,7 +197,7 @@ def test_ft8_decode_on_the_wire_is_unchanged():
 
 
 def test_q65_instances_idle_after_eight_minutes():
-    from ws_skim import reporting
+    from ws_skim.output import reporting
     assert reporting.idle_limit_s("Q65") == 480.0 and reporting.idle_limit_s("JT65") == 480.0
     assert reporting.idle_limit_s("JT4") == 480.0
     assert reporting.idle_limit_s("FT8") == 120.0 and reporting.idle_limit_s("FT4") == 60.0
@@ -244,7 +244,7 @@ def test_band_activity_ignores_ft8_records_as_before():
 def test_hook_publishes_router_decodes(tmp_path, monkeypatch):
     from tests.test_average_dispatch import FS, _stub, _write_period
     from tests.test_sync_tone import _iq
-    monkeypatch.setattr("ws_skim.detection.production_output_dir", lambda: tmp_path)
+    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
     mode = "Q65-30A"
     eng = _stub(mode)
     eng.center_freq_mhz = CENTER_HZ / 1e6

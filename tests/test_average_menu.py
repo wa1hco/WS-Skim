@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from ws_skim import average_dispatch as ad
-from ws_skim import average_menu as am
-from ws_skim import history_ring as hr
+from ws_skim.decode import average_dispatch as ad
+from ws_skim.gui import average_menu as am
+from ws_skim.dsp import history_ring as hr
 
 
 def test_menu_has_q65_periods_jt65_and_jt4():

@@ -10,9 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import click_to_work, slice_keeper as sk
-from ws_skim import wsjtx_udp as wu
-from ws_skim.skim_link import SkimLink
+from ws_skim.wsjtx import click_to_work
+from ws_skim.sources import slice_keeper as sk
+from ws_skim.wsjtx import wsjtx_udp as wu
+from ws_skim.wsjtx.skim_link import SkimLink
 
 from test_flex_owned_pan import OP_SLICE, FakeRadio, _touches_operator
 from test_slice_home_dial import _eng, _start
@@ -253,7 +254,7 @@ def test_jt65_is_left_alone_too():
 
 
 def test_ft4_is_parked_to_the_ft4_pref_not_the_ft8_home(monkeypatch, tmp_path):
-    from ws_skim import flex_pan
+    from ws_skim.sources import flex_pan
     from test_wsjtx_freqlist import ini_text, JEFF
     p = tmp_path / "WSJT-X - Skim.ini"
     p.write_text(ini_text(JEFF))

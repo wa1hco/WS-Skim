@@ -72,10 +72,10 @@ import numpy as np
 # Pull constants from the existing modules so the new path is bit-exact
 # with the legacy detector.  These are part of the algorithm contract;
 # any future tuning happens in one place.
-from ..channelizer import CH_SAMPLE_RATE, N_CHANNELS
-from ..msk144_spd import NSPM as _SYNC_NSPM
-from ..msk144_spd import _sync_correlate_batch as _msk144_sync_correlate_batch
-from ..msk144_spd import _sync_phase_features as _msk144_sync_phase_features
+from ..dsp.channelizer import CH_SAMPLE_RATE, N_CHANNELS
+from ..decode.msk144_spd import NSPM as _SYNC_NSPM
+from ..decode.msk144_spd import _sync_correlate_batch as _msk144_sync_correlate_batch
+from ..decode.msk144_spd import _sync_phase_features as _msk144_sync_phase_features
 from ..processing import (
     CH_DETECT_SIZE,
     DETECT_MERGE_GAP_S,
@@ -99,7 +99,7 @@ from .types import BlockConfig, ChannelMetricRecord, Event, Record, StreamClosed
 # additive observation layer in processing.py.  Computes the new sq_det
 # metric on the same channel window without affecting triggering.
 # Disable: WS_SKIM_SHADOW_SQDET=0
-from ..sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
+from ..dsp.sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
 log = logging.getLogger(__name__)

@@ -118,8 +118,8 @@ class BlockPipeline:
         if topo == TOPOLOGY_NONE:
             return
         from .blocks import Runtime
-        from .detection import production_output_dir
-        from .noise_blanker import NB_FACTOR
+        from .decode.detection import production_output_dir
+        from .dsp.noise_blanker import NB_FACTOR
 
         out_dir = production_output_dir()
         out_dir.mkdir(parents=True, exist_ok=True)

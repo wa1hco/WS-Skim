@@ -111,7 +111,7 @@ def test_redirect_leaves_real_console_alone(isolated_home):
 
 def test_jt9_dialog_does_not_block_headless(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from ws_skim.jt9_guide import JT9_MISSING_HTML, show_jt9_missing_dialog
+    from ws_skim.gui.jt9_guide import JT9_MISSING_HTML, show_jt9_missing_dialog
     show_jt9_missing_dialog()  # must return immediately
     assert "wsjt.sourceforge.io" in JT9_MISSING_HTML
     assert "MAP144_" not in JT9_MISSING_HTML

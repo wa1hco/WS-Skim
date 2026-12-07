@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ws_skim import modes, sync_tone as st
+from ws_skim.decode import modes
+from ws_skim.dsp import sync_tone as st
 
 FS = 12_000
 JT9_DIR = Path("/workspace/jt9-pkg/root/usr/bin")
@@ -70,7 +71,7 @@ def test_spec_follows_the_submode_spacing():
 
 
 def test_uses_the_l2_spectrogram():
-    from ws_skim import spectrogram as spg
+    from ws_skim.dsp import spectrogram as spg
     assert spg.level_name("JT4A") == spg.level_name("JT4G") == "L2"
 
 

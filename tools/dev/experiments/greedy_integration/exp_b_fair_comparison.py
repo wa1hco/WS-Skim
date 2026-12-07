@@ -51,7 +51,7 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))   # repo root for ws_skim
-from ws_skim.sq_det import sq_det, slide_sq_det, NSPM, FS, DEFAULT_FC
+from ws_skim.dsp.sq_det import sq_det, slide_sq_det, NSPM, FS, DEFAULT_FC
 from algos.tgi import tgi_integrate, TGIConfig
 from exp_a_formula_comparison import make_audio_noise, audio_to_analytic
 from exp_b_tgi_value import (

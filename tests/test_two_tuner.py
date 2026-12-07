@@ -16,10 +16,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim import costas_search as cs
-from ws_skim import ft8_engine, receivers
-from ws_skim.sdrconnect_source import SDRconnectSource, SINGLE_MODE_MSG
-from ws_skim.wsjtx_udp import MSG_DECODE, parse, source_tag
+from ws_skim.dsp import costas_search as cs
+from ws_skim.decode import ft8_engine
+from ws_skim.sources import receivers
+from ws_skim.sources.sdrconnect_source import SDRconnectSource, SINGLE_MODE_MSG
+from ws_skim.wsjtx.wsjtx_udp import MSG_DECODE, parse, source_tag
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_sdrconnect_source import FakeSDRconnect, _wait  # noqa: E402
@@ -37,7 +38,7 @@ def test_rsp_tags_carry_the_receiver_number():
 
 
 def test_default_tuner2_band_is_next_band_up():
-    from ws_skim.ui import FT8_BANDS
+    from ws_skim.gui.ui import FT8_BANDS
     assert receivers.default_band(FT8_BANDS, 7.074) == 10.136
     assert receivers.default_band(FT8_BANDS, 432.174) == 1.840
 
@@ -45,7 +46,7 @@ def test_default_tuner2_band_is_next_band_up():
 # ── numba: parallel kernels from two receiver threads ─────────────────────
 
 def test_parallel_channelizer_kernels_from_four_threads_match_serial():
-    from ws_skim.channelizer import (N_CHANNELS, apply_channelizer,
+    from ws_skim.dsp.channelizer import (N_CHANNELS, apply_channelizer,
                                      design_channelizer_filter, make_channelizer_state)
     taps = design_channelizer_filter(FS)
     rng = np.random.default_rng(3)
@@ -102,9 +103,9 @@ def _wait_workers(e):
 
 
 def test_two_receivers_decode_two_bands_with_rsp1_rsp2_ids(tmp_path, monkeypatch):
-    from ws_skim import ft8_decode
+    from ws_skim.decode import ft8_decode
     from ws_skim.engine import Engine
-    from ws_skim.reporting import Reporter
+    from ws_skim.output.reporting import Reporter
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setattr(ft8_decode, "run_jt9",
                         lambda cmd, cwd, timeout_s=0: "000000 -10  0.3 1500 ~  CQ K1JT FN20\n")
@@ -284,8 +285,8 @@ _GUI = textwrap.dedent('''
     sys.path.insert(0, sys.argv[1])
     from PyQt5 import QtWidgets
     app = QtWidgets.QApplication(sys.argv)
-    from ws_skim.visualizer import WSSkimVisualizer, _SETTINGS
-    from ws_skim import ft8_window, band_activity_window as ba
+    from ws_skim.gui.visualizer import WSSkimVisualizer, _SETTINGS
+    from ws_skim.gui import ft8_window, band_activity_window as ba
     # Saved FT8 on 30 m: the startup band must be 30 m, not the FT8 list's
     # first entry (160 m) picked by the MSK144 list's saved index.
     for k, v in {"mode": "FT8", "period_modes": "FT8", "dial_freq_mhz_FT8": 10.136}.items():

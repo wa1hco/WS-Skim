@@ -43,8 +43,8 @@ from scipy.signal import hilbert
 
 # Inject the ws_skim package on sys.path so we can call SPD directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from ws_skim.msk144_spd import msk144_spd_decode
-from ws_skim.detection import _apply_audio_bpf, _TARGET_FC_HZ
+from ws_skim.decode.msk144_spd import msk144_spd_decode
+from ws_skim.decode.detection import _apply_audio_bpf, _TARGET_FC_HZ
 
 
 # ── Defaults ───────────────────────────────────────────────────────────────────

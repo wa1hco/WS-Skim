@@ -61,7 +61,7 @@ Only ``slice set <our slice> agc_mode=off`` and ``slice set <our slice>
 agc_off_level=N agc_threshold=N`` are ever sent, only for the slice WS Skim
 created (``OwnedPan`` checks it against a non-empty radio snapshot).  The pan
 IQ is taken before the AGC, so the level has to come from the slice's DAX
-audio (ws_skim/agc_audio.py).
+audio (ws_skim/sources/agc_audio.py).
 """
 
 from __future__ import annotations

@@ -19,8 +19,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import costas_search as cs  # noqa: E402
-from ws_skim import ft8_engine  # noqa: E402
+from ws_skim.dsp import costas_search as cs  # noqa: E402
+from ws_skim.decode import ft8_engine  # noqa: E402
 from ws_skim.timebase import TimeBase  # noqa: E402
 
 FS = 48000.0
@@ -96,7 +96,7 @@ def _feed(e, x, chunk=8192, upto=None):
 
 
 def test_engine_ft8_mode_finds_signal_in_utc_period(tmp_path, monkeypatch):
-    from ws_skim import ft8_decode
+    from ws_skim.decode import ft8_decode
     from ws_skim.engine import Engine
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     jt9_calls = []
@@ -229,7 +229,7 @@ class _FakeSettings(dict):
 
 def test_apply_mode_switches_blanker_per_mode(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    from ws_skim import ft8_window, visualizer
+    from ws_skim.gui import ft8_window, visualizer
     settings = _FakeSettings()
     monkeypatch.setattr(visualizer, "_SETTINGS", settings)
 
@@ -295,7 +295,7 @@ def ft8_period():
 
 
 def test_draw_result_smoke(qapp, ft8_period):
-    from ws_skim import ft8_window
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     ft8_window.apply_result(win, r)
@@ -305,7 +305,7 @@ def test_draw_result_smoke(qapp, ft8_period):
     assert "80% of period" in win._ft8_status.text()
     assert "decoding" in win._ft8_status.text()
     from dataclasses import replace
-    from ws_skim import ft8_decode
+    from ws_skim.decode import ft8_decode
     d = ft8_decode.Decode(mode="FT8", period_start_utc=r.period_start_utc, snr_db=-9, dt_s=0.1,
                           audio_hz=1000.0, rf_hz=28_075_000.0, dial_hz=28_074_000.0,
                           message="CQ K1ABC FN42")
@@ -319,7 +319,8 @@ def test_draw_result_smoke(qapp, ft8_period):
 
 def test_decode_replace_does_not_reset_sync_map_image(qapp, ft8_period):
     from dataclasses import replace
-    from ws_skim import ft8_decode, ft8_window
+    from ws_skim.decode import ft8_decode
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     calls = {"n": 0}
@@ -345,7 +346,7 @@ def test_decode_replace_does_not_reset_sync_map_image(qapp, ft8_period):
 
 def test_sync_map_axes_use_fixed_dt_window(qapp, ft8_period):
     from dataclasses import replace
-    from ws_skim import ft8_window
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     ft8_window.apply_result(win, r)
@@ -377,7 +378,8 @@ def test_sync_map_axes_use_fixed_dt_window(qapp, ft8_period):
 def test_sync_map_y_axis_is_dt(qapp, ft8_period):
     """The map, bars, labels, and guides are plotted in DT (0 = on time)."""
     from dataclasses import replace
-    from ws_skim import ft8_decode, ft8_window
+    from ws_skim.decode import ft8_decode
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     ft8_window.apply_result(win, r)
@@ -410,7 +412,7 @@ def test_sync_map_y_axis_is_dt(qapp, ft8_period):
 
 
 def test_call_from_message():
-    from ws_skim.ft8_window import call_from_message
+    from ws_skim.gui.ft8_window import call_from_message
     assert call_from_message("CQ K1ABC FN42") == "K1ABC"
     assert call_from_message("CQ DX W1XYZ FN42") == "W1XYZ"
     assert call_from_message("CQ TEST K1ABC FN42") == "K1ABC"
@@ -421,7 +423,7 @@ def test_call_from_message():
 
 
 def test_candidate_bars_count_and_colors(qapp, ft8_period):
-    from ws_skim import ft8_window
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     ft8_window.apply_result(win, r)
@@ -440,17 +442,18 @@ def test_candidate_bars_count_and_colors(qapp, ft8_period):
     assert colors[hi] != (255, 255, 255) or r.candidates[hi].score <= 1.05
     visible = [lab for lab in win._ft8_section_labels if lab.isVisible()]
     # Each section is labelled by its dial's kHz within the band.
-    from ws_skim.wsjtx_udp import region_name
+    from ws_skim.wsjtx.wsjtx_udp import region_name
     want = [region_name(r.center_freq_mhz * 1e6 + s.base_hz) for s in r.sections]
     assert [lab.toPlainText() for lab in visible] == want
-    from ws_skim import ft8_decode
+    from ws_skim.decode import ft8_decode
     lo, hi = ft8_window.section_rf_mhz(r, r.sections[0])
     assert (hi - lo) * 1e6 >= (ft8_decode.JT9_HIGH_HZ - ft8_decode.JT9_LOW_HZ) - 1
 
 
 def test_decode_labels_added_without_resetting_image_and_cleared_next_period(qapp, ft8_period):
     from dataclasses import replace
-    from ws_skim import ft8_decode, ft8_window
+    from ws_skim.decode import ft8_decode
+    from ws_skim.gui import ft8_window
     r = ft8_period
     win = _sync_map_win()
     calls = {"n": 0}
@@ -480,7 +483,7 @@ def test_decode_labels_added_without_resetting_image_and_cleared_next_period(qap
 
 def test_band_list_follows_mode(qapp, monkeypatch):
     from PyQt5 import QtWidgets
-    from ws_skim import ui, visualizer
+    from ws_skim.gui import ui, visualizer
     settings = _FakeSettings({"dial_freq_mhz_FT8": 7.074, "calling_freq_mhz": 50.260})
     monkeypatch.setattr(visualizer, "_SETTINGS", settings)
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check or refresh WS Skim's shared look against a WS Hub checkout.
 
-Compares ``ws_skim/ws_style.py`` (launcher colours, fonts and sizes) with
+Compares ``ws_skim/gui/ws_style.py`` (launcher colours, fonts and sizes) with
 the Hub launcher sources, and the roster's copy of ``wims.css`` with
 Hub's console stylesheet.  With ``--write``, the roster CSS is updated
 and the WS Skim appendix is kept.  Style constants are checked, not
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ws_skim import ws_style as style  # noqa: E402
+from ws_skim.gui import ws_style as style  # noqa: E402
 
 # (attribute on ws_style, Hub file relative to the Hub root)
 # Each value must appear as a literal in that Hub file.

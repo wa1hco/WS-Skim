@@ -9,9 +9,9 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ws_skim import average_dispatch as ad  # noqa: E402
-from ws_skim import average_menu  # noqa: E402
-from ws_skim import ft8_window  # noqa: E402
+from ws_skim.decode import average_dispatch as ad  # noqa: E402
+from ws_skim.gui import average_menu  # noqa: E402
+from ws_skim.gui import ft8_window  # noqa: E402
 
 
 class _Settings(dict):
@@ -74,7 +74,7 @@ def _teardown(eng):
 
 
 def _build(monkeypatch, settings):
-    import ws_skim.visualizer as vis
+    import ws_skim.gui.visualizer as vis
     monkeypatch.setattr(vis, "_SETTINGS", settings)
     eng = _window_class()()
     bar = eng.menuBar()

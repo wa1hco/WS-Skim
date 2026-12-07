@@ -1,5 +1,5 @@
-from ws_skim.capture import load_capture
-from ws_skim.analysis_engine import AnalysisEngine
+from ws_skim.sources.capture import load_capture
+from ws_skim.gui.analysis_engine import AnalysisEngine
 
 iq, meta = load_capture('MSK144/captures/20260402_165412Z_capture_radio_50260kHz.wav')
 eng = AnalysisEngine(iq, meta)

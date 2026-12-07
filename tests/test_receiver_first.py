@@ -10,8 +10,8 @@ import sys
 import textwrap
 from pathlib import Path
 
-from ws_skim import receiver_context as rc
-from ws_skim import ui
+from ws_skim.sources import receiver_context as rc
+from ws_skim.gui import ui
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -65,7 +65,7 @@ class _Settings(dict):
 
 
 def test_pick_index_prefers_remembered_then_current_band_then_mode_band(monkeypatch):
-    from ws_skim import visualizer
+    from ws_skim.gui import visualizer
     s = _Settings({rc.band_key("radio", "FT8"): 14.074})
     monkeypatch.setattr(visualizer, "_SETTINGS", s)
     bands = rc.reachable_bands(ui.FT8_BANDS, "radio")
@@ -80,7 +80,7 @@ def test_pick_index_prefers_remembered_then_current_band_then_mode_band(monkeypa
 
 
 def test_pick_index_stays_on_the_band_when_the_dial_differs_by_mode(monkeypatch):
-    from ws_skim import visualizer
+    from ws_skim.gui import visualizer
     monkeypatch.setattr(visualizer, "_SETTINGS", _Settings())
     ft4 = rc.reachable_bands(ui.FT4_BANDS, "radio")
     i = rc.pick_index(ft4, "radio", "FT4", 7.074, 99.0, True)   # 40 m in FT8 → 40 m in FT4
@@ -88,7 +88,7 @@ def test_pick_index_stays_on_the_band_when_the_dial_differs_by_mode(monkeypatch)
 
 
 def test_save_ignores_non_receivers(monkeypatch):
-    from ws_skim import visualizer
+    from ws_skim.gui import visualizer
     s = _Settings()
     monkeypatch.setattr(visualizer, "_SETTINGS", s)
     rc.save_band("wav", "FT8", 7.074)
@@ -106,8 +106,10 @@ _GUI = textwrap.dedent('''
     sys.path.insert(0, sys.argv[1])
     from PyQt5 import QtWidgets
     app = QtWidgets.QApplication(sys.argv)
-    from ws_skim.visualizer import WSSkimVisualizer, _SETTINGS
-    from ws_skim import ft8_window, runtime, receiver_context as rc
+    from ws_skim.gui.visualizer import WSSkimVisualizer, _SETTINGS
+    from ws_skim import runtime
+    from ws_skim.gui import ft8_window
+    from ws_skim.sources import receiver_context as rc
     for k, v in {"mode": "FT8", "period_modes": "FT8", "dial_freq_mhz_FT8": 14.074}.items():
         _SETTINGS.setValue(k, v)
     w = WSSkimVisualizer()

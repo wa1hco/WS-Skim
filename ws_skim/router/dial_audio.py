@@ -20,7 +20,7 @@ from typing import Callable, Sequence
 import numpy as np
 from scipy.signal import firwin, upfirdn
 
-from ..wsjtx_audio_export import WsjtxAudioExporter
+from ..wsjtx.wsjtx_audio_export import WsjtxAudioExporter
 from .band_plan import DialChannel
 
 log = logging.getLogger(__name__)

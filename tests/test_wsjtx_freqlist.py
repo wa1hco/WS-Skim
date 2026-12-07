@@ -11,8 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim import flex_pan, wsjtx_freqlist as fl
-from ws_skim.wsjtx_udp import band_label
+from ws_skim.sources import flex_pan
+from ws_skim.wsjtx import wsjtx_freqlist as fl
+from ws_skim.wsjtx.wsjtx_udp import band_label
 
 
 # ── a WSJT-X ini writer (what Settings > Frequencies leaves in the file) ─────

@@ -6,7 +6,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ws_skim import modes, sync_tone as st
+from ws_skim.decode import modes
+from ws_skim.dsp import sync_tone as st
 
 FS = 12_000
 
