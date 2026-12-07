@@ -6,7 +6,62 @@ All notable changes to WS Skim (formerly MAP144) are recorded here.  Format roug
 Versions are bumped at noticeable-to-tester intervals, not per commit.
 Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
+The 0.1.4 test releases (``v0.1.4-test.N``) are listed newest first.  Before
+this file was split, they were all under "Unreleased"; each entry is now filed
+under the first test release whose tag contains the commit that introduced it,
+and the date is that tag's commit date.  An entry that was reworded later may sit
+one release late.  The GitHub release page for each tag has its own short notes.
+Test.50, test.51, test.18 and test.20 were added from their release notes.
+
 ## Unreleased
+
+Documentation changes only so far.
+
+## v0.1.4-test.51 — 2026-12-07
+
+### Added
+
+- **Clicking a Fast Graph marker opens the existing Analysis Window.**  A decoded
+  ping opens its saved recording, the same one the Roster uses; any other
+  detection opens the 15 seconds of MSK144 signal around it.
+- **Tone Detection, Sync Detection and the Sync Candidate Map show MSK144 data
+  while it runs alongside FT8 and FT4.**
+- **The Roster has an MSK144 check box when MSK144 runs alongside.**
+
+### Fixed
+
+- The Fast Graph, Tone Detection and Sync Detection windows stay open in FT8 or
+  FT4 with MSK144 alongside.  If they were saved as closed by the earlier bug,
+  open the Fast Graph once from the View menu and it remembers from then on.
+- The band line shows the band by name ("6 m · FT8 + FT4"), not a dial frequency.
+- The Fast Graph legend appears once, on the current pane only.
+- Detection markers are thin, light and see-through with no dark outline: a
+  translucent disc for a decode, an open ring when jt9 found nothing, an open
+  square while jt9 is still running.  Shape, not colour, tells them apart.
+
+## v0.1.4-test.50 — 2026-12-07
+
+### Added
+
+- **The Fast Graph shows MSK144 detections when MSK144 runs alongside FT8/FT4.**
+  A disc for a decode, an open ring when jt9 found nothing, an open square while
+  jt9 is running; dashed lines mark the edges of the slice the detector listens
+  to, with a legend on each pane.
+- **A `[msk144]` log line every minute** (detections, jt9 launches, decodes,
+  dropped audio); the status bar shows detections per minute.
+
+### Fixed
+
+- Starting the MSK144 detector, or changing band, no longer drops about a second
+  of audio: the detector is made ready beforehand and its queue holds 20 seconds
+  of IQ.
+- The detector uses about a third of the CPU it did, by processing audio in
+  larger batches (figure from the release notes; no measurement is kept in the
+  repository).
+- A display test that sometimes crashed the Python 3.12 CI runner (exit 139) no
+  longer opens a window or pumps the event loop.
+
+## v0.1.4-test.49 — 2026-12-07
 
 ### Changed
 
@@ -22,6 +77,7 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   changes it.  (Jeff's list has FT8 7.074 ticked, and a 7.052 "ALL" line
   ticked as well; if you do not want WSJT-X itself to prefer 7.052, untick
   that one.)
+
 - **WS Skim's slice goes back when WSJT-X for WS Skim moves it.**  After a
   restart WSJT-X applied its own list and jumped to 7.052 MHz, dragging the
   slice with it.  Now, when WSJT-X reports a dial more than about 500 Hz from
@@ -33,12 +89,36 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   writes a warning to the log.  So a manual change of WSJT-X for WS Skim's
   dial of more than 500 Hz is put back (up to those three tries): use
   click-to-work, or change the Pref line, to move it.
+
 - **The receive-level setting starts from the slice's own level and takes
   smaller steps.**  It now begins at the level the slice already has (not
   always 20), assumes about 1 dB per level point, moves at most 10 points at a
   time and learns the slope from what it reads.  If it cannot measure, it
   keeps the level the slice had instead of forcing 20.  (On 40 m, level 20 read
   1.1 dB and 39 read about 20 dB.)
+
+### Fixed
+
+- **WS Skim no longer pulls WSJT-X for WS Skim off MSK144 (or any mode but
+  FT8 and FT4) to put the slice back on the FT8 dial.**  The home dial and
+  the re-park follow the mode WSJT-X itself reports: FT8 or FT4 go to that
+  mode's Pref frequency; MSK144, JT65 and the rest are left where they are.
+  (On Dec 7, 2026, with test.48, switching WSJT-X to MSK144 on 6 m at
+  50.320 MHz still showed Skim's FT8 home of 50.313; test.49 would have
+  tuned the slice back.)
+
+- **The receive-level setting no longer gives up with "no audio" when the
+  radio transmits during a measurement.**  On Dec 7, 2026 the second reading
+  was lost, and the level fell back to 20, because the slice's audio is
+  digitally silent while the radio transmits and a transmission fell inside
+  the 16-second capture.  Silent stretches are now left out of the reading, a
+  capture that overlaps a transmission is repeated after it ends, a stalled
+  capture is retried, and if the audio is lost after a step the level that the
+  last reading pointed to is kept.
+
+## v0.1.4-test.48 — 2026-12-06
+
+### Changed
 
 - **WS Skim now sets up the receive level of its own Flex slice for WSJT-X
   the way FlexRadio users do for FT8: AGC off, and the level adjusted until
@@ -61,23 +141,6 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
-- **WS Skim no longer pulls WSJT-X for WS Skim off MSK144 (or any mode but
-  FT8 and FT4) to put the slice back on the FT8 dial.**  The home dial and
-  the re-park follow the mode WSJT-X itself reports: FT8 or FT4 go to that
-  mode's Pref frequency; MSK144, JT65 and the rest are left where they are.
-  (On Dec 7, 2026, with test.48, switching WSJT-X to MSK144 on 6 m at
-  50.320 MHz still showed Skim's FT8 home of 50.313; test.49 would have
-  tuned the slice back.)
-
-- **The receive-level setting no longer gives up with "no audio" when the
-  radio transmits during a measurement.**  On Dec 7, 2026 the second reading
-  was lost, and the level fell back to 20, because the slice's audio is
-  digitally silent while the radio transmits and a transmission fell inside
-  the 16-second capture.  Silent stretches are now left out of the reading, a
-  capture that overlaps a transmission is repeated after it ends, a stalled
-  capture is retried, and if the audio is lost after a step the level that the
-  last reading pointed to is kept.
-
 - **WS Skim's slice, and the WSJT-X that follows it, now stay on the FT8
   frequency after a restart or a band or mode change.**  On 40 m with both FT8
   and FT4, WS Skim centres its panadapter between the two (7.0624 MHz) so that
@@ -92,6 +155,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   decoding if the contact had switched it).  Only WS Skim's own slice is ever
   tuned.  The log shows the panadapter centre, the slice, any double-click hold
   and the dial WSJT-X for WS Skim reports.
+
+## v0.1.4-test.47 — 2026-12-06
+
+### Fixed
 
 - **Double-clicking a roster station now puts its call in WSJT-X's DX Call
   straight away.**  Before, WS Skim only passed the call on after WSJT-X had
@@ -114,6 +181,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   station table could make a refresh fail; the table is now locked while it
   is changed or read.
 
+## v0.1.4-test.46 — 2026-12-05
+
+### Fixed
+
 - **Roster double-clicks no longer get lost.**  The roster page redrew its
   whole table every second, and a click that was pressed before a redraw
   and released after it was thrown away by the browser, so a double-click
@@ -132,6 +203,8 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   words that nothing was changed.  The roster's live feed also closes and
   reconnects if it breaks, instead of silently stopping, and says so in the
   log.
+
+## v0.1.4-test.45 — 2026-12-05
 
 ### Added
 
@@ -158,6 +231,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   does not decode, so nothing is reported).  MSK144 picked on its own
   still runs at 48 kHz, as before.
 
+## v0.1.4-test.44 — 2026-12-05
+
+### Added
+
 - **Every receiver stays selectable on every band, and each one goes
   back to where you left it.**  Before, the band you were on greyed
   out receivers that could not tune it, so Flex Radio vanished from
@@ -173,21 +250,7 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   Flex Radio on 20 m switched to MSK144), WS Skim moves to a band it can
   reach and says so in the status line, in words.
 
-- **The KiwiSDR window lists each of the Kiwi's channels by number
-  (0–7)** and shows when another user holds one.  A channel in use by
-  the Kiwi's own web page or another program is shown with its
-  frequency and mode (for example channel 0 at 7.074 MHz USB FT8, no
-  identity), not as a free 80 m slot.  Only the remaining free
-  channels can be turned on.
-
-- **The KiwiSDR window has an AGC checkbox**, off by default, and a
-  fixed manual gain used when AGC is off.  Both are remembered and
-  applied to every running slot without reconnecting.
-
-- **A Noise slider on the Band Activity window** sets how dark the
-  band noise is drawn, from nearly white to a dark blue-grey, and
-  applies to every pane.  The setting is remembered.  The default is
-  a pale blue-grey, lighter than before.
+## v0.1.4-test.43 — 2026-12-04
 
 ### Fixed
 
@@ -202,22 +265,60 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   waterfall had nothing beneath it.  The line now sits under its own
   waterfall, including the last.
 
+## v0.1.4-test.42 — 2026-12-03
+
+### Added
+
+- **The KiwiSDR window lists each of the Kiwi's channels by number
+  (0–7)** and shows when another user holds one.  A channel in use by
+  the Kiwi's own web page or another program is shown with its
+  frequency and mode (for example channel 0 at 7.074 MHz USB FT8, no
+  identity), not as a free 80 m slot.  Only the remaining free
+  channels can be turned on.
+
+### Fixed
+
 - **The roster window can stay on "no decodes yet…" even while Skim is
   decoding.**  The page only listened for large live updates over
   EventSource; the connection could show as live while the table never
   filled.  It now also reads the same snapshot over a normal request,
   once a second, so the calls appear.
 
+## v0.1.4-test.41 — 2026-12-03
+
+### Added
+
+- **The KiwiSDR window has an AGC checkbox**, off by default, and a
+  fixed manual gain used when AGC is off.  Both are remembered and
+  applied to every running slot without reconnecting.
+
+### Fixed
+
 - **KiwiSDR band noise no longer drops when a strong FT8 or FT4
   signal appears.**  Skim had been turning the Kiwi's AGC on, which
   pulled the gain — and the noise floor — down around loud signals.
   Each slot now uses a fixed gain unless you tick AGC.
+
+## v0.1.4-test.40 — 2026-12-03
+
+### Added
+
+- **A Noise slider on the Band Activity window** sets how dark the
+  band noise is drawn, from nearly white to a dark blue-grey, and
+  applies to every pane.  The setting is remembered.  The default is
+  a pale blue-grey, lighter than before.
+
+### Fixed
 
 - **KiwiSDR waterfalls no longer break into horizontal streaks** when
   you resize the window.  Each time row was drawn with nearest-neighbour
   scaling, so it became a thick band as the pane grew and rows were
   skipped as it shrank.  The picture is now averaged when shrinking and
   interpolated when stretching, at every pane size.
+
+## v0.1.4-test.39 — 2026-12-03
+
+### Fixed
 
 - **KiwiSDR panes added after start-up now fill with noise and signals.**
   A pane made for a band you tick later held a waterfall that was never
@@ -230,6 +331,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   just ticked; the two shared that band's samples and neither could decode
   (17 m and 10 m showed nothing while 15 m and 12 m worked).  Starting and
   stopping bands now happens one at a time.
+
+## v0.1.4-test.38 — 2026-12-03
+
+### Fixed
 
 - **Every KiwiSDR slot now connects, not just one.**  Slots started
   together were given the same connection number, and the Kiwi quietly
@@ -261,6 +366,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   28.0756 MHz.  Plain FT8 dials saved by an earlier version move to these
   once; type any other centre, or pick a plain FT8 or FT4 dial, to keep it.
 
+## v0.1.4-test.37 — 2026-12-03
+
+### Fixed
+
 - **KiwiSDR now tunes to the right frequency.**  WS Skim told the Kiwi
   “7.074” when it wants kilohertz (“7074”), so every slot sat near 7 kHz,
   below the shortwave bands.  The 40 m pane showed only noise, and 30 m and
@@ -271,6 +380,17 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   copies of every signal 12 kHz either side.  Those copies were decoded as
   stations on the wrong frequency.  They are now filtered out.
 
+## v0.1.4-test.36 — 2026-12-02
+
+### Changed
+
+- **The window title shows the full release.**  An installed copy says
+  “WS Skim v0.1.4-test.35” (or whichever release you installed), not
+  just “v0.1.4”.  Help → About, the version on the status panel, the
+  startup log line, and the update dialogs use the same text.
+
+### Fixed
+
 - **KiwiSDR Band Activity no longer looks over-saturated.**  Each Kiwi
   slot is about 12 kHz wide, but the decoder runs at 48 kHz, so the
   waterfall had empty skirts on either side of the real passband.  The
@@ -278,6 +398,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   the FT8 area look blown out.  The view now shows only the 12 kHz
   each slot actually receives, the same width the Kiwi's own waterfall
   uses.
+
+## v0.1.4-test.35 — 2026-12-02
+
+### Added
+
+- **One WS Skim at a time.**  If you start WS Skim while a copy is already
+  open, the existing window comes to the front and the new copy exits.
+  On some desktops the open window may only show as ready, and that is
+  left as-is.  If the open copy cannot be reached, a short message says
+  so.  Updating still restarts WS Skim after the old copy has closed.
+  The router is unchanged.
+
+## v0.1.4-test.34 — 2026-12-02
+
+### Fixed
 
 - **SDRconnect's no-window program stays running after WS Skim starts it.**
   That program waits for a key press (it prints “[Press CTRL+C to exit]”).
@@ -288,14 +423,22 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   SDRconnect window once and says so, instead of starting it over and
   over.
 
-### Added
+## v0.1.4-test.33 — 2026-12-01
 
-- **One WS Skim at a time.**  If you start WS Skim while a copy is already
-  open, the existing window comes to the front and the new copy exits.
-  On some desktops the open window may only show as ready, and that is
-  left as-is.  If the open copy cannot be reached, a short message says
-  so.  Updating still restarts WS Skim after the old copy has closed.
-  The router is unchanged.
+### Changed
+
+- **SDRconnect auto-start when the RSPduo is selected.**  If SDRconnect
+  is not already answering, WS Skim starts it — the headless WebSocket
+  program when it is installed, otherwise the normal window.  The
+  SDRplay window has a "Start SDRconnect if it isn't running" tick box,
+  on by default.  A copy that is already running is used as-is, and
+  SDRconnect is never stopped when WS Skim closes or you switch source.
+  The status line says "Starting SDRconnect…" or, if the program isn't
+  installed, "SDRconnect not found – install it from SDRplay".
+
+## v0.1.4-test.32 — 2026-12-01
+
+### Added
 
 - **KiwiSDR as a receiver.**  File → KiwiSDR (or View → KiwiSDR) talks to
   a KiwiSDR over the network, the same way kiwiclient does, without the
@@ -311,54 +454,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   pane per slot, labelled with its band.  Optional user and time-limit
   passwords are in that window; they are never written to the log.
 
-- **Same-band click-to-work through your existing radio and WSJT-X.**
-  Double-click a station in the roster and, when that station is on the
-  same band as your radio, WS Skim retunes the radio through the hamlib
-  server your WSJT-X already uses, then hands the station to that
-  WSJT-X.  Once WSJT-X decodes it, the station is selected so you can
-  enable TX.  The click is refused while Enable Tx is on or the radio is
-  transmitting, and refused for a station on another band.  Settings
-  live in View → Transceiver and WSJT-X (host and port, default
-  localhost and 4532; which WSJT-X to use).
-- **Radio mode for digital contacts.**  If the radio is in SSB or CW,
-  the same click first switches it to the mode you pick in that window
-  (PKTUSB / DATA-USB by default, or USB, or leave unchanged).  An
-  already-data mode is left alone.  After the contact is logged in
-  WSJT-X, or you cancel, or there is no transmit for a chosen number of
-  minutes, the earlier mode, filter and frequency are put back — but
-  only if the radio is still where WS Skim left it, and never while it
-  is transmitting.
-- **Wideband stream description.**  Every receiver is treated as a
-  stream with a centre, a bandwidth, and whether WS Skim follows the
-  radio or sets the frequency itself.  Click-to-work uses that, not a
-  Flex panadapter, to decide whether a station is in view.
+## v0.1.4-test.31 — 2026-11-30
 
 ### Changed
 
-- **The window title shows the full release.**  An installed copy says
-  “WS Skim v0.1.4-test.35” (or whichever release you installed), not
-  just “v0.1.4”.  Help → About, the version on the status panel, the
-  startup log line, and the update dialogs use the same text.
-
-- **SDRconnect auto-start when the RSPduo is selected.**  If SDRconnect
-  is not already answering, WS Skim starts it — the headless WebSocket
-  program when it is installed, otherwise the normal window.  The
-  SDRplay window has a "Start SDRconnect if it isn't running" tick box,
-  on by default.  A copy that is already running is used as-is, and
-  SDRconnect is never stopped when WS Skim closes or you switch source.
-  The status line says "Starting SDRconnect…" or, if the program isn't
-  installed, "SDRconnect not found – install it from SDRplay".
-
-- **"WS Skim makes its own panadapter" is now Experimental** in the
-  Flex Radio window, and still off by default.  The code that creates a
-  pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal
-  click-to-work no longer needs it.
 - **Colour legends follow the Mode menu.**  The Band Activity colour
   key and sub-band shading, and the roster mode filters, show only the
   modes currently ticked (FT8, FT4, MSK144, Q65, JT65, JT4).  They
   update as soon as you change the menu.  Markers already drawn for a
   mode you later turn off stay until they age out of the history.
-
 
 ### Fixed
 
@@ -369,25 +473,109 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   WSJT-X window being open.  A single click says "Double-click to work
   …" instead of doing nothing quietly.
 
-### Removed
+## v0.1.4-test.30 — 2026-11-30
 
-- **Leftover clutter is no longer in the tree.**  The empty ``decoded.txt``,
-  two old class-diagram SVGs at the top of the repo, a generated FFTW
-  wisdom file under ``MSK144/``, and the unused LibreOffice workbook
-  ``tests/corpus/index.ods`` are gone (the CSV next to it is unchanged).
-  The 2.2 MB GridTracker map file ``ws_skim/data/shapes.json`` is also
-  no longer tracked — it was already listed as not for redistribution,
-  but it was still inside the installers.  If you already have a clone,
-  updating will remove that file from your copy.  Country outlines now
-  come from a public-domain file shipped with WS Skim (see Fixed).
-- **Unused documentation figures are no longer tracked.**  The corpus
-  galleries under ``docs/figures/*_corpus/`` and ``*_single/``, and
-  unused screenshots that no document or tool names, are out of the
-  tree (about 36 MB, 228 files).  The fourteen figures still named by
-  ``docs/briefing.md``, the slide script, or the analysis tools stay.
-  If you already have a clone, updating will delete the untracked
-  images from your folder.  They remain in git history; the list and
-  a restore command are in ``docs/figures/UNTRACKED.txt``.
+### Added
+
+- **Same-band click-to-work through your existing radio and WSJT-X.**
+  Double-click a station in the roster and, when that station is on the
+  same band as your radio, WS Skim retunes the radio through the hamlib
+  server your WSJT-X already uses, then hands the station to that
+  WSJT-X.  Once WSJT-X decodes it, the station is selected so you can
+  enable TX.  The click is refused while Enable Tx is on or the radio is
+  transmitting, and refused for a station on another band.  Settings
+  live in View → Transceiver and WSJT-X (host and port, default
+  localhost and 4532; which WSJT-X to use).
+
+- **Radio mode for digital contacts.**  If the radio is in SSB or CW,
+  the same click first switches it to the mode you pick in that window
+  (PKTUSB / DATA-USB by default, or USB, or leave unchanged).  An
+  already-data mode is left alone.  After the contact is logged in
+  WSJT-X, or you cancel, or there is no transmit for a chosen number of
+  minutes, the earlier mode, filter and frequency are put back — but
+  only if the radio is still where WS Skim left it, and never while it
+  is transmitting.
+
+- **Wideband stream description.**  Every receiver is treated as a
+  stream with a centre, a bandwidth, and whether WS Skim follows the
+  radio or sets the frequency itself.  Click-to-work uses that, not a
+  Flex panadapter, to decide whether a station is in view.
+
+- **Q65, JT65 and JT4 counts on the status page.**  When one of those modes
+  is ticked, a compact Q65 / JT65 / JT4 row shows how many signals were
+  found and how many decoded in the last period, for example
+  ``Q65-60A 1/4 · JT4F 0/2``.  Hover the row for the running totals since
+  you ticked the mode.  The row is hidden when none of those modes are on.
+
+### Changed
+
+- **"WS Skim makes its own panadapter" is now Experimental** in the
+  Flex Radio window, and still off by default.  The code that creates a
+  pan, sets its centre and sets the DAX IQ rate is unchanged.  Normal
+  click-to-work no longer needs it.
+
+## v0.1.4-test.29 — 2026-11-28
+
+### Added
+
+- **JT4 in the Mode menu.**  Mode → JT4 turns on JT4 detection for 60 s
+  periods, next to Q65 and JT65, with a JT4 submode menu for A to G.  Pick
+  the letter that matches the tone spacing you use; until you pick one, the
+  letter follows the band (A below 2 GHz, C from 2 GHz, D from 3 GHz, F from
+  5 GHz, which covers 5.7 and 10 GHz, G from 20 GHz), and once you pick one it stays.  WS Skim
+  finds JT4 by its sync pattern, which is carried in the low bit of each tone
+  number, so it needs its own detector rather than the Q65 and JT65 ones.
+  Candidates go to the same averaging decoder, so a signal too weak for one
+  period can still decode from several.  Decodes appear in the decode lists,
+  Band Activity, the log and the WSJT-X UDP output (mode character ``$``).
+  Detection of a JT4A signal is about 50 % at -27 dB and 100 % at -25 dB (SNR
+  in 2500 Hz), with under one false candidate per period; a period takes
+  about 1.5 s of CPU at 48 kHz.
+
+## v0.1.4-test.28 — 2026-11-28
+
+### Added
+
+- **A test switch for the new MSK144 decoder pipeline.**  Diagnostics →
+  "Test the new MSK144 decoder pipeline" lets the new pipeline find and
+  decode pings for the session (it resets to off at every start, and the
+  current decoder stays the default).  Diagnostics → "Compare decoder
+  pipelines on recordings…" decodes your saved captures with both decoders
+  and shows PASS or FAIL, or sums up the live sessions run each way.  The
+  steps are in docs/block-ab-bake-in.md.
+
+- **Linux recordings live in your home folder.**  Captures, decode
+  recordings, analysis files, state snapshots and screenshots are
+  saved in ``~/WS-Skim/recordings`` (File → Captures → Browse Captures
+  Folder opens the captures folder there).  They are no longer written
+  into the program folder, so updating or removing WS Skim leaves them
+  alone.  On first start, any older recordings still in the program
+  folder are moved to the new place (or copied, if they cannot be
+  moved), the status bar says where they are, and a saved simulation
+  path that pointed at the old folder is updated.  Windows still
+  saves recordings in the ``MSK144`` folder next to the program.
+
+- **The main status window matches the WS Hub launcher look.**  Light
+  grey page, the same typeface and a 16 point bold title, with status
+  colours taken from the Hub window.  Ctrl + and Ctrl − still zoom the
+  text (including the new title size).
+
+- **The main status window zooms and resizes.**  Ctrl + and Ctrl −
+  make the status text larger or smaller (Ctrl 0 returns it to the
+  usual size).  The same commands are under View → Zoom In, Zoom Out
+  and Reset Zoom, and the size is remembered.  The window itself can
+  be dragged larger or smaller; long lines wrap, and the page scrolls
+  when the window is smaller than the text.
+
+- **WSJT-X for WS Skim starts and stops with WS Skim.**  Once WS
+  Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim (with
+  Enable Tx off) and leaves it running; make it small or minimise it.
+  Double-click a station in the roster and it comes back up for the
+  contact.  It is closed when WS Skim stops or the panadapter box is
+  unticked; your other WSJT-X copies are never started or closed.  If
+  you close it, it starts again on your next double-click.  Turn this
+  off with **Start WSJT-X for WS Skim with WS Skim** in View → Flex
+  Radio.
 
 ### Changed
 
@@ -421,23 +609,16 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   CI now tests every supported version (3.10, 3.11 and 3.12) and checks
   that 3.13 is refused.
 
-### Deprecated
-
-- The old `MAP144_*` developer environment-variable names still work as
-  a fallback, but they will be removed in the first release after
-  1 March 2027, or in v0.2.0, whichever comes first.  Use the
-  `WS_SKIM_*` names.  See docs/dev/env.md.
-
-### Changed
-
 - Errors that were previously swallowed with no log entry are now
   written to the debug log (or as a warning when a source, reporter,
   or decode is at risk).  See docs/dev/linux.md for turning on debug
   logging.
+
 - Ruff now runs as a CI Lint job (unused imports, unused variables,
   and a few related checks) so those issues cannot grow unnoticed. It
   covers the whole program, including the signal-processing and
   decoder-pipeline code.
+
 - **Under the hood: the signal processing is split into stages.**  The
   per-chunk receive processing (blanker, IQ buffer, channels, detection,
   waterfall) is now six separate, separately tested steps instead of one
@@ -460,78 +641,39 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   running in the background), and its waterfall now reads the same level
   as the one on screen (it was about 1.8 dB high).  None of this affects
   the current decoder, which is still the default.
-- **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"
-  made the roster treat RR73 as the station's grid (it has a grid's
-  shape) and show the station as a needed grid.  Only a whole word that
-  is a grid counts now, and RR73, RRR and 73 never do.
-- **Flex: a bad status line could stop all radio replies.**  An error
-  while reading one line from the radio ended WS Skim's reader, after
-  which every command timed out.  The reader now skips the line and
-  carries on.
-- **No second roster window after an upgrade or restart.**  A roster
-  window left open reconnects by itself (and reloads to show the new
-  version), so WS Skim now waits a few seconds at startup and opens a
-  window only if none came back.  Closing the roster window unticks
-  View → Roster, so WS Skim no longer reopens a window you closed.
+
+### Removed
+
+- **Leftover clutter is no longer in the tree.**  The empty ``decoded.txt``,
+  two old class-diagram SVGs at the top of the repo, a generated FFTW
+  wisdom file under ``MSK144/``, and the unused LibreOffice workbook
+  ``tests/corpus/index.ods`` are gone (the CSV next to it is unchanged).
+  The 2.2 MB GridTracker map file ``ws_skim/data/shapes.json`` is also
+  no longer tracked — it was already listed as not for redistribution,
+  but it was still inside the installers.  If you already have a clone,
+  updating will remove that file from your copy.  Country outlines now
+  come from a public-domain file shipped with WS Skim (see Fixed).
+
+- **Unused documentation figures are no longer tracked.**  The corpus
+  galleries under ``docs/figures/*_corpus/`` and ``*_single/``, and
+  unused screenshots that no document or tool names, are out of the
+  tree (about 36 MB, 228 files).  The fourteen figures still named by
+  ``docs/briefing.md``, the slide script, or the analysis tools stay.
+  If you already have a clone, updating will delete the untracked
+  images from your folder.  They remain in git history; the list and
+  a restore command are in ``docs/figures/UNTRACKED.txt``.
+
+### Deprecated
+
+- The old `MAP144_*` developer environment-variable names still work as
+  a fallback, but they will be removed in the first release after
+  1 March 2027, or in v0.2.0, whichever comes first.  Use the
+  `WS_SKIM_*` names.  See docs/dev/env.md.
+
+## v0.1.4-test.27 — 2026-11-23
 
 ### Added
 
-- **Q65, JT65 and JT4 counts on the status page.**  When one of those modes
-  is ticked, a compact Q65 / JT65 / JT4 row shows how many signals were
-  found and how many decoded in the last period, for example
-  ``Q65-60A 1/4 · JT4F 0/2``.  Hover the row for the running totals since
-  you ticked the mode.  The row is hidden when none of those modes are on.
-
-- **JT4 in the Mode menu.**  Mode → JT4 turns on JT4 detection for 60 s
-  periods, next to Q65 and JT65, with a JT4 submode menu for A to G.  Pick
-  the letter that matches the tone spacing you use; until you pick one, the
-  letter follows the band (A below 2 GHz, C from 2 GHz, D from 3 GHz, F from
-  5 GHz, which covers 5.7 and 10 GHz, G from 20 GHz), and once you pick one it stays.  WS Skim
-  finds JT4 by its sync pattern, which is carried in the low bit of each tone
-  number, so it needs its own detector rather than the Q65 and JT65 ones.
-  Candidates go to the same averaging decoder, so a signal too weak for one
-  period can still decode from several.  Decodes appear in the decode lists,
-  Band Activity, the log and the WSJT-X UDP output (mode character ``$``).
-  Detection of a JT4A signal is about 50 % at -27 dB and 100 % at -25 dB (SNR
-  in 2500 Hz), with under one false candidate per period; a period takes
-  about 1.5 s of CPU at 48 kHz.
-
-- **A test switch for the new MSK144 decoder pipeline.**  Diagnostics →
-  "Test the new MSK144 decoder pipeline" lets the new pipeline find and
-  decode pings for the session (it resets to off at every start, and the
-  current decoder stays the default).  Diagnostics → "Compare decoder
-  pipelines on recordings…" decodes your saved captures with both decoders
-  and shows PASS or FAIL, or sums up the live sessions run each way.  The
-  steps are in docs/block-ab-bake-in.md.
-- **Linux recordings live in your home folder.**  Captures, decode
-  recordings, analysis files, state snapshots and screenshots are
-  saved in ``~/WS-Skim/recordings`` (File → Captures → Browse Captures
-  Folder opens the captures folder there).  They are no longer written
-  into the program folder, so updating or removing WS Skim leaves them
-  alone.  On first start, any older recordings still in the program
-  folder are moved to the new place (or copied, if they cannot be
-  moved), the status bar says where they are, and a saved simulation
-  path that pointed at the old folder is updated.  Windows still
-  saves recordings in the ``MSK144`` folder next to the program.
-- **The main status window matches the WS Hub launcher look.**  Light
-  grey page, the same typeface and a 16 point bold title, with status
-  colours taken from the Hub window.  Ctrl + and Ctrl − still zoom the
-  text (including the new title size).
-- **The main status window zooms and resizes.**  Ctrl + and Ctrl −
-  make the status text larger or smaller (Ctrl 0 returns it to the
-  usual size).  The same commands are under View → Zoom In, Zoom Out
-  and Reset Zoom, and the size is remembered.  The window itself can
-  be dragged larger or smaller; long lines wrap, and the page scrolls
-  when the window is smaller than the text.
-- **WSJT-X for WS Skim starts and stops with WS Skim.**  Once WS
-  Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim (with
-  Enable Tx off) and leaves it running; make it small or minimise it.
-  Double-click a station in the roster and it comes back up for the
-  contact.  It is closed when WS Skim stops or the panadapter box is
-  unticked; your other WSJT-X copies are never started or closed.  If
-  you close it, it starts again on your next double-click.  Turn this
-  off with **Start WSJT-X for WS Skim with WS Skim** in View → Flex
-  Radio.
 - **Flex: work a station from the roster (WSJT-X for WS Skim).**  A new
   **Set up WSJT-X** button in View → Flex Radio makes a separate WSJT-X,
   "WSJT-X for WS Skim", that runs on WS Skim's own slice (through the
@@ -543,6 +685,20 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   slice that had it before (your slice), and warns if it cannot.  It
   never keys the radio.  Linux for now.  See
   docs/flexradio-setup.md.
+
+## v0.1.4-test.26 — 2026-11-23
+
+### Fixed
+
+- **RR73 was read as a grid.**  A sign-off like "K1ABC W9XYZ RR73"
+  made the roster treat RR73 as the station's grid (it has a grid's
+  shape) and show the station as a needed grid.  Only a whole word that
+  is a grid counts now, and RR73, RRR and 73 never do.
+
+## v0.1.4-test.25 — 2026-11-22
+
+### Added
+
 - **Flex: WS Skim can make its own panadapter.**  Tick **WS Skim makes
   its own panadapter** in View → Flex Radio.  WS Skim opens a pan of its
   own (with a muted slice) on the radio, keeps it on the band from the
@@ -556,6 +712,28 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   Skim leaves your pan alone and tells you.  Unticked (the default), WS Skim
   follows your SmartSDR pan at 48 kHz as before.  See
   docs/flexradio-setup.md.
+
+### Fixed
+
+- **Flex: a bad status line could stop all radio replies.**  An error
+  while reading one line from the radio ended WS Skim's reader, after
+  which every command timed out.  The reader now skips the line and
+  carries on.
+
+## v0.1.4-test.24 — 2026-11-21
+
+### Fixed
+
+- **No second roster window after an upgrade or restart.**  A roster
+  window left open reconnects by itself (and reloads to show the new
+  version), so WS Skim now waits a few seconds at startup and opens a
+  window only if none came back.  Closing the roster window unticks
+  View → Roster, so WS Skim no longer reopens a window you closed.
+
+## v0.1.4-test.23 — 2026-11-21
+
+### Added
+
 - **96 kHz per tuner for FT8/FT4.**  With Source → SDRplay (SDRconnect)
   and MSK144 off, each tuner now hands the decoders 96 kHz instead of
   48 kHz (Tuner 1 and Tuner 2 alike).  On 40 m with the band on FT8
@@ -568,9 +746,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   the radio it keeps the tuner's centre (and its DC spur) outside the
   96 kHz band; if your SDRconnect has a tuner centred inside it, the
   status line says so.
+
 - **Less CPU for FT8/FT4**: the MSK144 channelizer no longer runs when
   MSK144 is off.  FT8+FT4 at 96 kHz takes about 1.6× the CPU of 48 kHz
   before jt9; jt9's share grows with how busy the wider band is.
+
+## v0.1.4-test.22 — 2026-11-21
+
+### Added
+
 - **RSPduo: two bands at once.**  With Source → SDRplay (SDRconnect), tick
   **Tuner 2** in the toolbar and pick its band: one WS Skim then decodes
   both RSPduo tuners, for example 40 m and 30 m FT8, with the same modes
@@ -586,11 +770,28 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   of the RSPduo's 1.5 MHz IF filter); further out still decodes, with a
   note that signals are weaker there.  It never changes the sample rate
   in dual-tuner mode.  Each decoder still takes 48 kHz per tuner.
+
 - **Two receivers in one process**: a lock keeps numba's parallel
   channelizer kernels from running on two threads at once (needed where
   numba has no OpenMP/TBB, e.g. some Windows installs), and
   `decodes.jsonl` / `launches.jsonl` writes are serialised; FT8/FT4 lines
   in `decodes.jsonl` carry `"rx": 1` or `2`.
+
+### Fixed
+
+- **The Receiver row said "waiting…" while the radio was streaming**
+  unless the old Fast Graph window was open.  It now says "receiving" as
+  soon as IQ arrives (the IQ data row has the rate).
+
+- **FT8/FT4 started on the wrong band.**  With FT8 or FT4 saved as the
+  mode, WS Skim started with the band pulldown showing your band (e.g. 40 m
+  7.074) but decoding and tuning 160 m 1.840 until you picked a band again.
+  The start-up step used the MSK144 list's position in the FT8 list.  An
+  SDRplay radio was retuned to 1.74 MHz at start; it now stays on your band.
+
+## v0.1.4-test.21 — 2026-11-21
+
+### Added
 
 - **Source → SDRplay (SDRconnect): SDRplay radios such as the RSPduo.**
   WS Skim gets the raw IQ from SDRplay's SDRconnect program over its
@@ -606,6 +807,18 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   state, tuner frequency, rate and data gaps; when SDRconnect cannot be
   reached the status says what to do.  Reconnects by itself if
   SDRconnect restarts.  Setup is in docs/sdrplay-setup.md.
+
+## v0.1.4-test.20 — 2026-11-20
+
+Test.19 had no installers; this release has them and includes everything in it.
+
+### Fixed
+
+- A shutdown hang introduced with the new browser Roster.
+
+## v0.1.4-test.19 — 2026-11-20
+
+### Added
 
 - **View → Roster is a WS Hub-style browser window.**  The Qt decode table
   is replaced by a local web page that opens in a Chrome or Edge app
@@ -624,6 +837,18 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   band.  Decode rates on the status page still come from an in-memory
   list.  Click-to-work is not in this step.
 
+## v0.1.4-test.18 — 2026-11-20
+
+### Fixed
+
+- **The Band Activity waterfall keeps its picture** when the window is moved,
+  resized, minimised or hidden: rows are recorded whenever Waterfall is ticked,
+  and changing History keeps what was already recorded instead of wiping it.
+
+## v0.1.4-test.17 — 2026-11-20
+
+### Added
+
 - **Main window shows program status only; decodes move to View → Roster.**
   The main window is now a status page in the style of WS Hub's: receiver,
   band and modes, centre frequency, IQ data rate (against the rate
@@ -635,6 +860,21 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   and remembers whether it is open; the main window keeps its old position
   but starts at the new, smaller size.  The roster itself is now the
   Hub-style browser page described above (filters and badges included).
+
+### Changed
+
+- **MSK144 is offered on 6 m, 2 m and 1.25 m only.**  The Mode menu greys
+  out MSK144 (with a tooltip saying why) on other bands, and 70 cm
+  (432.360) is gone from the MSK144 band list.  Choosing MSK144 while on
+  6 m or 2 m FT8 stays on that band (50.260 / 144.150).  An install saved
+  in MSK144 on a band where it is no longer offered starts in FT8 + FT4.
+  10 m (28.145) is not offered: it is not in WSJT-X's frequency list.
+
+- **View → Waterfall is gone.**  Band Activity's waterfall replaces it.
+
+## v0.1.4-test.16 — 2026-11-20
+
+### Added
 
 - **Band Activity replaces the FT8 Activity window.**  **View → Band
   Activity** shows the whole band for every mode: a waterfall of the
@@ -651,17 +891,9 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   CPU while the window is hidden or Waterfall is off.  The FT8/FT4
   **Show** box moved to **Diagnostics → FT8 Sync Map**.
 
-- **FT8 and FT4 at the same time.**  The **Mode** menu now has FT8 and FT4
-  as separate check marks, and both can be on; MSK144 is still on its own
-  (checking it turns FT8 and FT4 off).  Each mode keeps its own period
-  clock (15 s / 7.5 s), its own jt9 run and its own WS Hub regions, so on
-  20 m both 14.074 (`SKIM-FLEX-20m-FT8-74`) and 14.080
-  (`SKIM-FLEX-20m-FT4-80`) are heard from the one receiver.  FT4 regions
-  use the band's FT4 dial; an idle FT4 region closes after 1 minute.  The
-  choice is remembered; an install that was on FT8 or FT4 comes up with
-  both checked.  The status bar shows decodes per minute for each mode,
-  and the Activity window had a **Show** box to pick which mode it (and the
-  Sync Map) draws (now in the Sync Map; see Band Activity above).
+## v0.1.4-test.15 — 2026-11-20
+
+### Added
 
 - **False FT8/FT4 decodes are filtered out.**  jt9 still decodes at Deep
   (depth 3), but each period's decodes are checked before they are shown in
@@ -685,49 +917,31 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   dup d` line per period that had any, and the dropped decodes go to
   `rejected.jsonl` next to `decodes.jsonl` for review.
 
-### Fixed
-
-- **The Receiver row said "waiting…" while the radio was streaming**
-  unless the old Fast Graph window was open.  It now says "receiving" as
-  soon as IQ arrives (the IQ data row has the rate).
-
-- **FT8/FT4 started on the wrong band.**  With FT8 or FT4 saved as the
-  mode, WS Skim started with the band pulldown showing your band (e.g. 40 m
-  7.074) but decoding and tuning 160 m 1.840 until you picked a band again.
-  The start-up step used the MSK144 list's position in the FT8 list.  An
-  SDRplay radio was retuned to 1.74 MHz at start; it now stays on your band.
-
-- **FT8 Activity time axis no longer zooms.**  A mouse-wheel zoom over the
-  plot used to stretch time too, so the ticks bunched up on the left and the
-  newest periods fell off screen.  Time is now locked to the History setting
-  with the newest period at the right edge; the wheel and drag zoom
-  frequency only.
-
-- **FT8 periods around your own transmissions are timed right again.**
-  While a Flex radio transmits, WS Skim throws away its IQ.  The sample
-  clock used to stop with it, so after each transmission the IQ was glued
-  onto the period before: the period before a transmission was searched
-  ~14 s late, and the transmit period was "decoded" from the previous
-  period's audio, 1 s early (DT about −1.0 s) — repeat spots of stations
-  already reported, with the wrong time.  In FT8/FT4 the clock now keeps
-  running over the discarded IQ (and over any IQ that never arrives, by
-  arrival time), the period before a transmission is searched on time,
-  and a period that is mostly transmit is skipped.
-
 ### Changed
-
-- **MSK144 is offered on 6 m, 2 m and 1.25 m only.**  The Mode menu greys
-  out MSK144 (with a tooltip saying why) on other bands, and 70 cm
-  (432.360) is gone from the MSK144 band list.  Choosing MSK144 while on
-  6 m or 2 m FT8 stays on that band (50.260 / 144.150).  An install saved
-  in MSK144 on a band where it is no longer offered starts in FT8 + FT4.
-  10 m (28.145) is not offered: it is not in WSJT-X's frequency list.
-
-- **View → Waterfall is gone.**  Band Activity's waterfall replaces it.
 
 - **`decodes.jsonl` no longer grows without limit.**  At 64 MB it is renamed
   `decodes.jsonl.1` (replacing the older one) and a new file starts;
   `rejected.jsonl` does the same at 4 MB.
+
+## v0.1.4-test.14 — 2026-11-19
+
+### Added
+
+- **FT8 and FT4 at the same time.**  The **Mode** menu now has FT8 and FT4
+  as separate check marks, and both can be on; MSK144 is still on its own
+  (checking it turns FT8 and FT4 off).  Each mode keeps its own period
+  clock (15 s / 7.5 s), its own jt9 run and its own WS Hub regions, so on
+  20 m both 14.074 (`SKIM-FLEX-20m-FT8-74`) and 14.080
+  (`SKIM-FLEX-20m-FT4-80`) are heard from the one receiver.  FT4 regions
+  use the band's FT4 dial; an idle FT4 region closes after 1 minute.  The
+  choice is remembered; an install that was on FT8 or FT4 comes up with
+  both checked.  The status bar shows decodes per minute for each mode,
+  and the Activity window had a **Show** box to pick which mode it (and the
+  Sync Map) draws (now in the Sync Map; see Band Activity above).
+
+## v0.1.4-test.13 — 2026-11-19
+
+### Changed
 
 - **FT8/FT4 regions are named by their kHz in the band, and WS Hub only
   hears regions that are decoding.**  Each jt9 region now starts on a whole
@@ -743,6 +957,20 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   and is closed after 8 periods with nothing decoded (2 minutes of FT8,
   1 minute of FT4, 2 minutes for MSK144), as well as on a band change.
 
+## v0.1.4-test.12 — 2026-11-18
+
+### Fixed
+
+- **FT8 Activity time axis no longer zooms.**  A mouse-wheel zoom over the
+  plot used to stretch time too, so the ticks bunched up on the left and the
+  newest periods fell off screen.  Time is now locked to the History setting
+  with the newest period at the right edge; the wheel and drag zoom
+  frequency only.
+
+## v0.1.4-test.11 — 2026-11-18
+
+### Changed
+
 - **FT8 jt9 sections follow where FT8 is actually being decoded.**  On a
   busy band the Costas search also scores RTTY, SSB and other digital
   traffic, which opened 10–14 jt9 sections on 40 m (7056–7099 kHz) and
@@ -757,6 +985,23 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   decodes instead of 1982.  The Sync Map status line counts the set-aside
   candidates.  `tools/dev/ft8_section_replay.py` reruns that comparison
   on saved periods.
+
+### Fixed
+
+- **FT8 periods around your own transmissions are timed right again.**
+  While a Flex radio transmits, WS Skim throws away its IQ.  The sample
+  clock used to stop with it, so after each transmission the IQ was glued
+  onto the period before: the period before a transmission was searched
+  ~14 s late, and the transmit period was "decoded" from the previous
+  period's audio, 1 s early (DT about −1.0 s) — repeat spots of stations
+  already reported, with the wrong time.  In FT8/FT4 the clock now keeps
+  running over the discarded IQ (and over any IQ that never arrives, by
+  arrival time), the period before a transmission is searched on time,
+  and a period that is mostly transmit is skipped.
+
+## v0.1.4-test.10 — 2026-11-18
+
+### Changed
 
 - **New FT8/FT4 Activity window; the Sync Map moves to Diagnostics.**
   View → FT8 Activity is now the window that opens in FT8 and FT4.  It is
@@ -775,6 +1020,10 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   is closed.  The FT8 Sync Map is unchanged and is now under
   Diagnostics → FT8 Sync Map, for checking the sync detector.
 
+## v0.1.4-test.9 — 2026-11-17
+
+### Changed
+
 - **The Sync Map vertical axis is now DT, and mid-period noise is no longer marked as a candidate.**
   0 s is on time (the same DT as in the Decodes tab).  A faint line marks
   DT = 0, and a light band shows the preferred window (FT8: −0.5 to +1.0 s;
@@ -783,13 +1032,7 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   on time — a late station with a solid sync still shows up, but the
   scatter of mid-window noise bars is gone.
 
-- **FT8 Sync Map marks sections, candidates, and decodes more clearly.**
-  The ~3 kHz jt9 sections are outlined bands numbered across the top of the
-  map.  Each sync candidate is a short horizontal bar as wide as the signal
-  (~50 Hz in FT8), coloured by sync strength (white = weak, red = strong,
-  with a Sync colour bar).  After decoding, each decoded station gets a
-  ``CALL SNR`` label next to its bar; undecoded candidates stay unlabeled.
-  Labels are a second, labels-only update and are cleared at the next period.
+## v0.1.4-test.8 — 2026-11-17
 
 ### Added
 
@@ -799,6 +1042,32 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   window from the Sync Map and works in MSK144, FT8, FT4, and simulation
   (WAV) mode.  It reuses the existing overlap-FFT and does no extra work
   while hidden.
+
+### Changed
+
+- **FT8 Sync Map marks sections, candidates, and decodes more clearly.**
+  The ~3 kHz jt9 sections are outlined bands numbered across the top of the
+  map.  Each sync candidate is a short horizontal bar as wide as the signal
+  (~50 Hz in FT8), coloured by sync strength (white = weak, red = strong,
+  with a Sync colour bar).  After decoding, each decoded station gets a
+  ``CALL SNR`` label next to its bar; undecoded candidates stay unlabeled.
+  Labels are a second, labels-only update and are cleared at the next period.
+
+### Fixed
+
+- **FT8 Sync Map no longer jumps: one map update per period, before decoding, with fixed axes.**
+  A later decode for the same period updates only the Decodes table and the
+  status line.  The Y axis is the mode's fixed DT window, and a manual zoom
+  is kept until the frequency, mode, or extent changes.
+
+- **Graph axis labels and tick numbers are larger** (12 pt labels, 11 pt ticks)
+  on the Sync Map and the other WS Skim plots, with more room so the text is
+  not clipped.
+
+- **Desktop and taskbar icon.** The running window now uses the WS Skim
+  icon in the GNOME dock, Alt-Tab, and the Windows taskbar, instead of a
+  generic or Python icon.  Existing Linux installs pick this up after
+  re-running Install (so the launcher gets ``StartupWMClass=ws-skim``).
 
 ### Docs
 
@@ -810,19 +1079,7 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   LXC published as ``live.wa1hco.net``.  Remote spots reappear to
   WS Hub as local WSJT-X UDP instances.
 
-### Fixed
-
-- **FT8 Sync Map no longer jumps: one map update per period, before decoding, with fixed axes.**
-  A later decode for the same period updates only the Decodes table and the
-  status line.  The Y axis is the mode's fixed DT window, and a manual zoom
-  is kept until the frequency, mode, or extent changes.
-- **Graph axis labels and tick numbers are larger** (12 pt labels, 11 pt ticks)
-  on the Sync Map and the other WS Skim plots, with more room so the text is
-  not clipped.
-- **Desktop and taskbar icon.** The running window now uses the WS Skim
-  icon in the GNOME dock, Alt-Tab, and the Windows taskbar, instead of a
-  generic or Python icon.  Existing Linux installs pick this up after
-  re-running Install (so the launcher gets ``StartupWMClass=ws-skim``).
+## v0.1.4-test.7 — 2026-11-15
 
 ### WSJT-X UDP / WS Hub
 
@@ -845,50 +1102,26 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   has 3.14 it sets up a private Python 3.12 for WS Skim (no admin rights, no
   system change) and rebuilds the WS Skim environment on the next update.
   On such computers the USRP B210 needs UHD for that Python.
+
+## v0.1.4-test.6 — 2026-11-12
+
+### FT8 decoding fixes
+
 - **The FT8 sub-band section follows the radio.**  If the band pulldown
   is on another band (e.g. still 6 m MSK144) the always-decoded section
   now uses the standard FT8/FT4 dial inside the tuned band (7.074 on 40 m).
+
+## v0.1.4-test.5 — 2026-11-12
+
+### FT8 decoding fixes
+
 - **Static bursts no longer flood the Sync Map with candidates.**  Each
   time slice of the search spectrogram is now scaled to its own noise
   level, so a burst of static weighs like any other moment.  On synthetic
   data one burst went from ~170 false candidates per period to none, and
   weak signals are found as before (-22 dB), and better during static.
-- **Period timing follows the radio, not the CPU.**  The FT8/FT4 period
-  start was stamped with the time the computer *processed* the samples.
-  When processing fell behind the radio (the Flex queue holds up to ~10 s),
-  every period was cut late by that backlog and jt9 saw the signals at the
-  wrong time.  Flex packets are now stamped when they arrive and the period
-  start uses that time.
-- **The FT8 sub-band is always decoded.**  Besides the sections chosen from
-  the Costas candidates, jt9 now always runs on the section that starts at
-  the band's dial frequency (e.g. 7.074 MHz), so a busy sub-band is decoded
-  even if stronger candidates elsewhere crowd it out.
-- **Diagnostics.**  The log now shows, per period, the processing backlog,
-  Flex queue depth, dropped/missed packets, where each jt9 section sits and
-  the median DT of the decodes.  Diagnostics → Save FT8 period IQ keeps the
-  last 10 minutes of periods in the output folder (`ft8_iq/`) for analysis.
-- View → FT8 Sync Map is now the first entry in the View menu.
 
-### Project
-
-- **Renamed to WS Skim** (repository `wa1hco/WS-Skim`, formerly `map144`).
-  The package is now `ws_skim` and the entry point `ws_skim.py`; log files
-  are `ws-skim_*.log`; panel titles say WS Skim.  Environment variables
-  are `WS_SKIM_*`, and the old `MAP144_*` names still work.  The WSJT-X
-  UDP id, PSKReporter software name, audio sink names and router settings
-  keep their `map144` names so station setups keep working.  The Windows
-  installer removes the old `map144_app` folder and `map144.py` on update.
-- **License.**  Added the GPLv3 `LICENSE` and a `NOTICE` with WSJT-X and
-  other third-party provenance; WSJT-X-derived files carry attribution
-  headers.  Version set to 0.1.4 in `pyproject.toml` and the app.
-- **CI.**  GitHub Actions runs the test suite on Python 3.10 and 3.12 for
-  every pull request and push to `main`.
-- **Layout.**  Install and launch scripts moved to `scripts/` (Linux) and
-  `scripts/windows/` (Windows); developer scripts moved to `tools/dev/`.
-  Added the WS Skim icon set.
-- **Docs.**  The old platform READMEs became developer notes in
-  `docs/dev/`; FlexRadio setup moved to `docs/flexradio-setup.md`.  The
-  obsolete `README_GUI.md` (for the removed `flex_gui.py`) was dropped.
+## v0.1.4-test.4 — 2026-11-12
 
 ### Added
 
@@ -898,6 +1131,31 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   mode.  The decode list's offset column is measured from that dial.  With
   the Flex the radio's pan still sets the frequency.
 
+### FT8 decoding fixes
+
+- **Period timing follows the radio, not the CPU.**  The FT8/FT4 period
+  start was stamped with the time the computer *processed* the samples.
+  When processing fell behind the radio (the Flex queue holds up to ~10 s),
+  every period was cut late by that backlog and jt9 saw the signals at the
+  wrong time.  Flex packets are now stamped when they arrive and the period
+  start uses that time.
+
+- **The FT8 sub-band is always decoded.**  Besides the sections chosen from
+  the Costas candidates, jt9 now always runs on the section that starts at
+  the band's dial frequency (e.g. 7.074 MHz), so a busy sub-band is decoded
+  even if stronger candidates elsewhere crowd it out.
+
+- **Diagnostics.**  The log now shows, per period, the processing backlog,
+  Flex queue depth, dropped/missed packets, where each jt9 section sits and
+  the median DT of the decodes.  Diagnostics → Save FT8 period IQ keeps the
+  last 10 minutes of periods in the output folder (`ft8_iq/`) for analysis.
+
+- View → FT8 Sync Map is now the first entry in the View menu.
+
+## v0.1.4-test.3 — 2026-11-12
+
+### Added
+
 - **FT8 / FT4 decoding.**  After each period's Costas search, jt9 decodes
   every ~2.8 kHz section of the band (audio 200-3200 Hz around each).  The
   decodes appear in the main decode list and the FT8 Sync Map's new
@@ -906,10 +1164,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   their own frequency.  jt9 runs at depth 3, or 2 when more than 8 sections
   are busy so the period still finishes in time.
 
+## v0.1.4-test.2 — 2026-11-12
+
+### Added
+
 - **Mode menu: MSK144 / FT8 / FT4.**  The choice is remembered.  In FT8 or
   FT4 mode the MSK144 detectors, sync search and decode do not run, the
   MSK144 panels are hidden, and the noise blanker defaults to Bypass (the
   blanker choice is saved separately for each mode).
+
 - **FT8 Sync Map window** (View → FT8 Sync Map).  At the end of every UTC
   period the Costas sync search runs on the whole IQ band and the window
   shows the sync score by frequency and start time, jt9 sections outlined
@@ -927,26 +1190,35 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   releases.  Installers now carry a `RELEASE` file naming their tag; copies
   without one (git checkouts, v0.1.4-test.1) never offer updates.
 
+## v0.1.4-test.1 — 2026-11-12
+
+### Added
+
 - **FT8/FT4 wideband Costas search (first slice).**  `map144_app/costas_search.py`
   finds FT8 and FT4 sync across a whole IQ period (or a 12 kHz audio WAV) and
   groups the hits into ~3 kHz sections for jt9.  Synthetic tests and a
   developer scan tool (`tools/dev/costas_scan.py`); not yet used by the live
   decoder.
+
 - **Installers.**  `WS-Skim-Setup.exe` for Windows (per-user, no admin;
   desktop and Start-menu shortcuts; optional B210 UHD driver) and a
   single-file `ws-skim-linux-install.sh` for Linux (application-menu entry
   and desktop icon).  A version tag builds both, installs them on clean
   CI runners and publishes a GitHub release; see `docs/dev/releasing.md`.
+
 - **Version with git hash.**  The startup log line and Help → About show
   e.g. `0.1.4 (51b9fd9)`; installed copies read it from a `BUILD` file.
+
 - **Missing WSJT-X is not fatal.**  If `jt9` is not found at startup, a
   dialog explains how to install WSJT-X and the app keeps running (SPD is
   the primary decoder; jt9 is the fallback).  Before, it exited with a
   terminal-only message, invisible when started from an icon.
+
 - **Settings and logs in the user profile** (from PR #6): `~/.config/ws-skim`
   and `~/.local/state/ws-skim/logs` on Linux, `%APPDATA%\WS-Skim` and
   `%LOCALAPPDATA%\WS-Skim\logs` on Windows.  Old settings and in-tree logs
   are copied over once on first start; nothing is deleted.
+
 - **Windows installer installs Python if missing** (from PR #6): Python 3.12
   for the current user via winget, else the python.org 3.12.10 installer.
   Shortcuts start WS Skim with `pythonw.exe`, without a console window.
@@ -992,10 +1264,13 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 ### Changed
 
 - Window title, About box and install-script messages say **WS Skim**.
+
 - Engine: block work is not started while background workers are stopping
   (from PR #6).
+
 - `install.sh` checks for Python's `venv` module up front and tells
   Ubuntu/Debian users to install `python3-venv`.
+
 - `USRPSource` gains `pan_center_mhz` (decouples the hardware LO / DC position
   from the MSK144 processing centre) and an optional `map65_exporter` tap; the
   NCO table build is refactored into `_build_nco_table()` so `retune()` keeps
@@ -1015,6 +1290,31 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   `_WIN32` branch using native Win32 APIs (`nob.c` is upstream Windows code),
   and the Makefile/README cover building `libnob.dll` (MinGW or MSVC) so the
   NR0V backend can be enabled on Windows.
+
+### Project
+
+- **Renamed to WS Skim** (repository `wa1hco/WS-Skim`, formerly `map144`).
+  The package is now `ws_skim` and the entry point `ws_skim.py`; log files
+  are `ws-skim_*.log`; panel titles say WS Skim.  Environment variables
+  are `WS_SKIM_*`, and the old `MAP144_*` names still work.  The WSJT-X
+  UDP id, PSKReporter software name, audio sink names and router settings
+  keep their `map144` names so station setups keep working.  The Windows
+  installer removes the old `map144_app` folder and `map144.py` on update.
+
+- **License.**  Added the GPLv3 `LICENSE` and a `NOTICE` with WSJT-X and
+  other third-party provenance; WSJT-X-derived files carry attribution
+  headers.  Version set to 0.1.4 in `pyproject.toml` and the app.
+
+- **CI.**  GitHub Actions runs the test suite on Python 3.10 and 3.12 for
+  every pull request and push to `main`.
+
+- **Layout.**  Install and launch scripts moved to `scripts/` (Linux) and
+  `scripts/windows/` (Windows); developer scripts moved to `tools/dev/`.
+  Added the WS Skim icon set.
+
+- **Docs.**  The old platform READMEs became developer notes in
+  `docs/dev/`; FlexRadio setup moved to `docs/flexradio-setup.md`.  The
+  obsolete `README_GUI.md` (for the removed `flex_gui.py`) was dropped.
 
 ## v0.1.3-alpha — 2026-05-19
 
