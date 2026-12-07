@@ -3,8 +3,8 @@
 
 Usage (run from project root):
 
-    python docs/sync_pptx.py           # show what would change, dry-run
-    python docs/sync_pptx.py --apply   # apply all changes to make_slides.py
+    python tools/dev/sync_pptx.py           # show what would change, dry-run
+    python tools/dev/sync_pptx.py --apply   # apply all changes to make_slides.py
                                        # and rewrite the pptx without AI: lines
 
 What it does
@@ -42,7 +42,7 @@ import logging
 log = logging.getLogger(__name__)
 
 PPTX     = Path("docs/map144_presentation.pptx")
-SCRIPT   = Path("docs/make_slides.py")
+SCRIPT   = Path("tools/dev/make_slides.py")
 EDITED   = Path("/tmp/map144_edited.pptx")
 BASELINE = Path("/tmp/map144_baseline.pptx")
 

@@ -292,6 +292,14 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
 4. Engine ends as a thin coordinator: source → pipeline → reporter, plus
    lifecycle (start/stop/source switch).
 
+**Status (2026-12-07, branch `modularize`):** package layout done (see
+[docs/plan/modularization-finish.md](plan/modularization-finish.md) for the
+module map). Step 3 has started for sources: each receiver's connect/start/stop
+now lives in `ws_skim/sources/control/<receiver>.py`, and each receiver window
+in `ws_skim/gui/source_windows/<receiver>.py`. They are still free functions
+taking the main window as `self`, not source objects. Steps 1, 2 and 4 for the
+stage state are unchanged and still wait for the block-pipeline default flip.
+
 - R1. 🔄 **`TimeBase` — dual-clock value object owned by the Source.** Captures
   the independent `(sample_counter, wall_clock)` pair per §3.5 (never derives one
   from the other, never slews either). Per-period anchoring: `mark_period_start(

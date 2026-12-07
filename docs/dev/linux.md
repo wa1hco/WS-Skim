@@ -28,7 +28,7 @@ cd ~/ws-skim
 ./scripts/install.sh
 ```
 
-The screenshots named by `docs/briefing.md`, `docs/make_slides.py` and a
+The screenshots named by `docs/briefing.md`, `tools/dev/make_slides.py` and a
 few analysis tools stay in `docs/figures/`. Older corpus galleries and
 unused screenshots are not tracked, so a new clone or an update of an
 existing one will not have them in your folder (they remain in git

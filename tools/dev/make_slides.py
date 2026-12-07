@@ -3,7 +3,7 @@
 
 Run from the project root:
     pip install python-pptx        # one-time; not a runtime dep
-    python docs/make_slides.py
+    python tools/dev/make_slides.py
 
 Produces docs/map144_presentation.pptx  (open in LibreOffice Impress or PowerPoint).
 
@@ -47,7 +47,7 @@ MONO_FONT  = "Courier New"
 W = Inches(13.333)
 H = Inches(7.5)
 
-_DOCS_DIR    = Path(__file__).parent
+_DOCS_DIR    = Path(__file__).resolve().parents[2] / "docs"
 _FIGURES_DIR = _DOCS_DIR / "figures"          # all PNG assets live here
 _FIGURES_DIR.mkdir(exist_ok=True)
 
@@ -2587,7 +2587,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
         _add_footer(_sl, _i)
 
     # ── Save ──────────────────────────────────────────────────────────────────
-    out_path = Path(__file__).parent / "map144_presentation.pptx"
+    out_path = _DOCS_DIR / "map144_presentation.pptx"
     prs.save(str(out_path))
     print(f"Saved: {out_path}")
     print(f"Slides: {len(prs.slides)}")
