@@ -551,7 +551,7 @@ def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
 
 def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
     from ws_skim.sources.control import kiwi as kiwi_ctl
-    from ws_skim.gui import source_windows
+    from ws_skim.gui.source_windows import kiwi as sw_kiwi
     from ws_skim.sources.kiwi_slots import KiwiSlotPlan
     saved, reconciled = [], []
     monkeypatch.setattr(kiwi_ctl, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
@@ -581,8 +581,8 @@ def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeyp
     vb.setXRange(f0 + 0.01, f1 + 0.01, padding=0)
     ba._kiwi_drag_settle(win)
     assert plan.slots[3].freq_mhz == before
-    assert source_windows.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
-    assert source_windows.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range
+    assert sw_kiwi.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
+    assert sw_kiwi.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range
 
 
 def test_kiwi_panes_added_while_running_are_filled_with_waterfall_rows(qapp, monkeypatch):

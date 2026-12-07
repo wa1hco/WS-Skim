@@ -273,11 +273,14 @@ def setup_ui(self):
     from ..processing import DETECT_THRESH_DB
     from ..dsp.channelizer import N_CHANNELS
     from .visualizer import _SETTINGS
-    from .source_windows import (
-        setup_iq_nb_window, setup_flex_window, setup_usrp_window,
-        setup_airspy_window, setup_rtlsdr_window, setup_sdrangel_window,
-        setup_sdrconnect_window, setup_kiwi_window,
-    )
+    from .source_windows.iq_nb import setup_iq_nb_window
+    from .source_windows.flex import setup_flex_window
+    from .source_windows.usrp import setup_usrp_window
+    from .source_windows.airspy import setup_airspy_window
+    from .source_windows.rtlsdr import setup_rtlsdr_window
+    from .source_windows.sdrangel import setup_sdrangel_window
+    from .source_windows.sdrconnect import setup_sdrconnect_window
+    from .source_windows.kiwi import setup_kiwi_window
     from .reporting_window import setup_reporting_window
     from .transceiver_window import setup_transceiver_window
     from .map65_window import setup_map65_window

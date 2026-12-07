@@ -390,7 +390,7 @@ def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatc
     applied to running slots without reconnecting."""
     from PyQt5 import QtWidgets
     from ws_skim.sources.control import kiwi as kiwi_ctl
-    from ws_skim.gui import source_windows
+    from ws_skim.gui.source_windows import kiwi as sw_kiwi
 
     plan = KiwiSlotPlan()
     saved = []
@@ -411,7 +411,7 @@ def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatc
 
     app = App()
     action = QtWidgets.QAction("KiwiSDR", app, checkable=True)
-    source_windows.setup_kiwi_window(app, action)
+    sw_kiwi.setup_kiwi_window(app, action)
     assert app._kiwi_agc_cb.isChecked() is False
     assert app._kiwi_gain_spin.value() == 50
     assert app._kiwi_gain_spin.isEnabled() is True
@@ -420,7 +420,7 @@ def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatc
     assert "dB" in app._kiwi_gain_spin.toolTip()
 
     app._kiwi_gain_spin.setValue(40)
-    source_windows._on_kiwi_agc(app)
+    sw_kiwi._on_kiwi_agc(app)
     assert plan.man_gain == 40 and plan.agc is False
     assert saved[-1] == (False, 40)
     assert applied[-1] == (False, 40)
@@ -576,7 +576,7 @@ def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
     """Every row shows its Kiwi channel number; channel 0 is the 7.074 session."""
     from PyQt5 import QtWidgets
     from ws_skim.sources.control import kiwi as kiwi_ctl
-    from ws_skim.gui import source_windows
+    from ws_skim.gui.source_windows import kiwi as sw_kiwi
 
     plan = KiwiSlotPlan()
     for i in (1, 2, 3):
@@ -599,7 +599,7 @@ def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
 
     app = App()
     action = QtWidgets.QAction("KiwiSDR", app, checkable=True)
-    source_windows.setup_kiwi_window(app, action)
+    sw_kiwi.setup_kiwi_window(app, action)
     app._kiwi_win.show()
     rows = app._kiwi_slot_rows
     assert [r["chan"].text() for r in rows] == [str(i) for i in range(8)]
@@ -621,7 +621,7 @@ def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
     assert rows[4]["status"].text() == "Free"
     assert app._kiwi_slot_rows[4]["preset"].currentText() == "80m centred"
     # The summary offers only the free count, not the taken channel.
-    source_windows._update_kiwi_window(app)
+    sw_kiwi._update_kiwi_window(app)
     summary = app._kiwi_status_val.text()
     assert "4 free for WS Skim" in summary
     assert "1 by others" in summary

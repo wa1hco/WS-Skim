@@ -1176,7 +1176,7 @@ def _kiwi_drag_settle(pane) -> None:
     target = kiwi_drag_target(x0, x1, span[0], span[1])
     if target is None:
         return
-    from .source_windows import retune_kiwi_slot
+    from .source_windows.kiwi import retune_kiwi_slot
     if retune_kiwi_slot(app, idx, target):
         pane._ba_x_key = None                    # fit the new 12 kHz next redraw
 

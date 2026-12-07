@@ -476,9 +476,9 @@ def test_refused_click_is_logged(rig, caplog):
 def test_flex_window_puts_own_pan_in_experimental_group():
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim.gui import source_windows
+    from ws_skim.gui.source_windows import flex as sw_flex
     host = QtWidgets.QMainWindow()
-    source_windows.setup_flex_window(host, QtWidgets.QAction("Flex", host))
+    sw_flex.setup_flex_window(host, QtWidgets.QAction("Flex", host))
     boxes = host._flex_win.findChildren(QtWidgets.QGroupBox)
     titles = [b.title() for b in boxes]
     assert "Experimental" in titles

@@ -505,18 +505,18 @@ def test_roster_server_work_endpoint(tmp_path):
 def test_flex_window_has_set_up_button_that_explains_what_is_missing(monkeypatch, tmp_path):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim.gui import source_windows
+    from ws_skim.gui.source_windows import flex as sw_flex
     monkeypatch.setattr(click_to_work, "load_record", lambda: None)
     host = QtWidgets.QMainWindow()
-    source_windows.setup_flex_window(host, QtWidgets.QAction("Flex", host))
+    sw_flex.setup_flex_window(host, QtWidgets.QAction("Flex", host))
     assert host._skim_wsjtx_btn.text() == "Set up WSJT-X"
-    source_windows._refresh_skim_wsjtx(host)
+    sw_flex._refresh_skim_wsjtx(host)
     assert host._skim_wsjtx_val.text() == ""          # nothing set up: no line
     shown = []
     monkeypatch.setattr(QtWidgets.QMessageBox, "information",
                         staticmethod(lambda *a: shown.append(a[2])))
     host.radio_client = None
-    source_windows._on_set_up_wsjtx(host)
+    sw_flex._on_set_up_wsjtx(host)
     assert shown and "own panadapter" in shown[0]
     host._skim_wsjtx_timer.stop()
     host.deleteLater()
