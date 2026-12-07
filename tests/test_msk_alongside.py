@@ -370,3 +370,97 @@ def test_fast_graph_overlay_draws_markers_and_slice_without_showing(qapp_offscre
     eng._msk_companion = None
     fgm.update(eng, 50.2327, 50.3287)                        # no companion: overlay hidden
     assert not marks.cur.decoded.isVisible()
+
+
+# ── clicking a detection opens the existing Analysis Window ───────────────
+
+def _comp_with_markers():
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
+    comp.engine._ch_snr_boundary = 9
+    comp.marker_log = {
+        1: {"id": 1, "t": 2.0, "freq_khz": -10.0, "boundary": 9, "outcome": "decoded",
+            "decoded": True, "wav_path": "/nonexistent/ping.wav"},
+        2: {"id": 2, "t": 3.0, "freq_khz": 4.0, "boundary": 9, "outcome": "no_decode"},
+        3: {"id": 3, "t": 5.0, "freq_khz": 1.0, "boundary": 8, "outcome": "launched"},
+    }
+    return comp
+
+
+def test_click_picks_the_marker_under_the_pointer_in_the_right_pane(qapp_offscreen):
+    import pyqtgraph as pg
+    from ws_skim import fast_graph_marks as fgm
+    comp = _comp_with_markers()
+    plot = pg.PlotWidget()
+    plot.setXRange(0, 15.5, padding=0)
+    plot.setYRange(50.2327, 50.3287, padding=0)
+    px_x, px_y = plot.getViewBox().viewPixelSize()
+    # a few pixels off the decoded marker (t=2 s, 50.250 MHz), current pane
+    hit = fgm.marker_near(comp, plot, "current", 2.0 + 3 * px_x, 50.250 - 3 * px_y)
+    assert hit is not None and hit["id"] == 1
+    # the same spot in the previous pane is empty; marker 3 lives there
+    assert fgm.marker_near(comp, plot, "previous", 2.0, 50.250) is None
+    assert fgm.marker_near(comp, plot, "previous", 5.0, 50.261)["id"] == 3
+    # far from everything
+    assert fgm.marker_near(comp, plot, "current", 10.0, 50.30) is None
+
+
+def test_open_detection_uses_saved_ping_else_the_iq_around_it(tmp_path, monkeypatch,
+                                                              qapp_offscreen):
+    import time
+    from ws_skim import capture
+    from ws_skim import fast_graph_marks as fgm
+    from ws_skim import ui
+    opened = []
+    monkeypatch.setattr(ui, "_open_analysis_window", lambda eng, p: opened.append(str(p)))
+    monkeypatch.setattr(capture, "default_captures_dir", lambda: tmp_path)
+    comp = _comp_with_markers()
+    eng = SimpleNamespace(statusBar=lambda: SimpleNamespace(showMessage=lambda *a: None),
+                          nb_factor=6.0)
+    # a decoded ping whose burst WAV exists opens that file
+    wav = tmp_path / "ping.wav"
+    wav.write_bytes(b"x")
+    comp.marker_log[1]["wav_path"] = str(wav)
+    fgm.open_detection(eng, comp, comp.marker_log[1])
+    assert opened == [str(wav)]
+    # no saved ping: 15 s of the MSK144 engine's ring is saved and opened
+    e = comp.engine
+    e._iq_ring[:] = (1 + 1j)
+    e._iq_abs_sample = len(e._iq_ring)
+    e._iq_ring_pos = 0
+    e.history_secs = 15
+    comp.marker_log[2]["boundary"] = int(time.time() / 15)
+    comp.marker_log[2]["t"] = time.time() % 15 - 4.0
+    fgm.open_detection(eng, comp, comp.marker_log[2])
+    assert len(opened) == 2 and opened[1].startswith(str(tmp_path))
+    assert opened[1].endswith(".wav") and (tmp_path / opened[1]).exists()
+
+
+def test_detection_windows_read_the_msk144_engine_while_it_runs_alongside():
+    main = _stub_main()
+    assert msk_alongside.detect_source(main) is main
+    comp = msk_alongside.MskCompanion(main, 50.260, threaded=False)
+    main._msk_companion = comp
+    assert msk_alongside.detect_source(main) is comp.engine
+    # its sync surface follows the main window's Sync Detection window
+    main._sync_detect_win = SimpleNamespace(isVisible=lambda: True)
+    assert comp.engine._sync_detect_win.isVisible()
+    main._sync_detect_win = SimpleNamespace(isVisible=lambda: False)
+    assert not comp.engine._sync_detect_win.isVisible()
+
+
+def test_a_decoded_result_keeps_the_saved_ping_path_on_its_marker():
+    comp = _comp_with_markers()
+    comp.note_result({"marker_id": 2, "outcome": "decoded", "decoded": True,
+                      "message": "CQ W1AW FN31", "wav_path": "/tmp/x.wav"})
+    assert comp.marker_log[2]["wav_path"] == "/tmp/x.wav"
+
+
+def test_msk144_panels_stay_open_in_period_modes_only_with_alongside_on_an_msk_band():
+    from ws_skim import ft8_window
+    eng = SimpleNamespace(_msk144_alongside=True, calling_freq_mhz=50.313)
+    assert ft8_window._keeps_msk144_windows(eng)             # 6 m, alongside on
+    eng.calling_freq_mhz = 14.074
+    assert not ft8_window._keeps_msk144_windows(eng)         # no MSK144 on 20 m
+    eng.calling_freq_mhz = 50.313
+    eng._msk144_alongside = False
+    assert not ft8_window._keeps_msk144_windows(eng)         # operator turned it off

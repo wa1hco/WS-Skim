@@ -98,12 +98,30 @@ def _modes(eng) -> tuple[str, ...]:
     return modes or (str(getattr(eng, "mode", "MSK144")),)
 
 
+def band_name(mhz) -> str:
+    """The band a dial frequency is on, as ``6 m`` / ``2 m`` / ``70 cm``; '' if unknown."""
+    from .needed.bands import band_label_mhz
+    try:
+        label = band_label_mhz(float(mhz))
+    except (TypeError, ValueError):
+        return ""
+    if label in ("", "?"):
+        return ""
+    for unit in ("cm", "m"):
+        if label.endswith(unit) and label[:-len(unit)]:
+            return f"{label[:-len(unit)]} {unit}"
+    return label
+
+
 def band_text(eng) -> str:
+    """``6 m · FT8 + FT4`` - the band by name, not the dial frequency."""
     modes = " + ".join(_modes(eng))
-    label = ""
-    combo = getattr(eng, "_band_combo", None)
-    if combo is not None:
-        label = " ".join(combo.currentText().split())
+    label = band_name(getattr(eng, "calling_freq_mhz", None))
+    if not label:
+        combo = getattr(eng, "_band_combo", None)
+        if combo is not None:
+            parts = combo.currentText().split()
+            label = parts[0] if parts else ""
     return f"{label} · {modes}" if label else modes
 
 

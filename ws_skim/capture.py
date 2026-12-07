@@ -73,6 +73,24 @@ def collect_capture_iq(engine, window: str = 'current') -> np.ndarray:
     return _read_ring(engine._iq_ring, ring_pos, abs_now, start_abs, n_win)
 
 
+def collect_capture_iq_ending(engine, end_age_s: float) -> np.ndarray:
+    """15 s of IQ from the engine ring buffer, ending ``end_age_s`` seconds ago.
+
+    Used to cut the window around one detection (a marker on the Fast Graph)
+    rather than the fixed 'current' / 'previous' halves.  The age is clamped so
+    the whole 15 s lies inside the ring.
+    """
+    from .detection import _read_ring
+
+    rate = float(engine.sample_rate)
+    ring_s = len(engine._iq_ring) / rate
+    end_age = min(max(0.0, float(end_age_s)), max(0.0, ring_s - 15.0))
+    n_win = int(15 * rate)
+    abs_now = engine._iq_abs_sample
+    start_abs = abs_now - int(end_age * rate) - n_win
+    return _read_ring(engine._iq_ring, engine._iq_ring_pos, abs_now, start_abs, n_win)
+
+
 def save_capture(iq: np.ndarray,
                  center_freq_mhz: float,
                  source: str,

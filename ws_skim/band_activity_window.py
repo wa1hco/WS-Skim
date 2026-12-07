@@ -728,7 +728,8 @@ def mode_color(mode: str) -> tuple[int, int, int]:
 def enabled_modes(app=None) -> tuple[str, ...]:
     """Mode-menu families currently on, in :data:`MODE_ORDER`.
 
-    Period modes come from the engine (FT8 / FT4, or MSK144 alone).
+    Period modes come from the engine (FT8 / FT4, or MSK144 alone, or
+    MSK144 alongside them).
     Averaged families (Q65, JT65, JT4) come from the ticked menu entries.
     With no ``app``, every family is returned (used by tests of the palette).
     """
@@ -737,6 +738,15 @@ def enabled_modes(app=None) -> tuple[str, ...]:
     from . import average_menu, ft8_engine
     period = set(ft8_engine.enabled_period_modes(app))
     msk = str(getattr(app, "mode", "") or "") == "MSK144" and not period
+    if period and not msk:
+        # MSK144 running alongside FT8/FT4 is a mode like the others (it has
+        # its own decodes in the Roster and Band Activity).
+        from . import msk_alongside
+        try:
+            msk = (getattr(app, "_msk_companion", None) is not None
+                   or msk_alongside.plan(app).active)
+        except Exception:
+            msk = False
     families = {average_menu.family_of(e)
                 for e in (getattr(app, "average_menu", ()) or ())}
     out = []

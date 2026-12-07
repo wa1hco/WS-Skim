@@ -233,8 +233,11 @@ class _PanelWindow(QtWidgets.QWidget):
         self.setWindowTitle(title)
         self._view_action = view_action
         self._geo_key = geo_key
+        # True while a mode switch (not the operator) has the panel hidden.
+        self._hidden_by_mode = False
 
     def closeEvent(self, event):
+        self._hidden_by_mode = False             # the operator closed it
         if getattr(self._parent_win, '_app_closing', False):
             event.accept()
             return
@@ -255,6 +258,7 @@ class _PanelWindow(QtWidgets.QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._hidden_by_mode = False
         if self._view_action is not None and not self._view_action.isChecked():
             self._view_action.setChecked(True)
 
@@ -1456,7 +1460,21 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
     from PyQt5.QtCore import Qt
     from .capture import collect_capture_iq, save_capture
 
-    iq = collect_capture_iq(self, window=window)
+    # MSK144 alongside FT8/FT4: the detections are the MSK144 engine's.  A click
+    # on one opens it in the Analysis Window; any other click captures the
+    # MSK144 engine's 15 s (48 kHz), which is what the Analysis Window reads.
+    comp = getattr(self, '_msk_companion', None)
+    src = self
+    if comp is not None:
+        from . import fast_graph_marks
+        plot = self.realtime_plot if window == 'current' else self.spectrogram_plot
+        hit = fast_graph_marks.marker_near(comp, plot, window, x_sec, y_mhz)
+        if hit is not None:
+            fast_graph_marks.open_detection(self, comp, hit)
+            return
+        src = comp.engine
+
+    iq = collect_capture_iq(src, window=window)
     if iq.size == 0:
         self.statusBar().showMessage("Capture failed: ring buffer not yet full", 3000)
         return
@@ -1479,7 +1497,8 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
 
     wav_path, json_path = save_capture(
         iq,
-        center_freq_mhz = float(self.display_center_freq_mhz),
+        sample_rate     = int(src.sample_rate),
+        center_freq_mhz = float(src.display_center_freq_mhz),
         source          = source_label,
         nb_factor       = float(getattr(self, 'nb_factor', 6.0)),
         nb_enabled      = True,

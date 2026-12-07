@@ -77,6 +77,21 @@ def test_reporting_rows():
     assert sp.reporting_rows(None)["udp"].level == sp.OFF
 
 
+def test_band_row_names_the_band_not_the_dial_frequency():
+    class Combo:
+        def currentText(self):
+            return "6m    50.313 MHz"
+    eng = SimpleNamespace(mode="FT8", period_modes=("FT8",), calling_freq_mhz=50.313,
+                          _band_combo=Combo())
+    assert sp.band_text(eng) == "6 m · FT8"
+    eng.calling_freq_mhz = 144.174
+    assert sp.band_text(eng) == "2 m · FT8"
+    eng.calling_freq_mhz = 432.174
+    assert sp.band_text(eng) == "70 cm · FT8"
+    eng.calling_freq_mhz = None                     # unknown: the toolbar's band word only
+    assert sp.band_text(eng) == "6m · FT8"
+
+
 def test_status_rows_modes_and_filtered(monkeypatch):
     from ws_skim import ft8_engine
     eng = SimpleNamespace(source_mode="radio", sample_rate=48000.0, _iq_abs_sample=0,

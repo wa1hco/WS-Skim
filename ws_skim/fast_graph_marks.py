@@ -16,11 +16,13 @@ detector listens to.
 Shape, not colour, says what a marker is (the first user is red-green
 colour blind):
 
-* filled disc with a dark rim - a decode (jt9 or SPD read a message),
+* translucent filled disc - a decode (jt9 or SPD read a message),
 * open ring - jt9 found nothing (``no_decode``, ``timeout``, ``error``),
 * open square - jt9 is still running.
 
-Every marker also gets a dark halo so it shows on bright and dark pixels.
+All are thin, light strokes with no dark outline, like the legend, so the
+signal underneath stays visible.  Clicking a marker opens it in the Analysis
+Window (:func:`open_detection`).
 """
 from __future__ import annotations
 
@@ -34,8 +36,7 @@ log = logging.getLogger(__name__)
 #: Legend text; the shapes are the key.
 LEGEND = "● decoded   ○ no decode   □ jt9 running   - - MSK144 slice"
 
-_WHITE = (255, 255, 255)
-_DARK = (0, 0, 0)
+_LIGHT = (235, 235, 235, 210)
 
 
 def split_by_state(markers) -> tuple[list, list, list]:
@@ -63,24 +64,24 @@ def marker_xy(markers, msk_mhz: float) -> tuple[np.ndarray, np.ndarray]:
 class _Pane:
     """The overlay on one Fast Graph plot."""
 
-    def __init__(self, plot):
+    def __init__(self, plot, legend: bool = True):
         self.plot = plot
-        self.halo = pg.ScatterPlotItem(size=17, symbol="o", brush=None,
-                                       pen=pg.mkPen(_DARK, width=5))
-        self.nodec = pg.ScatterPlotItem(size=13, symbol="o", brush=None,
-                                        pen=pg.mkPen(_WHITE, width=2))
-        self.running = pg.ScatterPlotItem(size=12, symbol="s", brush=None,
-                                          pen=pg.mkPen(_WHITE, width=2))
+        # Light, thin and see-through, so the signal underneath shows: no dark
+        # halo or rim.  Shape (disc / ring / square), not colour, carries the state.
+        thin = pg.mkPen(_LIGHT, width=1)
+        self.nodec = pg.ScatterPlotItem(size=14, symbol="o", brush=None, pen=thin)
+        self.running = pg.ScatterPlotItem(size=12, symbol="s", brush=None, pen=thin)
         self.decoded = pg.ScatterPlotItem(size=14, symbol="o",
-                                          brush=pg.mkBrush(_WHITE),
-                                          pen=pg.mkPen(_DARK, width=2))
-        dash = pg.mkPen(_WHITE, width=1, style=pg.QtCore.Qt.DashLine)
+                                          brush=pg.mkBrush(*_LIGHT[:3], 90), pen=thin)
+        dash = pg.mkPen((255, 255, 255, 140), width=1, style=pg.QtCore.Qt.DashLine)
         self.lo = pg.InfiniteLine(angle=0, pen=dash)
         self.hi = pg.InfiniteLine(angle=0, pen=dash)
-        self.legend = pg.TextItem(LEGEND, color=_WHITE, anchor=(0, 0),
-                                  fill=pg.mkBrush(0, 0, 0, 170))
-        self.items = (self.lo, self.hi, self.halo, self.nodec, self.running,
-                      self.decoded, self.legend)
+        # One legend for both panes (the top one carries it).
+        self.legend = (pg.TextItem(LEGEND, color=_LIGHT[:3], anchor=(0, 0),
+                                   fill=pg.mkBrush(0, 0, 0, 110))
+                       if legend else None)
+        self.items = tuple(it for it in (self.lo, self.hi, self.nodec, self.running,
+                                         self.decoded, self.legend) if it is not None)
         for z, it in enumerate(self.items):
             it.setZValue(10 + z)
             plot.addItem(it, ignoreBounds=True)
@@ -96,12 +97,10 @@ class _Pane:
                             (self.running, run)):
             x, y = marker_xy(group, msk_mhz)
             item.setData(x=x, y=y)
-        both = dec + nod + run
-        x, y = marker_xy(both, msk_mhz)
-        self.halo.setData(x=x, y=y)
         self.lo.setValue(msk_mhz - slice_half_mhz)
         self.hi.setValue(msk_mhz + slice_half_mhz)
-        self.legend.setPos(0.2, freq_max)
+        if self.legend is not None:
+            self.legend.setPos(0.2, freq_max)
 
 
 class FastGraphMarks:
@@ -109,7 +108,7 @@ class FastGraphMarks:
 
     def __init__(self, eng):
         self.cur = _Pane(eng.realtime_plot)
-        self.prev = _Pane(eng.spectrogram_plot)
+        self.prev = _Pane(eng.spectrogram_plot, legend=False)
         self._fp = None
 
     def set_visible(self, on: bool) -> None:
@@ -135,6 +134,66 @@ class FastGraphMarks:
         half = msk_subband.SLICE_HALF_KHZ / 1000.0
         self.cur.draw(cur, comp.msk_mhz, half, freq_min, freq_max)
         self.prev.draw(prev, comp.msk_mhz, half, freq_min, freq_max)
+
+
+#: A click this close (screen pixels) to a marker is a click on that marker.
+PICK_PX = 14.0
+
+
+def marker_near(comp, plot, window: str, x_sec: float, y_mhz: float):
+    """The detection under a click on a Fast Graph pane, or None.
+
+    ``window`` is 'current' or 'previous' (the pane clicked); ``x_sec`` / ``y_mhz``
+    are the click in the pane's data units.  The nearest marker within
+    :data:`PICK_PX` pixels wins.
+    """
+    boundary = comp.current_boundary() - (0 if window == "current" else 1)
+    try:
+        px_x, px_y = plot.getViewBox().viewPixelSize()
+    except Exception:
+        return None
+    if not (px_x > 0 and px_y > 0):
+        return None
+    best, best_d = None, PICK_PX
+    for m in comp.markers(boundary):
+        x, y = marker_xy([m], comp.msk_mhz)
+        d = float(np.hypot((x[0] - x_sec) / px_x, (y[0] - y_mhz) / px_y))
+        if d <= best_d:
+            best, best_d = m, d
+    return best
+
+
+def open_detection(eng, comp, marker) -> None:
+    """Open a detection in the Analysis Window (the existing MSK144 examination).
+
+    A decoded ping opens its saved burst WAV, as View -> Roster's right-click
+    "Open in Analysis Window" does.  Any other detection opens the 15 s of the
+    MSK144 engine's IQ around it, saved to the captures folder like a
+    Fast Graph capture.
+    """
+    import time
+    from pathlib import Path
+    from .capture import collect_capture_iq_ending, save_capture
+    from .ui import _open_analysis_window
+
+    wav = marker.get("wav_path")
+    if wav and Path(wav).exists():
+        _open_analysis_window(eng, wav)
+        return
+    e = comp.engine
+    hist = float(getattr(e, "history_secs", 15))
+    when = (int(marker.get("boundary", 0)) * hist) + float(marker.get("t", 0.0))
+    age = time.time() - when
+    iq = collect_capture_iq_ending(e, age - 7.5)          # the ping in the middle
+    if iq.size == 0:
+        eng.statusBar().showMessage("That detection is no longer in the IQ buffer", 4000)
+        return
+    wav_path, _ = save_capture(
+        iq, center_freq_mhz=float(e.display_center_freq_mhz),
+        source="MSK144 alongside", nb_factor=float(getattr(eng, "nb_factor", 6.0)),
+        nb_enabled=True, sample_rate=int(e.sample_rate))
+    eng.statusBar().showMessage(f"Capture saved: {wav_path.name}", 5000)
+    _open_analysis_window(eng, wav_path)
 
 
 def update(eng, freq_min: float, freq_max: float) -> None:

@@ -2296,7 +2296,9 @@ def closeEvent(self, event):
             if hasattr(win, 'saveGeometry'):
                 _SETTINGS.setValue(geo_key, win.saveGeometry())
             if vis_key is not None:
-                _SETTINGS.setValue(vis_key, win.isVisible())
+                # A panel a mode switch hid (MSK144 panels in FT8/FT4) was open.
+                _SETTINGS.setValue(vis_key, win.isVisible()
+                                   or bool(getattr(win, '_hidden_by_mode', False)))
 
     # Flush settings to disk now, BEFORE source teardown — so window states
     # survive even if a teardown step hangs and the user has to kill the process.

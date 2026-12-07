@@ -471,6 +471,11 @@ def update_displays(self):
         drain_msk_alongside(self, _msk_along)
 
     # ── Detection heatmap + markers — skip when panel is hidden ──────────────
+    # With MSK144 alongside FT8/FT4 the detector runs on the MSK144 engine, so
+    # the Tone / Sync Detection windows read its state instead of the main one.
+    from .msk_alongside import detect_source
+    _det = detect_source(self)
+    _msk_comp = getattr(self, '_msk_companion', None)
     _detect_win = getattr(self, '_detect_win', None)
     _detect_plot_v = getattr(self, 'ch_detect_plot_v', None)
 
@@ -488,7 +493,7 @@ def update_displays(self):
         )
 
         # H heatmap (always shown)
-        hm_data = np.fft.fftshift(self._ch_snr_history_h, axes=1)
+        hm_data = np.fft.fftshift(_det._ch_snr_history_h, axes=1)
         _dw  = max(self.ch_detect_plot.width(), 1)
         _rep = max(1, -(-_dw // hm_data.shape[0]))
         self.ch_detect_img.setImage(
@@ -528,7 +533,7 @@ def update_displays(self):
         if _sync_plot is not None:
             _sync_levels = [getattr(self, 'sync_detect_min_level', self.detect_min_level),
                             getattr(self, 'sync_detect_max_level', self.detect_max_level)]
-            _surf_h = getattr(self, '_tfmf_surface_h', None)
+            _surf_h = getattr(_det, '_tfmf_surface_h', None)
             if _surf_h is not None:
                 _n_win_h = _surf_h.shape[0]
                 _time_span_h = _n_win_h * _TFMF_DISP_STRIDE / _TFMF_FS
@@ -536,7 +541,7 @@ def update_displays(self):
                 # the current 15-s period.  Normally 0.0 (we have IQ all the
                 # way back to the boundary).  As the period fills the image
                 # grows from x=0 toward x=15; at the next boundary it resets.
-                _offset_h = getattr(self, '_tfmf_surface_offset_s_h', 0.0)
+                _offset_h = getattr(_det, '_tfmf_surface_offset_s_h', 0.0)
                 _tfmf_rect_h = QtCore.QRectF(
                     _offset_h, _TFMF_FREQ_MIN_KHZ, _time_span_h, _TFMF_FREQ_SPAN_KHZ
                 )
@@ -550,7 +555,7 @@ def update_displays(self):
 
                 _scatter = getattr(self, 'sync_detect_scatter', None)
                 if _scatter is not None:
-                    _cands = getattr(self, '_tfmf_candidates_h', [])
+                    _cands = getattr(_det, '_tfmf_candidates_h', [])
                     if _cands:
                         _scatter.setData(
                             x=[c.time_s for c in _cands],
@@ -599,7 +604,7 @@ def update_displays(self):
     _cm_win = getattr(self, '_cand_map_win', None)
     _cm_scatter = getattr(self, 'cand_map_scatter', None)
     if _cm_scatter is not None and (_cm_win is None or _cm_win.isVisible()):
-        _cm_cands = getattr(self, '_tfmf_candidates_h', [])
+        _cm_cands = getattr(_det, '_tfmf_candidates_h', [])
         if _cm_cands:
             _cm_scatter.setData(
                 x=[c.time_s for c in _cm_cands],
@@ -627,15 +632,18 @@ def update_displays(self):
         # Red     = launched, jt9 still running
         # Orange  = jt9 finished: no_decode / timeout / error
         # In dual-pol mode circles are placed on H pane (θ < 45°) or V pane (θ ≥ 45°).
-        markers = [m for m in all_markers
-                   if isinstance(m, dict) and m.get('boundary') == self._ch_snr_boundary]
+        if _msk_comp is not None:
+            markers = _msk_comp.markers(_msk_comp.current_boundary())
+        else:
+            markers = [m for m in all_markers
+                       if isinstance(m, dict) and m.get('boundary') == self._ch_snr_boundary]
 
         # Only rebuild circle paths when marker state changes
         n_decoded    = sum(1 for m in markers if m.get('decoded'))
         theta_sig    = tuple(m.get('theta_deg') for m in markers if m.get('decoded'))
         outcomes_sig = tuple((m.get('outcome', 'launched'), m.get('decoder', '')) for m in markers
                              if m.get('outcome') != 'suppressed')
-        marker_fp    = (self._ch_snr_boundary, len(markers), n_decoded, outcomes_sig, theta_sig)
+        marker_fp    = (_det._ch_snr_boundary, _msk_comp is not None, len(markers), n_decoded, outcomes_sig, theta_sig)
         prev_fp      = getattr(self, '_marker_fp', None)
         if marker_fp != prev_fp:
             self._marker_fp = marker_fp

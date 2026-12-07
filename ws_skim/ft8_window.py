@@ -308,9 +308,10 @@ ALONGSIDE_TIP = ("With FT8 or FT4 on, also decode MSK144 (meteor scatter) on 6 m
                  "\"WS Skim makes its own panadapter\" ticked, or an SDRplay radio through "
                  "SDRconnect. MSK144 gets its own "
                  "48 kHz slice around its calling frequency; its decodes go to the "
-                 "Roster, Band Activity, WSJT-X and PSKReporter. The MSK144 heatmap "
-                 "and sync windows do not show it yet. The status bar says when it "
-                 "is running, or why not.")
+                 "Roster, Band Activity, WSJT-X and PSKReporter, and the Fast Graph, Tone "
+                 "Detection and Sync Detection windows show it. Click a detection on the "
+                 "Fast Graph to examine it in the Analysis Window. The status bar says "
+                 "when it is running, or why not.")
 
 
 def apply_msk144_alongside(self, on: bool, startup: bool = False) -> None:
@@ -578,6 +579,14 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
     _ba.refresh_mode_legends(self)
 
 
+def _keeps_msk144_windows(self) -> bool:
+    """MSK144 runs alongside FT8/FT4 here, so its panels stay open."""
+    from . import msk_alongside
+    from .ui import msk144_band_for
+    return bool(msk_alongside.enabled(self)
+                and msk144_band_for(getattr(self, "calling_freq_mhz", None)) is not None)
+
+
 def apply_modes(self, modes, startup: bool = False) -> None:
     """Decode the period modes ``modes`` (FT8 and/or FT4) side by side."""
     from .visualizer import _SETTINGS
@@ -594,9 +603,13 @@ def apply_modes(self, modes, startup: bool = False) -> None:
 
     win = getattr(self, "_ft8_win", None)
     act = getattr(self, "_band_activity_win", None)
+    _keep = _keeps_msk144_windows(self)
     for name in _MSK144_WINDOWS:
         w = getattr(self, name, None)
-        if w is not None and w.isVisible():
+        if w is not None and w.isVisible() and not _keep:
+            # Hidden by the mode, not by the operator: remembered as open, so the
+            # next start (or MSK144 coming back) shows it again.
+            w._hidden_by_mode = True
             w.hide()
     view = getattr(self, "_ft8_view_mode", None)
     if view not in modes:

@@ -172,6 +172,23 @@ class _Hidden:
 
 _HIDDEN = _Hidden()
 
+
+class _Follow:
+    """Visible exactly when the named window of the main engine is.
+
+    The MSK144 engine skips the sync surface (CPU heavy, display only) unless
+    something is looking at it; this makes the main window's Sync Detection and
+    Sync Candidate Map the ones looking.
+    """
+
+    def __init__(self, main, attr: str):
+        self._main = main
+        self._attr = attr
+
+    def isVisible(self) -> bool:            # noqa: N802 (Qt name)
+        w = getattr(self._main, self._attr, None)
+        return bool(w is not None and w.isVisible())
+
 #: Seconds of 96 kHz IQ the MSK144 thread may fall behind before the oldest is
 #: dropped.  The Flex hands over 1024-sample blocks (about 10 ms) and a stall
 #: of a second or two (start-up, a band change) must not lose any of it.
@@ -247,8 +264,8 @@ class MskCompanion:
         eng.display_center_freq_mhz = self.msk_mhz
         eng._fast_graph_win = _HIDDEN
         eng._detect_win = _HIDDEN
-        eng._sync_detect_win = _HIDDEN
-        eng._cand_map_win = _HIDDEN
+        eng._sync_detect_win = _Follow(main, "_sync_detect_win")
+        eng._cand_map_win = _Follow(main, "_cand_map_win")
         blanker = getattr(main, "_msk144_blanker", None)
         if blanker:
             try:
@@ -430,6 +447,8 @@ class MskCompanion:
                 m["outcome"] = "decoded"
                 m["decoder"] = rec.get("decoder", "jt9")
                 m["message"] = rec.get("message")
+                if rec.get("wav_path"):
+                    m["wav_path"] = rec.get("wav_path")   # the saved ping, for the Analysis Window
             else:
                 m["outcome"] = outcome
         mid = rec.get("marker_id", -1)
@@ -578,6 +597,16 @@ def drain_decodes(main, handle) -> int:
         handle(rec, comp.msk_mhz)
         n += 1
     return n
+
+
+def detect_source(main):
+    """The engine whose detector state the Tone / Sync Detection windows show.
+
+    The MSK144 engine while MSK144 runs alongside FT8/FT4 (the main engine does
+    not run the MSK144 detector then), otherwise the main engine itself.
+    """
+    comp = getattr(main, "_msk_companion", None)
+    return comp.engine if comp is not None else main
 
 
 def rate_text(main) -> str:

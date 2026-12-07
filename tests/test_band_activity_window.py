@@ -371,6 +371,18 @@ def test_enabled_modes_and_filtered_legend():
     assert ba.enabled_modes(Msk()) == ("MSK144",)
 
 
+def test_msk144_alongside_is_a_roster_mode():
+    """The Roster's mode boxes include MSK144 while it runs beside FT8/FT4."""
+    class App:
+        period_modes = ("FT8", "FT4")
+        mode = "FT8"
+        average_menu = ()
+        _msk_companion = None
+    assert ba.enabled_modes(App()) == ("FT8", "FT4")
+    App._msk_companion = object()
+    assert set(ba.enabled_modes(App())) == {"MSK144", "FT8", "FT4"}
+
+
 def test_legend_updates_when_modes_change(qapp, monkeypatch):
     eng, win, _ = _window(qapp, monkeypatch, period_modes=("FT8",), mode="FT8",
                           average_menu=())
