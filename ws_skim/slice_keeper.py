@@ -24,7 +24,10 @@ WSJT-X follows it back within its poll.  Also once ``UP_DELAY_S`` after
 WSJT-X comes up, to cover that start-up race.
 
 Left alone: a click-to-work hold (the slice is on a station's dial on
-purpose), Enable Tx on, a transmission in progress.  Never loops: at least
+purpose), Enable Tx on, a transmission in progress, and when WSJT-X is in
+a mode WS Skim does not park (MSK144, JT65, and anything but FT8 or FT4).
+For FT8 and FT4 the target is that mode's Pref (preferred) frequency, not
+whatever mode WS Skim itself is decoding.  Never loops: at least
 ``MIN_INTERVAL_S`` between tunes, and ``MAX_TRIES`` tunes in a row that did
 not bring WSJT-X home end with a logged warning and no more tuning until it
 reports the home dial or ``RESET_S`` has passed.
@@ -59,10 +62,10 @@ class SliceKeeper:
         self._run_lock = threading.Lock()
 
     # ── events ──────────────────────────────────────────────────────────
-    def on_dial(self, app, dial_hz: int) -> str:
-        """WSJT-X for WS Skim reported ``dial_hz``.  Returns what was done."""
+    def on_dial(self, app, dial_hz: int, mode: str = "") -> str:
+        """WSJT-X for WS Skim reported ``dial_hz`` in ``mode``.  Returns what was done."""
         return self._check(app, int(dial_hz or 0), "WSJT-X moved the slice to "
-                           f"{int(dial_hz or 0) / 1e6:.6f}")
+                           f"{int(dial_hz or 0) / 1e6:.6f}", mode=mode)
 
     def on_up(self, app) -> None:
         """WSJT-X for WS Skim just came up: look once more shortly after."""
@@ -79,9 +82,10 @@ class SliceKeeper:
             with self._lock:
                 self._pending = False
             lk = getattr(app, "_skim_link", None)
-            dial = int(((getattr(lk, "status", None) or {}).get("dial_frequency")) or 0)
+            st = (getattr(lk, "status", None) or {}) if lk is not None else {}
+            dial = int(st.get("dial_frequency") or 0)
             try:
-                self._check(app, dial, why, timed=True)
+                self._check(app, dial, why, mode=st.get("mode") or "")
             except Exception:
                 log.exception("slice keeper check failed")
 
@@ -92,11 +96,24 @@ class SliceKeeper:
             pass
         t.start()
 
-    def _check(self, app, dial_hz: int, why: str, timed: bool = False) -> str:
+    def _check(self, app, dial_hz: int, why: str, timed: bool = False, mode: str = "") -> str:
         with self._run_lock:
-            return self._check_locked(app, dial_hz, why)
+            return self._check_locked(app, dial_hz, why, mode)
 
-    def _check_locked(self, app, dial_hz: int, why: str) -> str:
+    def _wsjtx_mode(self, app, mode: str) -> str:
+        m = str(mode or "").upper()
+        if m:
+            return m
+        lk = getattr(app, "_skim_link", None)
+        return str(((getattr(lk, "status", None) or {}).get("mode")) or "").upper()
+
+    def _home_for_mode(self, owned, mode: str, near_mhz: float):
+        """The Pref (preferred) dial for WSJT-X's mode, else the stored home."""
+        from . import flex_pan
+        pref = flex_pan.preferred_dial_mhz(mode, near_mhz or 0)
+        return pref if pref is not None else owned.home_dial_mhz
+
+    def _check_locked(self, app, dial_hz: int, why: str, mode: str = "") -> str:
         rc = getattr(app, "radio_client", None)
         owned = getattr(rc, "owned", None) if rc is not None else None
         if owned is None:
@@ -109,10 +126,20 @@ class SliceKeeper:
             log.info("Not re-tuning WS Skim's slice: WSJT-X for WS Skim is busy (Enable Tx on "
                      "or transmitting)")
             return "busy"
+        reported = self._wsjtx_mode(app, mode)
+        if reported not in ("FT8", "FT4"):
+            if reported:
+                log.info("WSJT-X for WS Skim is in %s; leaving WS Skim's slice where it is "
+                         "(it is only put back on the Pref dial for FT8 and FT4)", reported)
+            return "other mode"
         centre = owned.target_center_mhz
-        if centre is None or owned.home_dial_mhz is None or not owned.is_our_slice():
+        near = (dial_hz / 1e6) if dial_hz else (owned.home_dial_mhz or centre or 0)
+        home = self._home_for_mode(owned, reported, near)
+        if centre is None or home is None or not owned.is_our_slice():
             return "no target"
-        target = owned.park_mhz(centre)
+        if abs(home - centre) * 1000.0 > owned.HOLD_MAX_OFFSET_KHZ:
+            return "no target"
+        target = round(float(home), 6)
         now = self._clock()
         if dial_hz and abs(dial_hz - target * 1e6) <= TOLERANCE_HZ:
             self.tries = 0
@@ -136,7 +163,7 @@ class SliceKeeper:
         log.info("%s (%s); putting WS Skim's slice back on %.6f MHz (try %d of %d)", why,
                  f"WSJT-X dial {dial_hz / 1e6:.6f}" if dial_hz else "WSJT-X dial unknown",
                  target, self.tries, MAX_TRIES)
-        return "tuned" if owned.park_now("WSJT-X for WS Skim moved off the dial") else "not tuned"
+        return "tuned" if owned._tune_slice(target, "WSJT-X for WS Skim moved off the dial") else "not tuned"
 
 
 def keeper(app) -> SliceKeeper:

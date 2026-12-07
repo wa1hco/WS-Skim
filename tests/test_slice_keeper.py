@@ -39,30 +39,31 @@ class FakeTimer:
         pass
 
 
-def _status(dial, **kw):
-    return wu.build_status(dial, "WA1HCO", "FN42EV", "FT8", "WSJT-X - Skim", **kw)
+def _status(dial, mode="FT8", **kw):
+    return wu.build_status(dial, "WA1HCO", "FN42EV", mode, "WSJT-X - Skim", **kw)
 
 
 class Rig:
-    def __init__(self, hold=None):
+    def __init__(self, hold=None, eng=None):
         FakeTimer.made = []
         self.radio = FakeRadio()
-        self.o = _start(self.radio, _eng())
+        self.eng = eng or _eng()
+        self.o = _start(self.radio, self.eng)
         if hold is not None:
             self.o.hold_slice(hold)
         self.clk = Clock()
         self.lk = SkimLink(clock=self.clk, sock=object())
         self.app = SimpleNamespace(radio_client=SimpleNamespace(owned=self.o), _skim_link=self.lk,
-                                   mode="FT8")
+                                   mode=getattr(self.eng, "mode", "FT8") or "FT8")
         self.keeper = sk.SliceKeeper(clock=self.clk, timer=FakeTimer)
         self.n0 = len(self.radio.cmds)
 
     def status(self, dial, **kw):
         self.lk.feed(_status(dial, **kw), ADDR)
 
-    def dial(self, hz, **kw):
-        self.status(hz, **kw)
-        return self.keeper.on_dial(self.app, hz)
+    def dial(self, hz, mode="FT8", **kw):
+        self.status(hz, mode=mode, **kw)
+        return self.keeper.on_dial(self.app, hz, mode)
 
     def tunes(self):
         return [c for c in self.radio.cmds[self.n0:] if c.startswith("slice tune ")]
@@ -193,11 +194,12 @@ def test_start_up_look_does_nothing_when_wsjtx_is_already_home_or_busy_or_holdin
     assert len(r.tunes()) == n
 
 
-def test_start_up_look_before_any_status_parks_on_the_dial():
+def test_start_up_look_before_any_status_does_not_guess_a_mode():
+    # WSJT-X may come up in MSK144; with no Status yet, do not park to the FT8 dial.
     r = Rig()
     r.keeper.on_up(r.app)
     FakeTimer.made[0].fn()
-    assert r.tunes() == [f"slice tune {r.o.slice_id} 7.074000"]
+    assert r.tunes() == []
 
 
 def test_link_events_reach_the_keeper_through_click_to_work():
@@ -224,3 +226,40 @@ def test_skim_link_says_up_once_and_again_after_a_close():
     lk.feed(wu.build_close("WSJT-X - Skim"), ADDR)
     lk.feed(_status(7_074_000), ADDR)
     assert seen == ["up", "dial", "up"]
+
+
+def test_msk144_on_6m_is_not_yanked_back_to_the_ft8_dial():
+    """Jeff, Dec 7, 2026 (test.48 log): WSJT-X for WS Skim was on MSK144 at
+    50.320 MHz while Skim's FT8 home was 50.313.  Re-parking must not pull it back."""
+    r = Rig(eng=_eng(calling=50.313, along=True))
+    assert r.o.home_dial_mhz == pytest.approx(50.313)
+    assert r.dial(50_320_000, mode="MSK144") == "other mode"
+    assert r.tunes() == []
+    assert _touches_operator(r.radio.cmds[r.n0:]) == []
+
+
+def test_startup_look_leaves_msk144_alone():
+    r = Rig(eng=_eng(calling=50.313, along=True))
+    r.status(50_320_000, mode="MSK144")
+    r.keeper.on_up(r.app)
+    FakeTimer.made[0].fn()
+    assert r.tunes() == []
+
+
+def test_jt65_is_left_alone_too():
+    r = Rig()
+    assert r.dial(7_076_000, mode="JT65") == "other mode"
+    assert r.tunes() == []
+
+
+def test_ft4_is_parked_to_the_ft4_pref_not_the_ft8_home(monkeypatch, tmp_path):
+    from ws_skim import flex_pan
+    from test_wsjtx_freqlist import ini_text, JEFF
+    p = tmp_path / "WSJT-X - Skim.ini"
+    p.write_text(ini_text(JEFF))
+    monkeypatch.setattr(flex_pan, "pref_ini_path", lambda: p)
+    r = Rig()
+    assert r.o.home_dial_mhz == pytest.approx(7.074)          # Skim itself is on FT8
+    assert r.dial(7_074_000, mode="FT4") == "tuned"
+    assert r.tunes() == [f"slice tune {r.o.slice_id} 7.047500"]
+

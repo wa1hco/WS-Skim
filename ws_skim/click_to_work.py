@@ -230,8 +230,8 @@ def _on_skim_event(app, kind: str, **kw) -> None:
         from . import slice_keeper
         # Off the UDP thread: tuning the slice talks to the radio.
         threading.Thread(target=slice_keeper.keeper(app).on_dial,
-                         args=(app, int(kw.get("dial_hz") or 0)), daemon=True,
-                         name="ws-skim-slice-keeper").start()
+                         args=(app, int(kw.get("dial_hz") or 0), kw.get("mode") or ""),
+                         daemon=True, name="ws-skim-slice-keeper").start()
     elif kind == "logged":
         log.info("QSO with %s logged in WSJT-X for WS Skim; slice goes back to the mode's dial",
                  kw.get("call") or "?")

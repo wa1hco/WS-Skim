@@ -61,6 +61,14 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Fixed
 
+- **WS Skim no longer pulls WSJT-X for WS Skim off MSK144 (or any mode but
+  FT8 and FT4) to put the slice back on the FT8 dial.**  The home dial and
+  the re-park follow the mode WSJT-X itself reports: FT8 or FT4 go to that
+  mode's Pref frequency; MSK144, JT65 and the rest are left where they are.
+  (On Dec 7, 2026, with test.48, switching WSJT-X to MSK144 on 6 m at
+  50.320 MHz still showed Skim's FT8 home of 50.313; test.49 would have
+  tuned the slice back.)
+
 - **The receive-level setting no longer gives up with "no audio" when the
   radio transmits during a measurement.**  On Dec 7, 2026 the second reading
   was lost, and the level fell back to 20, because the slice's audio is
