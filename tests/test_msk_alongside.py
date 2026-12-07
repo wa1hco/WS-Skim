@@ -411,9 +411,9 @@ def test_open_detection_uses_saved_ping_else_the_iq_around_it(tmp_path, monkeypa
     import time
     from ws_skim.sources import capture
     from ws_skim.gui import fast_graph_marks as fgm
-    from ws_skim.gui import ui
+    from ws_skim.gui import captures as ui_captures
     opened = []
-    monkeypatch.setattr(ui, "_open_analysis_window", lambda eng, p: opened.append(str(p)))
+    monkeypatch.setattr(ui_captures, "_open_analysis_window", lambda eng, p: opened.append(str(p)))
     monkeypatch.setattr(capture, "default_captures_dir", lambda: tmp_path)
     comp = _comp_with_markers()
     eng = SimpleNamespace(statusBar=lambda: SimpleNamespace(showMessage=lambda *a: None),

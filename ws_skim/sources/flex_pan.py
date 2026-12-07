@@ -23,7 +23,7 @@ SETTING_KEY = "flex_own_pan"
 
 def band_dials_mhz(eng) -> tuple[float, list[float]]:
     """(primary dial, every dial to keep inside the pan) for ``eng``'s band."""
-    from ..gui.ui import BANDS_BY_MODE
+    from ..gui.bands import BANDS_BY_MODE
     from ..wsjtx.wsjtx_udp import band_label
     primary = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
     band = band_label(primary * 1e6)

@@ -789,7 +789,7 @@ def refresh_mode_legends(app) -> None:
 
 def subbands(f0_mhz: float, f1_mhz: float, modes=None) -> list[tuple[str, float, float, float]]:
     """``(mode, lo, hi, dial)`` of the WSJT-X sub-bands inside ``f0…f1`` MHz."""
-    from .ui import BANDS_BY_MODE
+    from .bands import BANDS_BY_MODE
     want = set(modes) if modes is not None else None
     out = []
     for mode in MODE_ORDER:
@@ -927,7 +927,7 @@ def legend_html(modes=None, *, app=None, labels=None) -> str:
 def build_window(self, view_action):
     """Create the Band Activity panel (hidden); stored as
     ``self._band_activity_win``; the engine's waterfall is ``self._band_wf``."""
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
 
     class Panel(_PanelWindow):
         def showEvent(self_, event):

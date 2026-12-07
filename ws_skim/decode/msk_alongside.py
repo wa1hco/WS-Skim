@@ -127,7 +127,7 @@ def plan(eng, rate: int | None = None) -> Plan:
     from .ft8_engine import enabled_period_modes
     if not enabled_period_modes(eng):
         return Plan(False)              # MSK144 alone: the main engine runs it
-    from ..gui.ui import msk144_band_for
+    from ..gui.bands import msk144_band_for
     msk = msk144_band_for(getattr(eng, "calling_freq_mhz", None))
     dials = _ft_dials(eng) if msk is not None else []
     if msk is None or not dials:

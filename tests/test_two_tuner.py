@@ -38,7 +38,7 @@ def test_rsp_tags_carry_the_receiver_number():
 
 
 def test_default_tuner2_band_is_next_band_up():
-    from ws_skim.gui.ui import FT8_BANDS
+    from ws_skim.gui.bands import FT8_BANDS
     assert receivers.default_band(FT8_BANDS, 7.074) == 10.136
     assert receivers.default_band(FT8_BANDS, 432.174) == 1.840
 

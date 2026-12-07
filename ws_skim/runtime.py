@@ -847,7 +847,7 @@ def closeEvent(self, event):
     # any remaining visible _PanelWindow that wasn't in the list above.
     try:
         from PyQt5 import QtWidgets as _QtW
-        from .gui.ui import _PanelWindow as _PW
+        from .gui.panel_window import _PanelWindow as _PW
         for _w in _QtW.QApplication.topLevelWidgets():
             if isinstance(_w, _PW) and _w.isVisible():
                 _w.close()

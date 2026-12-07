@@ -19,7 +19,7 @@ from PyQt5 import QtWidgets, QtCore
 
 def setup_reporting_window(self, view_action):
     """Build the Reporting panel window and attach reporter to visualizer."""
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
     from .visualizer import _SETTINGS
     from ..output.reporting import Reporter
 

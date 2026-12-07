@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 
 def setup_sdrangel_window(self, view_action):
     """Build the SDRangel interface panel window."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
     from ..visualizer import _SETTINGS
 
     win = _PanelWindow("WS Skim — SDRangel", view_action, self, 'sdrangel_geometry')

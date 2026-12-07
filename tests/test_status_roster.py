@@ -391,15 +391,15 @@ def test_roster_window_visibility_setting(qapp, monkeypatch):
 # ── MSK144 bands ───────────────────────────────────────────────────────────
 
 def test_msk144_offered_on_6_2_and_1p25_m_only():
-    from ws_skim.gui import ui
-    assert [f for _l, f, _s in ui.MSK144_BANDS] == [50.260, 144.150, 222.090]
+    from ws_skim.gui import bands as ui_bands
+    assert [f for _l, f, _s in ui_bands.MSK144_BANDS] == [50.260, 144.150, 222.090]
     for f in (50.260, 50.313, 144.174, 222.090):
-        assert ui.msk144_allowed(f), f
+        assert ui_bands.msk144_allowed(f), f
     for f in (28.145, 28.074, 14.074, 70.230, 432.360, None, "x"):
-        assert not ui.msk144_allowed(f), f
-    assert ui.msk144_band_for(50.313) == 50.260
-    assert ui.msk144_band_for(144.174) == 144.150
-    assert ui.msk144_band_for(14.074) is None
+        assert not ui_bands.msk144_allowed(f), f
+    assert ui_bands.msk144_band_for(50.313) == 50.260
+    assert ui_bands.msk144_band_for(144.174) == 144.150
+    assert ui_bands.msk144_band_for(14.074) is None
 
 
 def _mode_eng(qapp, mode="FT8", freq=14.074):

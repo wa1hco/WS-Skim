@@ -110,7 +110,7 @@ def tooltip_text(source: str, mode: str, bands) -> str:
 
 def update_labels(win, mode: str | None = None) -> None:
     """Rewrite every receiver's menu text and tooltip for ``mode``."""
-    from ..gui.ui import BANDS_BY_MODE, MSK144_BANDS
+    from ..gui.bands import BANDS_BY_MODE, MSK144_BANDS
     mode = mode or getattr(win, "mode", "MSK144")
     bands = BANDS_BY_MODE.get(mode, MSK144_BANDS)
     for source in RECEIVERS:
@@ -158,7 +158,7 @@ def _index_of(bands, freq, tol=1e-4):
 def band_id(freq_mhz) -> str | None:
     """The band's name (``"40m"``, ``"6m"``) for any listed dial frequency,
     whatever the Mode; None for a frequency in no table."""
-    from ..gui.ui import BANDS_BY_MODE
+    from ..gui.bands import BANDS_BY_MODE
     try:
         f = float(freq_mhz)
     except (TypeError, ValueError):

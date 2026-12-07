@@ -21,7 +21,7 @@ from .common import _form_group
 
 def setup_kiwi_window(self, view_action):
     """Build the KiwiSDR source window: host, port, and per-slot enable/tune."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
     from ...sources.control.kiwi import _load_kiwi_plan
     from ...sources.kiwi_slots import PRESET_LABELS, MAX_SLOTS, MIN_FREQ_MHZ, MAX_FREQ_MHZ
 

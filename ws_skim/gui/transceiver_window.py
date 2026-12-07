@@ -36,7 +36,7 @@ _MODE_CHOICES = [
 
 def setup_transceiver_window(self, view_action):
     """Build the Transceiver and WSJT-X settings window."""
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
     from .visualizer import _SETTINGS
 
     click_to_work.load_trx_settings(self)

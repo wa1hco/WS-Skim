@@ -60,7 +60,7 @@ def refresh_bands(self) -> None:
     combo = getattr(self, "_rx2_combo", None)
     if combo is None:
         return
-    from .ui import BANDS_BY_MODE, MSK144_BANDS, band_setting_key
+    from .bands import BANDS_BY_MODE, MSK144_BANDS, band_setting_key
     mode = _mode(self)
     bands = list(getattr(self, "_bands", None) or BANDS_BY_MODE.get(mode, MSK144_BANDS))
     s = _settings()

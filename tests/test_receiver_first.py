@@ -11,7 +11,7 @@ import textwrap
 from pathlib import Path
 
 from ws_skim.sources import receiver_context as rc
-from ws_skim.gui import ui
+from ws_skim.gui import bands as ui_bands
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 # ── coverage text, derived from the band tables ───────────────────────────
 
 def test_coverage_text_per_mode():
-    ft8, msk = ui.FT8_BANDS, ui.MSK144_BANDS
+    ft8, msk = ui_bands.FT8_BANDS, ui_bands.MSK144_BANDS
     assert rc.coverage_text(ft8, "radio") == "HF, 6 m"
     assert rc.coverage_text(ft8, "kiwi") == "HF"
     assert rc.coverage_text(ft8, "airspy") == "HF"
@@ -32,26 +32,26 @@ def test_coverage_text_per_mode():
 
 
 def test_menu_text_names_the_coverage_and_the_empty_case():
-    assert rc.menu_text("radio", "FT8", ui.FT8_BANDS) == "Flex Radio (HF, 6 m)"
-    assert rc.menu_text("kiwi", "FT4", ui.FT4_BANDS) == "KiwiSDR (HF)"
-    assert rc.menu_text("kiwi", "MSK144", ui.MSK144_BANDS) == "KiwiSDR (no MSK144 bands)"
-    assert rc.menu_text("rtlsdr", "FT8", ui.FT8_BANDS) == "NESDR Smart (RTL-SDR, 6 m and up)"
+    assert rc.menu_text("radio", "FT8", ui_bands.FT8_BANDS) == "Flex Radio (HF, 6 m)"
+    assert rc.menu_text("kiwi", "FT4", ui_bands.FT4_BANDS) == "KiwiSDR (HF)"
+    assert rc.menu_text("kiwi", "MSK144", ui_bands.MSK144_BANDS) == "KiwiSDR (no MSK144 bands)"
+    assert rc.menu_text("rtlsdr", "FT8", ui_bands.FT8_BANDS) == "NESDR Smart (RTL-SDR, 6 m and up)"
 
 
 def test_every_receiver_in_the_tables_is_known():
     used = set()
-    for table in ui.BANDS_BY_MODE.values():
+    for table in ui_bands.BANDS_BY_MODE.values():
         for _l, _f, srcs in table:
             used |= set(srcs)
     assert used <= set(rc.RECEIVERS)
 
 
 def test_reachable_bands_filters_receivers_only():
-    flex = rc.reachable_bands(ui.FT8_BANDS, "radio")
+    flex = rc.reachable_bands(ui_bands.FT8_BANDS, "radio")
     assert flex and all("radio" in b[2] for b in flex)
     assert not any(b[1] > 60 for b in flex)
-    assert rc.reachable_bands(ui.FT8_BANDS, "wav") == list(ui.FT8_BANDS)
-    assert rc.reachable_bands(ui.FT8_BANDS, "idle") == list(ui.FT8_BANDS)
+    assert rc.reachable_bands(ui_bands.FT8_BANDS, "wav") == list(ui_bands.FT8_BANDS)
+    assert rc.reachable_bands(ui_bands.FT8_BANDS, "idle") == list(ui_bands.FT8_BANDS)
 
 
 # ── remembered band per receiver (fake settings, fake window) ─────────────
@@ -68,7 +68,7 @@ def test_pick_index_prefers_remembered_then_current_band_then_mode_band(monkeypa
     from ws_skim.gui import visualizer
     s = _Settings({rc.band_key("radio", "FT8"): 14.074})
     monkeypatch.setattr(visualizer, "_SETTINGS", s)
-    bands = rc.reachable_bands(ui.FT8_BANDS, "radio")
+    bands = rc.reachable_bands(ui_bands.FT8_BANDS, "radio")
     i = rc.pick_index(bands, "radio", "FT8", 7.074, 3.573, True)
     assert bands[i][1] == 14.074                           # its own memory wins
     i = rc.pick_index(bands, "kiwi", "FT8", 7.074, 3.573, True)
@@ -82,7 +82,7 @@ def test_pick_index_prefers_remembered_then_current_band_then_mode_band(monkeypa
 def test_pick_index_stays_on_the_band_when_the_dial_differs_by_mode(monkeypatch):
     from ws_skim.gui import visualizer
     monkeypatch.setattr(visualizer, "_SETTINGS", _Settings())
-    ft4 = rc.reachable_bands(ui.FT4_BANDS, "radio")
+    ft4 = rc.reachable_bands(ui_bands.FT4_BANDS, "radio")
     i = rc.pick_index(ft4, "radio", "FT4", 7.074, 99.0, True)   # 40 m in FT8 → 40 m in FT4
     assert ft4[i][1] == 7.0475
 

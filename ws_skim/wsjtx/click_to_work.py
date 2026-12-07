@@ -145,7 +145,7 @@ def standard_dials_hz(mode: str, band: str) -> list[int]:
     """WS Skim's FT8 / FT4 dials on ``band`` (HF from the Band list, VHF table)."""
     out = list(wu.standard_dials(mode, band))
     try:
-        from ..gui.ui import BANDS_BY_MODE
+        from ..gui.bands import BANDS_BY_MODE
     except Exception:          # no Qt (tests of the pure parts)
         BANDS_BY_MODE = {}
     for _label, f_mhz, _src in BANDS_BY_MODE.get(wu.mode_name(mode), ()):

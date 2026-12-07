@@ -136,7 +136,7 @@ _REFRAME_MARGIN = 1.5       # also re-fit if activity drifts this far (deg) outs
 
 def setup_band_map_window(self, view_action):
     """Build the Band Map panel window and start its update timer."""
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
     from ..user_paths import SETTINGS as _SETTINGS
 
     win = _PanelWindow("WS Skim — Band Map", view_action, self, "band_map_geometry")

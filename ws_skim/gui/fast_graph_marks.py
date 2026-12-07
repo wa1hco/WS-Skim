@@ -174,7 +174,7 @@ def open_detection(eng, comp, marker) -> None:
     import time
     from pathlib import Path
     from ..sources.capture import collect_capture_iq_ending, save_capture
-    from .ui import _open_analysis_window
+    from .captures import _open_analysis_window
 
     wav = marker.get("wav_path")
     if wav and Path(wav).exists():

@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 def setup_flex_window(self, view_action):
     """Build the Flex Radio interface panel window."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
 
     # All text in the Flex Radio window uses this font and size.
     _FSZ  = "10pt"

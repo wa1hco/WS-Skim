@@ -185,7 +185,7 @@ def with_dial_section(sections: list, dial: cs.Section | None,
 def standard_dials_mhz(mode: str) -> list[float]:
     """The band pulldown's standard dial frequencies for ``mode`` (MHz)."""
     try:
-        from ..gui.ui import BANDS_BY_MODE
+        from ..gui.bands import BANDS_BY_MODE
         return [f for _label, f, _src in BANDS_BY_MODE.get(mode, [])]
     except Exception:                       # no Qt: fall back to none
         return []

@@ -21,7 +21,7 @@ from .common import _add_stream_rows, _form_group, _set_queue_label, _set_stream
 
 def setup_rtlsdr_window(self, view_action):
     """Build the RTL-SDR interface panel window."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
 
     win = _PanelWindow("WS Skim — NESDR Smart (RTL-SDR)", view_action, self, 'rtlsdr_geometry')
     win.setMinimumSize(320, 280)

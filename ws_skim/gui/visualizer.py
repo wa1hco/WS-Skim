@@ -19,36 +19,10 @@ from PyQt5 import QtWidgets
 from ..user_paths import SETTINGS as _SETTINGS  # user config folder, not the program folder
 
 from ..engine import Engine
-from .ui import (
-    setup_ui,
-    on_min_level_changed,
-    on_max_level_changed,
-    on_detect_min_level_changed,
-    on_detect_max_level_changed,
-    on_sync_detect_min_level_changed,
-    on_sync_detect_max_level_changed,
-    on_nb_factor_changed,
-    on_nb_factor_v_changed,
-    on_nb_backend_changed,
-    _on_show_raw_power_toggled,
-    on_td_scale_changed,
-    on_td_span_changed,
-    on_select_source_radio,
-    on_select_source_wav,
-    on_select_source_airspy,
-    on_select_source_rtlsdr,
-    on_select_source_usrp,
-    on_select_source_sdrangel,
-    on_select_source_sdrconnect,
-    on_select_source_kiwi,
-    on_band_changed,
-    _retune_active_source,
-    _on_about,
-    _on_fast_graph_click,
-    _open_analysis_window,
-    _on_open_capture,
-    _on_browse_captures,
-)
+from .ui import setup_ui, _on_about
+from .level_controls import on_min_level_changed, on_max_level_changed, on_detect_min_level_changed, on_detect_max_level_changed, on_sync_detect_min_level_changed, on_sync_detect_max_level_changed, on_nb_factor_changed, on_nb_factor_v_changed, on_nb_backend_changed, _on_show_raw_power_toggled, on_td_scale_changed, on_td_span_changed
+from .source_select import on_select_source_radio, on_select_source_wav, on_select_source_airspy, on_select_source_rtlsdr, on_select_source_usrp, on_select_source_sdrangel, on_select_source_sdrconnect, on_select_source_kiwi, on_band_changed, _retune_active_source
+from .captures import _on_fast_graph_click, _open_analysis_window, _on_open_capture, _on_browse_captures
 from .source_windows.usrp import on_usrp_gain_changed, on_usrp_antenna_changed, on_usrp_gain_ch1_changed, on_usrp_antenna_ch1_changed
 from ..runtime import setup_radio_client, run_radio_source, _get_tuned_frequency_mhz, closeEvent
 from ..sources.control.flex import _connect_radio_client

@@ -23,7 +23,7 @@ from PyQt5 import QtWidgets, QtCore
 
 
 def setup_map65_window(self, view_action):
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
     from .visualizer import _SETTINGS
     from ..output.map65_export import Map65Exporter
 

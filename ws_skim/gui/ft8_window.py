@@ -343,13 +343,13 @@ MSK144_ON_TIP = "Meteor scatter (6 m, 2 m, 1.25 m); turns FT8 and FT4 off"
 
 def msk144_saved_band_ok(settings) -> bool:
     """The saved MSK144 calling frequency is on an MSK144 band."""
-    from .ui import msk144_allowed
+    from .bands import msk144_allowed
     return msk144_allowed(settings.value("calling_freq_mhz", 50.260))
 
 
 def update_msk144_action(self) -> None:
     """Enable Mode → MSK144 only on 6 m, 2 m and 1.25 m (always while on)."""
-    from .ui import msk144_allowed
+    from .bands import msk144_allowed
     act = (getattr(self, "_mode_actions", None) or {}).get("MSK144")
     if act is None:
         return
@@ -559,7 +559,7 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
     from .visualizer import _SETTINGS
     if mode == "MSK144" and not startup:
         # Stay on the band: FT8 on 6 m → MSK144 on 6 m (50.260).
-        from .ui import msk144_band_for
+        from .bands import msk144_band_for
         same = msk144_band_for(getattr(self, "calling_freq_mhz", None))
         if same is not None:
             _SETTINGS.setValue("calling_freq_mhz", same)
@@ -583,7 +583,7 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
 def _keeps_msk144_windows(self) -> bool:
     """MSK144 runs alongside FT8/FT4 here, so its panels stay open."""
     from ..decode import msk_alongside
-    from .ui import msk144_band_for
+    from .bands import msk144_band_for
     return bool(msk_alongside.enabled(self)
                 and msk144_band_for(getattr(self, "calling_freq_mhz", None)) is not None)
 
@@ -633,7 +633,7 @@ def apply_modes(self, modes, startup: bool = False) -> None:
 def _apply_band_and_blanker(self, mode: str) -> None:
     from .visualizer import _SETTINGS
     if hasattr(self, "_band_combo"):
-        from .ui import set_band_list
+        from .bands import set_band_list
         set_band_list(self, mode)
 
     combo = getattr(self, "nb_backend_combo", None)
@@ -700,7 +700,7 @@ def _update_rate_label(self) -> None:
 # ── Window ─────────────────────────────────────────────────────────────────
 
 def _build_window(self, view_action) -> None:
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
     from .visualizer import _SETTINGS
 
     win = _PanelWindow("WS Skim — FT8 Sync Map", view_action, self, "ft8_geometry")

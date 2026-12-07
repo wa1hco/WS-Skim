@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 
 def setup_usrp_window(self, view_action):
     """Build the USRP B210 interface panel window."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
     from ..visualizer import _SETTINGS
 
     win = _PanelWindow("WS Skim — USRP B210", view_action, self, 'usrp_geometry')

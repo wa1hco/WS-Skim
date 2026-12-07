@@ -30,7 +30,7 @@ _SDRC_MODE_CHOICES = (("single", "Single tuner"), ("dual", "Dual tuner"))
 
 def setup_sdrconnect_window(self, view_action):
     """Build the SDRplay (SDRconnect) source window: settings plus live status."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
     from ...sources.control.sdrconnect import _sdrconnect_settings
 
     win = _PanelWindow("WS Skim — SDRplay (SDRconnect)", view_action, self,

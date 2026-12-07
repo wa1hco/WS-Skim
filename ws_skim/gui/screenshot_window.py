@@ -43,7 +43,7 @@ def _screenshots_dir() -> Path:
 
 def setup_screenshot_window(self, view_action):
     """Build the Screenshot panel window and attach it to *self* (WSSkimVisualizer)."""
-    from .ui import _PanelWindow
+    from .panel_window import _PanelWindow
 
     win = _PanelWindow("WS Skim — Screenshots", view_action, self, 'screenshot_geometry')
     win.setMinimumSize(340, 500)

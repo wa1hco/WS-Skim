@@ -98,7 +98,7 @@ class _BlankerBar(QtWidgets.QWidget):
 
 def setup_iq_nb_window(self, view_action):
     """Build the IQ magnitude + noise blanker panel window."""
-    from ..ui import _PanelWindow
+    from ..panel_window import _PanelWindow
     from ..visualizer import _SETTINGS
 
     _FONT   = "monospace"

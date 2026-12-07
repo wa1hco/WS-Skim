@@ -61,7 +61,7 @@ def _make_panel():
     ``_PanelWindow`` lazily so this test can opt out cleanly if
     ``ws_skim.gui.ui`` has any import-time side effect we don't want
     to drag in."""
-    from ws_skim.gui.ui import _PanelWindow  # noqa: PLC0415
+    from ws_skim.gui.panel_window import _PanelWindow  # noqa: PLC0415
 
     parent = _StubParent()
     action = QtWidgets.QAction("test", _APP)
@@ -145,7 +145,7 @@ class TestPanelWindowMenuSync(unittest.TestCase):
         """If QSettings.setValue raises (disk full, permission),
         the window must still hide and the menu must still uncheck —
         the geometry-save is observability, not correctness."""
-        from ws_skim.gui.ui import _PanelWindow  # noqa: PLC0415
+        from ws_skim.gui.panel_window import _PanelWindow  # noqa: PLC0415
         action = QtWidgets.QAction("boom", _APP)
         action.setCheckable(True)
         action.setChecked(True)
