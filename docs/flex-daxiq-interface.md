@@ -92,7 +92,7 @@ and the [engine](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/engine.py):
   RF_frequency=` status lines. When the center moves (including when the radio
   reports a slightly different value than requested), it rebuilds the channelizer
   NCO with `offset = (calling_freq − pan_center) + 1500 Hz`
-  ([displays.py](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/displays.py),
+  ([displays.py](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/gui/displays.py),
   `_rebuild_channelizer_state` in engine.py).
 - A separate fix, v0.1.2-alpha ([CHANGELOG.md](https://github.com/wa1hco/WS-Skim/blob/main/CHANGELOG.md)):
   another client's DAX IQ stream broadcast silently hijacked WS Skim's stream

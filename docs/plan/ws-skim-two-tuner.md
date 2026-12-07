@@ -25,12 +25,12 @@ Baseline: `main` at 720d425 (v0.1.4-test.21, single-tuner SDRplay source).
 
 ## As built (test.22)
 
-- **`ws_skim/receivers.py`**: `SecondReceiver` is a bare `Engine`, a
+- **`ws_skim/sources/receivers.py`**: `SecondReceiver` is a bare `Engine`, a
   tuner-B `SDRconnectSource` and an `rx2-drain` thread.
   - The GUI sets `main._rx2_enabled` and `main._rx2_band_mhz`.
   - Twice a second the radio thread calls `reconcile()`, which starts,
     stops, retunes and mode-syncs receiver 2 from those two values.
-- **`ws_skim/rx2_controls.py`**: the toolbar's Tuner 2 checkbox and band
+- **`ws_skim/gui/rx2_controls.py`**: the toolbar's Tuner 2 checkbox and band
   pulldown.
   - QSettings keys: `rx2_enabled` and `rx2_dial_freq_mhz_<mode>`.
   - The default Tuner 2 band is the next band up from Tuner 1's.
@@ -71,7 +71,7 @@ Baseline: `main` at 720d425 (v0.1.4-test.21, single-tuner SDRplay source).
 
 ## 96 kHz per tuner (built in test.23)
 
-**Rule (`ws_skim/rates.py`):** a receiver runs at 96 kHz when MSK144 is
+**Rule (`ws_skim/sources/rates.py`):** a receiver runs at 96 kHz when MSK144 is
 off and its source is SDRconnect; otherwise at 48 kHz. MSK144's
 channelizer, TFMF and candidate-extract constants stay 48 kHz-only.
 

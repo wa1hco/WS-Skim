@@ -23,25 +23,25 @@ WS Skim solves this by continuously monitoring the IQ stream, detecting the char
 IQ Source (48 kHz complex, ±1.0)
         │
         ▼
-process_iq_data()           [processing.py]
+process_iq_data()           [ws_skim/processing.py]
 ├── Noise blanker           time-domain impulse rejection
 ├── Ring buffer             5-second circular IQ store
 ├── Channelizer             48 channels × 12 kHz (polyphase FIR)
 ├── Tone-pair detector      squared-domain FFT + 25th-pct baseline
-├── Detection threads ──►  extract_and_decode()  [detection.py]
+├── Detection threads ──►  extract_and_decode()  [ws_skim/decode/detection.py]
 │                               mix · decimate · SNR estimate
 │                               WAV write · jt9 · JSONL log
 └── Waterfall FFT           48 kHz spectrogram (overlap-add)
 
-WSSkimVisualizer            [visualizer.py]
-├── Engine (DSP state)      [engine.py]
+WSSkimVisualizer            [ws_skim/gui/visualizer.py]
+├── Engine (DSP state)      [ws_skim/engine.py]
 └── QMainWindow
-    ├── 100 ms display timer ──► update_displays()  [displays.py]
-    ├── Qt panels + sliders      [ui.py]
-    └── Background thread ──►   run_radio_source()  [runtime.py]
+    ├── 100 ms display timer ──► update_displays()  [ws_skim/gui/displays.py]
+    ├── Qt panels + sliders      [ws_skim/gui/ui.py, level_controls.py]
+    └── Background thread ──►   run_radio_source()  [ws_skim/runtime.py]
 ```
 
-The class design uses **method mixins**: `WSSkimVisualizer` inherits `Engine` and `QMainWindow`, then assigns module-level functions from `processing.py`, `runtime.py`, `displays.py`, and `ui.py` as class attributes. This keeps each concern in its own file without deep inheritance chains.
+The class design uses **method mixins**: `WSSkimVisualizer` inherits `Engine` and `QMainWindow`, then assigns module-level functions from `ws_skim/processing.py`, `ws_skim/runtime.py`, `ws_skim/gui/displays.py`, and `ws_skim/gui/ui.py` (and the modules split out of the GUI and runtime code: `ws_skim/gui/menus.py`, `ws_skim/gui/level_controls.py`, `ws_skim/gui/source_select.py`, `ws_skim/sources/control/`) as class attributes. This keeps each concern in its own file without deep inheritance chains.
 
 ---
 
@@ -52,9 +52,9 @@ The class design uses **method mixins**: `WSSkimVisualizer` inherits `Engine` an
 | Source               | File               | Library            | Default Freq | Notes                                       |
 | -------------------- | ------------------ | ------------------ | ------------ | ------------------------------------------- |
 | FlexRadio 6000 DAXIQ | `flexclient/`      | TCP/UDP custom     | 50.260 MHz   | VITA-49 timestamps; ±32768 ADC scale        |
-| Airspy HF+           | `airspy_source.py` | libairspyhf ctypes | 28.180 MHz   | 192–912 kHz hw rate; FIR decimate to 48 kHz |
-| NooElec NESDR Smart  | `rtlsdr_source.py` | librtlsdr ctypes   | 50.260 MHz   | 960 kHz → 48 kHz (20×); uint8 → ±1.0        |
-| WAV file             | `runtime.py`       | scipy              | —            | Hilbert transform for mono → complex        |
+| Airspy HF+           | `ws_skim/sources/airspy_source.py` | libairspyhf ctypes | 28.180 MHz   | 192–912 kHz hw rate; FIR decimate to 48 kHz |
+| NooElec NESDR Smart  | `ws_skim/sources/rtlsdr_source.py` | librtlsdr ctypes   | 50.260 MHz   | 960 kHz → 48 kHz (20×); uint8 → ±1.0        |
+| WAV file             | `ws_skim/sources/control/wav.py` | scipy              | —            | Hilbert transform for mono → complex        |
 
 All sources emit packets with `(samples: complex64, timestamp_int, timestamp_frac)`. WAV, Airspy, and RTL-SDR use picosecond-encoded wall-clock timestamps (`t = ts_int + ts_frac × 1e-12`). FlexRadio uses VITA-49 TSF (sample-count within second).
 
@@ -74,7 +74,7 @@ Pure-NumPy DSP state class. Allocates all persistent buffers at init:
 | `spectrogram_staging` | `(705, 2048)` float32 | Current 15-sec FFT accumulation |
 | `spectrogram_data`    | `(705, 2048)` float32 | Completed 15-sec snapshot       |
 
-### Channelizer (`radio_iq_gui/channelizer.py`)
+### Channelizer (`ws_skim/dsp/channelizer.py`)
 
 Polyphase-style filterbank splitting 48 kHz IQ into 48 × 1 kHz channels, each decimated 4× to 12 kHz: per-channel NCO mix, scipy low-pass FIR, decimation, then a per-channel high-pass at 12 kHz.
 
@@ -98,7 +98,7 @@ The **25th-percentile rolling baseline** (300-sample history ≈ 6.4 sec) mirror
 
 Edge channels (within ±4 of Nyquist) and DC channels (within ±3 of DC) are skipped to avoid filter rolloff and LO leakage false triggers.
 
-### Extract & Decode (`detection.py`)
+### Extract & Decode (`ws_skim/decode/detection.py`)
 
 Spawned as daemon threads on each detection trigger (semaphore caps at 4 concurrent `jt9` processes):
 
@@ -115,7 +115,7 @@ Spawned as daemon threads on each detection trigger (semaphore caps at 4 concurr
 10. Parse jt9 output; log to JSONL; save WAV; push to decode_queue
 ```
 
-### SNR Estimator (`detection.py: _estimate_snr_db`)
+### SNR Estimator (`ws_skim/decode/detection.py`: `_estimate_snr_db`)
 
 `jt9` cannot produce a valid SNR from a short burst WAV (it needs a full 15-second frame for its noise baseline). WS Skim estimates SNR using the 500 ms pre-detection segment as a noise-only reference:
 
@@ -130,7 +130,7 @@ SNR_dB = 10·log10(signal / (noise_per_bin × ref_bins))
          ref_bins = 2500 Hz / bin_width   ← WSJTX 2500 Hz BW convention
 ```
 
-### Displays (`displays.py`)
+### Displays (`ws_skim/gui/displays.py`)
 
 100 ms Qt timer drives all rendering. Reads shared NumPy buffers without locks (single writer, single reader at different rates). Key updates:
 
@@ -250,7 +250,7 @@ The strict-coherence ceiling is still conservative — it assumes uniform random
 
 ## Current Limitations
 
-**RTL-SDR gain calibration**: The 20 dB fixed manual gain is a starting point. The R820T2 accepts only discrete gain steps; the nearest step is applied silently. No UI control for gain adjustment — requires editing `runtime.py`.
+**RTL-SDR gain calibration**: The 20 dB fixed manual gain is a starting point. The R820T2 accepts only discrete gain steps; the nearest step is applied silently. No UI control for gain adjustment — requires editing `ws_skim/sources/rtlsdr_source.py`.
 
 **RTL-SDR kernel driver**: `dvb_usb_rtl28xxu` must be blacklisted manually before the device is accessible via librtlsdr. Not automated.
 

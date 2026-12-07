@@ -153,7 +153,7 @@ ML / clustering / classifier items added as #29–#39).
          ring, matching legacy. `test_engine_block_primary` still decodes through.
        - ✅ **SpectrogramBlock** (2026-11-24) — no new block: `DisplayBlock` is
          the spectrogram block. Legacy display stage + `DisplayBlock` share one
-         kernel (`ws_skim/waterfall.py`); fixed DisplayBlock's mean-vs-RMS window
+         kernel (`ws_skim/dsp/waterfall.py`); fixed DisplayBlock's mean-vs-RMS window
          gain (+1.8 dB). Parity test `tests/test_waterfall_shared.py`. Legacy-only
          still: gap-fill, real-time spectrogram, V waterfall, Band Activity tap.
        - ⬜ Delete `process_iq_data` wholesale — **only after bake-in + default-on**
@@ -259,8 +259,9 @@ wholesale; #13 (squared-FFT detector deletion), #14 (boundary-wipe plumbing).
 
 ### Engine split plan (from the 2026-11 code review)
 
-`Engine` is assembled from ~100 free functions taking `self` (runtime.py,
-ui.py, source_windows.py, displays.py, processing.py…) with ~185 attributes
+`Engine` is assembled from ~100 free functions taking `self` (`runtime.py`,
+`gui/ui.py` and the modules split from it, `gui/source_windows/`,
+`gui/displays.py`, `processing.py`…) with ~185 attributes
 set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
 — staged, each stage rides on a block/stage slice, no big-bang rewrite:
 
@@ -278,7 +279,7 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
    - Display stage (→ `DisplayBlock`): `_sbuf*`, `spec_staging*`,
      `spectrogram_data*`, `realtime_data*`, `_prev_*_idx`, `spec_boundary`, `_realtime_*`.
    - TFMF: `_tfmf_*`; FT8: `_ft8_*` (already mostly in `ft8_engine`).
-   - Sources (runtime.py / source_windows.py): `_wav_*`, `_flex_*`, `_usrp_*`,
+   - Sources (`sources/control/` / `gui/source_windows/`): `_wav_*`, `_flex_*`, `_usrp_*`,
      `_rtl_*`… → one object per source behind a `Source` protocol.
    - Reporting / UDP / spot bus → `ReporterBlock` side.
 2. **GUI by composition, not subclassing.** `WSSkimVisualizer` holds an
@@ -286,8 +287,9 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
    state through a snapshot API (`DisplayBlock.state_snapshot()` already models
    this) instead of reaching into engine arrays. Done after the display stage
    owns its state, so the move is mechanical.
-3. **Free functions become methods of their owner.** runtime.py source loops →
-   source objects; ui.py/source_windows.py → GUI class; processing.py → stage
+3. **Free functions become methods of their owner.** `sources/control/` receiver
+   loops → source objects; `gui/ui.py` / `gui/source_windows/` → GUI class;
+   `processing.py` → stage
    objects/blocks. Each move is covered by the component's own unit tests.
 4. Engine ends as a thin coordinator: source → pipeline → reporter, plus
    lifecycle (start/stop/source switch).
@@ -341,8 +343,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
        "Source reads two clocks").
     2. **WAV replay already runs 3 inconsistent time conventions:** display +
        decode-period assignment is 0-based file-relative (`_wav_time_cursor` from
-       0, [runtime.py:823](../ws_skim/runtime.py#L823),
-       [:971-974](../ws_skim/runtime.py#L971-L974)); the TFMF stamp is
+       0, [`sources/control/wav.py`](../ws_skim/sources/control/wav.py)); the TFMF stamp is
        *wall-clock-at-replay-start* (the `caaa7e8` `reset(wall=time.time())` fires
        for WAV too, [processing.py:1271-1273](../ws_skim/processing.py#L1271-L1273));
        and **neither recovers the capture's true recording UTC**. The sweep must
@@ -454,7 +455,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
 ## ⬜ Sensitivity
 
 20. ⬜ **Sensitivity Step 2** — frame-coherent integration in detection:
-    expose `msk144_spd.py`'s coherent-averaging core as a detection-mode
+    expose `ws_skim/decode/msk144_spd.py`'s coherent-averaging core as a detection-mode
     entry point (+3–7 dB)
 
 ## ⬜ Diagnostics & comparison
@@ -628,7 +629,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
       (replaces today's per-channel `pct25`).
     - Decode — `background_db(ch)` for the WSJT-style SNR reported in
       decode events. Replaces
-      [`_estimate_snr_db`](../ws_skim/detection.py)'s private
+      [`_estimate_snr_db`](../ws_skim/decode/detection.py)'s private
       median-of-out-of-band-bins computation.
     - DisplayBlock (`#10`) — heatmap normalisation
       (SNR-above-background instead of raw squared-FFT power).
@@ -722,7 +723,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     are filter length (more taps = sharper transition + more CPU)
     vs stopband attenuation depth + ripple amplitude (Parks-McClellan
     or Kaiser-window design with target stopband floor). Today's
-    prototype is in [channelizer.py](../ws_skim/channelizer.py);
+    prototype is in [channelizer.py](../ws_skim/dsp/channelizer.py);
     measure its actual stopband response first to set targets.
 
     Operationally this is lower priority than `#20` (sensitivity
@@ -814,12 +815,12 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     (`processing.py:2052`, `:2055`; V variants `:2062-2063`). The GUI
     thread paints from that same attribute via
     `self.spectrogram_img.setImage(self.spectrogram_data)`
-    (`displays.py:232-246`). pyqtgraph's ImageItem can hold a **zero-copy
+    (`ws_skim/gui/displays.py:232-246`). pyqtgraph's ImageItem can hold a **zero-copy
     raw C pointer** into the numpy buffer for deferred QImage rendering;
     if the worker thread replaces the Python array object while Qt is
     mid-paint, the old buffer is freed under Qt → dangling pointer →
     segfault on the paint event. This exact hazard is already documented
-    in `_reset_wav_timeline` (`runtime.py:741-744`), which deliberately
+    in `_reset_wav_timeline` (`ws_skim/sources/control/wav.py`), which deliberately
     fills in-place (`[:]`) to avoid it — `process_iq_data` does **not**.
 
     **Verified:** offscreen Qt (`QT_QPA_PLATFORM=offscreen`) never
@@ -842,7 +843,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
 
     **Precondition that exposed it 2026-05-30:** power outage left the
     Flex powered off; startup auto-restores the last source mode
-    (`ui.py:798`), `'radio'` → auto-select Flex → fails "No FlexRadio
+    (`ws_skim/gui/ui.py`), `'radio'` → auto-select Flex → fails "No FlexRadio
     found" → operator then opened a WAV, routing a fresh process straight
     into the WAV-paint path. Normally (Flex on) the restored source
     streams Flex and the WAV path isn't entered at startup.
@@ -897,7 +898,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     View-menu panel, 384 kHz IF unlock.
 
 45. ✅ **Cross-platform WSJT-X audio bridge (Windows/macOS via PortAudio)**
-    (2026-08-31). `AudioTransport` in `wsjtx_audio_export.py`: Linux keeps
+    (2026-08-31). `AudioTransport` in `ws_skim/wsjtx/wsjtx_audio_export.py`: Linux keeps
     PipeWire null-sink + paplay; Windows/macOS uses `PortAudioTransport` via
     `sounddevice` into VB-CABLE / VoiceMeeter / BlackHole. Device resolve:
     explicit arg → `MAP144_WSJTX_DEVICE_RFn` → `MAP144_WSJTX_DEVICE` (comma
@@ -1011,7 +1012,7 @@ feeds exactly once.
     2500 km). Grid resolution: message > live (PSKReporter) > static
     (ADIF/QRZ home), with recency + `/M`·`/R` rules and canonical position per
     call. Pure-layered: `geo.py` (math) ← `spot_bus.py` (ingest) ← panel (Qt). 49
-    geo/spot_bus tests. Files: `ws_skim/{geo,spot_bus,band_map_window}.py`.
+    geo/spot_bus tests. Files: `ws_skim/output/geo.py`, `ws_skim/output/spot_bus.py`, `ws_skim/gui/band_map_window.py`.
     See `project_band_map` memory.
 
     Band-Map backlog:

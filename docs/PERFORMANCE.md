@@ -10,16 +10,16 @@ repository and name their source. Anything not recorded there is marked
 - **Detection and fallback:** at start-up WS Skim probes the GPU; if CuPy is missing or the GPU or driver is unusable, it logs the reason and uses the CPU (NumPy/SciPy) path. Nothing for you to set.
 - **Memory:** the GPU memory pool is capped at the smaller of half the card's memory and 4 GiB.
 - **Installing:** the Linux installer adds CuPy when it detects an NVIDIA display GPU. The Windows installer has no GPU step.
-- **Parity tests:** `tests/test_tfmf_gpu_cpu_parity.py` compares GPU and CPU results (2 Hz, 5 ms, 0.5 dB tolerances). It is skipped on machines without a GPU.
+- **Parity tests:** an automated test compares the GPU and CPU results (2 Hz, 5 ms, 0.5 dB tolerances). It is skipped on machines without a GPU.
 - **Recorded figures** (code comments and a commit message, not re-measured here): the surface takes about 10 ms on a GPU against 4–7 s on the CPU.
-- **Not done:** keeping IQ resident on the GPU across blocks, and using the GPU to drive decodes (`docs/TODO.md`, R4.3).
+- **Not done:** keeping IQ resident on the GPU across blocks, and using the GPU to drive decodes.
 
 ## CPU
 - **numba kernels:** the channelizer and the MSK144 sync correlator are compiled once and cached. For MSK144 alongside FT8/FT4 they are warmed before the first live block (about 1.5 s per the code comment).
 - **Batching:** the MSK144 slice feeds its engine 4800 samples (0.1 s) at a time, about ten channelizer calls a second. The test.50 release notes say this cut the detector's CPU to about a third; no measurement is kept in the repository.
 - **Queues:** the MSK144 alongside queue holds 20 s of IQ, so a start-up or band-change stall no longer drops audio.
 - **Threads:** jt9 runs as separate programs, up to 4 at once, with a lower depth when more than 8 FT8/FT4 sections are busy; each RSPduo tuner and the MSK144 slice run on their own threads.
-- **Block pipeline:** a newer MSK144 pipeline is built from blocks joined by bounded queues. It is off by default behind a Diagnostics switch; its recorded CPU was 0.86 of the old decoder's in one test (`docs/TODO.md`).
+- **Block pipeline:** a newer MSK144 pipeline is built from blocks joined by bounded queues. It is off by default behind a Diagnostics switch; its recorded CPU was 0.86 of the old decoder's in one test.
 - **Section filtering:** on 40 recorded 40 m periods, jt9 sections per period fell from 11.7 to 4.9 and decodes rose from 1982 to 2129 (test.11 notes).
 
 ## Only when needed

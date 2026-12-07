@@ -105,7 +105,7 @@ ws_skim/router/
   wideband_iq.py  # MAP65/QMAP TIMF2
   engine.py       # lifecycle
   gui.py          # thin Qt UI
-ws_skim/wsjtx_audio_export.py   # DSP + PipeWire / PortAudio transports
+ws_skim/wsjtx/wsjtx_audio_export.py   # DSP + PipeWire / PortAudio transports
 ws_skim/data/wsjtx_frequencies.json
 router_app.py
 scripts/run-router.sh / scripts/windows/run-router.bat

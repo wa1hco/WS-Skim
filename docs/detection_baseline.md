@@ -111,11 +111,11 @@ upstream radio behaviour aside.
 
 | Stage | File | Filter | Phase behaviour |
 |---|---|---|---|
-| Source decimation (SDR → 48 kHz) | `airspy_source.py:121` | 15-tap `firwin` LP via `lfilter` | **Linear phase** |
-| Channelizer LP (anti-alias before 48→12 kHz) | `channelizer.py:142` | 23-tap `firwin` LP at 2700 Hz | **Linear phase** |
-| Channelizer HP (per-channel 300 Hz DC reject) | `channelizer.py:152` | 15-tap `firwin` HP at 300 Hz | **Linear phase** |
-| `scipy.signal.decimate` (48→12 kHz for jt9 input) | `detection.py:661` | IIR (Chebyshev I, 8th-order), `zero_phase=False` | **Nonlinear phase** — but cutoff is ~4800 Hz, *above* the 300–2700 Hz signal band |
-| SPD audio BPF (300–2700 Hz on complex baseband) | `detection.py:269` | 129-tap `firwin` LP via `filtfilt` | **Zero phase** |
+| Source decimation (SDR → 48 kHz) | `ws_skim/sources/airspy_source.py:121` | 15-tap `firwin` LP via `lfilter` | **Linear phase** |
+| Channelizer LP (anti-alias before 48→12 kHz) | `ws_skim/dsp/channelizer.py:142` | 23-tap `firwin` LP at 2700 Hz | **Linear phase** |
+| Channelizer HP (per-channel 300 Hz DC reject) | `ws_skim/dsp/channelizer.py:152` | 15-tap `firwin` HP at 300 Hz | **Linear phase** |
+| `scipy.signal.decimate` (48→12 kHz for jt9 input) | `ws_skim/decode/detection.py:661` | IIR (Chebyshev I, 8th-order), `zero_phase=False` | **Nonlinear phase** — but cutoff is ~4800 Hz, *above* the 300–2700 Hz signal band |
+| SPD audio BPF (300–2700 Hz on complex baseband) | `ws_skim/decode/detection.py:269` | 129-tap `firwin` LP via `filtfilt` | **Zero phase** |
 
 Definitions:
 - **Linear phase** — constant group delay across the band; introduces a

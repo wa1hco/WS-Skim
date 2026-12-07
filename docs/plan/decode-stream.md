@@ -15,8 +15,8 @@ period) and can be much closer to real time than today's batched
 spot networks. UDP, including WSJT-X UDP, is not the wide-area
 protocol: it is local, unauthenticated, and unencrypted.
 
-Related: local UDP export in `ws_skim/reporting.py` and
-`ws_skim/wsjtx_udp.py`; [docs/plan/ft8-ft4-wims-udp.md](ft8-ft4-wims-udp.md);
+Related: local UDP export in `ws_skim/output/reporting.py` and
+`ws_skim/wsjtx/wsjtx_udp.py`; [docs/plan/ft8-ft4-wims-udp.md](ft8-ft4-wims-udp.md);
 [docs/plan/installer-and-release.md](installer-and-release.md).
 
 ## Current code (facts to build on)
@@ -589,7 +589,7 @@ variables, or `python -m` for Jeff to remember.
    the HTTPS history stub for reconnect catch-up.
 4. WebSocket subscribe, convert to local WSJT-X UDP with remote
    instance ids, using the existing builders in
-   `ws_skim/wsjtx_udp.py`.
+   `ws_skim/wsjtx/wsjtx_udp.py`.
 5. GUI settings and connection status (phases 3–4 can be exercised
    in tests without the GUI).
 6. Contest / local-only toggle, reconnect with backoff, and the

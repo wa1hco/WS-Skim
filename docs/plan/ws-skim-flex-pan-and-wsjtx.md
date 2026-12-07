@@ -1,6 +1,6 @@
 # WS Skim on the Flex: own panadapter, own slice, Skim WSJT-X
 
-Status: Stage 1 built (flexclient/owned_pan.py, ws_skim/flex_pan.py; option in View → Flex Radio, default off).  Stage 2 checks done Nov 23 (below).  Stage 3 built and shipped (ws_skim/skim_wsjtx.py, skim_link.py, click_to_work.py; Set up WSJT-X button; roster double-click) in test.25 to test.28, and in use since. Since then: the own-panadapter option moved to an Experimental group (test.30) and same-band click-to-work through the operator's own WSJT-X became the normal path; the slice's AGC-off receive level (test.48) and the Pref home dial with slice keeper (test.49) were added. See [../flexradio-setup.md](../flexradio-setup.md).
+Status: Stage 1 built (flexclient/owned_pan.py, ws_skim/sources/flex_pan.py; option in View → Flex Radio, default off).  Stage 2 checks done Nov 23 (below).  Stage 3 built and shipped (ws_skim/wsjtx/skim_wsjtx.py, ws_skim/wsjtx/skim_link.py, ws_skim/wsjtx/click_to_work.py; Set up WSJT-X button; roster double-click) in test.25 to test.28, and in use since. Since then: the own-panadapter option moved to an Experimental group (test.30) and same-band click-to-work through the operator's own WSJT-X became the normal path; the slice's AGC-off receive level (test.48) and the Pref home dial with slice keeper (test.49) were added. See [../flexradio-setup.md](../flexradio-setup.md).
 Live check on the 8600, Nov 22: own pan 0x40000001 + muted slice, DAX IQ ch 2, 96,000 samples/s (48,004 after switching to 48 kHz), centre 7.06235 confirmed by the radio, 52 FT8 and 6 FT4 decodes from one 15 s capture, dragged pan steered back, 20 m and back, crash leftover removed at the next start, radio left with only the operator's pan and stream.
 
 ## The scenario
@@ -197,7 +197,7 @@ check created was ever changed or removed.
 Jeff, Nov 24: "Open during skim, op shrinks hides window but skim restores
 when contact mode"; Skim's WSJT-X is "less important".
 
-- `ws_skim/skim_session.py`: the Flex window's 2 s timer calls
+- `ws_skim/wsjtx/skim_session.py`: the Flex window's 2 s timer calls
   `click_to_work.session_tick` → `SkimSession.tick`.  Once per session,
   when the own pan is up on the slice letter Set up WSJT-X recorded and
   the new setting **Start WSJT-X for WS Skim with WS Skim** (default on)

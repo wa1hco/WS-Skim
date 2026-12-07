@@ -132,7 +132,7 @@ See also [windows.md](windows.md) and [../router.md](../router.md).
 ## Shared look with WS Hub
 
 The main status window follows the WS Hub launcher (colours, type and
-sizes live in ``ws_skim/ws_style.py``). The roster page keeps a copy of
+sizes live in ``ws_skim/gui/ws_style.py``). The roster page keeps a copy of
 Hub's console stylesheet in ``ws_skim/roster/static/wims.css``. To check
 those against a Hub checkout, or to refresh the stylesheet copy (the
 Skim-only appendix is kept):
