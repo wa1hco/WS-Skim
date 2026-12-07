@@ -752,10 +752,6 @@ class SDRconnectSource:
         self._launch_finished = True
         return self._record_proc(proc, None)
 
-    def _stop_launched(self):
-        """Intentionally does nothing: SDRconnect is left running."""
-        self._proc = None
-
     # ── Worker ────────────────────────────────────────────────────────────
 
     def _run(self):

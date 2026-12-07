@@ -96,12 +96,6 @@ HUB_CONSOLE_CSS = "src/wims/server/static/wims.css"
 SKIM_CONSOLE_CSS = "ws_skim/roster/static/wims.css"
 
 
-def font_css() -> str:
-    """CSS ``font-family`` list matching :data:`FONT_FAMILIES`."""
-    quoted = ", ".join(f'"{name}"' for name in FONT_FAMILIES)
-    return quoted + ", sans-serif"
-
-
 def resolved_family() -> str:
     """First family from :data:`FONT_FAMILIES` that Qt has, else the last."""
     try:

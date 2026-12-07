@@ -796,13 +796,6 @@ class Engine:
         log.info("Engine: block pipeline %s by operator", "ON" if enabled else "OFF")
 
     # ── BlockPipeline compatibility shims (Engine split, docs/TODO.md) ──────
-    def _ensure_block_runtime(self) -> None:
-        """Start the block-primary graph if needed (see BlockPipeline.ensure)."""
-        self.block_pipeline.ensure(self)
-
-    def _block_pump_iq(self, iq_samples: np.ndarray) -> None:
-        """Push one chunk of IQ into the block runtime (BlockPipeline.pump)."""
-        self.block_pipeline.pump(self, iq_samples)
 
     def _stop_block_runtime(self, timeout_s: float = 2.0) -> None:
         """Tear down the block runtime if running.  Idempotent."""

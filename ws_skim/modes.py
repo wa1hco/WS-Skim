@@ -151,7 +151,3 @@ def get(name: str) -> ModeSpec:
 
 def jt9_flag(name: str) -> str:
     return get(name).jt9_flag
-
-
-def averaging_modes() -> list[str]:
-    return [m.name for m in MODES.values() if m.can_average]

@@ -237,33 +237,6 @@ def standard_dials(mode: str | None = None, band: str | None = None) -> list[int
     return out
 
 
-def primary_dial(mode: str, band: str) -> int | None:
-    """The usual calling/dial frequency for this band and mode.
-
-    Prefers the entry whose label is exactly the mode name (``FT8``,
-    ``MSK144``), so ``MSK144 low`` or ``FT8 DX`` stay alternates.  Falls
-    back to the first listed dial if no exact label matches.
-    """
-    want = mode_name(mode)
-    exact = None
-    first = None
-    for ent in _frequency_entries():
-        if str(ent.get("mode") or "").upper() != want:
-            continue
-        if str(ent.get("band") or "") != band:
-            continue
-        mhz = ent.get("dial_mhz")
-        if mhz is None:
-            continue
-        hz = int(round(float(mhz) * 1_000_000))
-        if first is None:
-            first = hz
-        if str(ent.get("label") or "").strip() == want:
-            exact = hz
-            break
-    return exact if exact is not None else first
-
-
 def region_name(dial_hz: int | float) -> str:
     """A region's short name: its dial's kHz within the band.
 
@@ -780,8 +753,3 @@ def parse(data: bytes) -> dict | None:
     except ValueError:
         pass
     return msg
-
-
-def software_id() -> tuple[str, str]:
-    """``(version, revision)`` for Heartbeat, from the package."""
-    return _version_and_revision(None, None)

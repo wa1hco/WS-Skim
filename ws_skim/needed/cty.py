@@ -179,11 +179,6 @@ def norm_cont(value) -> str | None:
     return None
 
 
-def match_text(call: str | None) -> str:
-    """Call body used for a prefix match. Same rules as ``location_body``."""
-    return location_body(call)
-
-
 def _parse_token(token: str) -> _Raw | None:
     text = token.strip().upper().rstrip(";")
     if not text:

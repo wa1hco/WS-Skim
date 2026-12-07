@@ -1752,7 +1752,6 @@ def on_usrp_antenna_changed(self, text):
     reset_detection_baseline(self)
 
 
-
 def on_usrp_antenna_ch1_changed(self, text):
     from .visualizer import _SETTINGS
     from .processing  import reset_detection_baseline
@@ -2401,7 +2400,6 @@ def _update_iq_nb_window(self):
         self._nb_hot_val.setText(f"{hot}/{NB_FFT_SIZE}")
 
 
-
 def _update_flex_window(self, sig_str, noise_str, rate_str, drops_str):
     rc   = getattr(self, 'radio_client', None)
     tcp  = rc._tcp       if rc else None
@@ -2634,11 +2632,6 @@ def _update_usrp_window(self, sig_str, noise_str, rate_str, drops_str):
 
     _setlbl(self, '_usrp_rate_val', rate_str)
 
-    def _rms_to_dbfs_str(rms):
-        if rms is None or rms < 1e-10:
-            return "—"
-        return f"{20.0 * np.log10(rms):.1f} dBFS"
-
     # Signal: use recv-loop RMS directly — reliable regardless of whether
     # process_iq_data is consuming the queue.
     # Noise floor: per-channel, now that Linrad/NR0V maintain independent
@@ -2676,14 +2669,14 @@ def _update_usrp_window(self, sig_str, noise_str, rate_str, drops_str):
             if hasattr(self, '_usrp_gain_label'):
                 self._usrp_gain_label.setText(f"{actual0:.1f} dB")
         except Exception:
-            log.debug('%s: ignored error', '_rms_to_dbfs_str', exc_info=True)
+            log.debug('%s: ignored error', '_update_usrp_window', exc_info=True)
         try:
             if getattr(uc, 'dual_channel', False):
                 actual1 = uc._usrp.get_rx_gain(1)
                 if hasattr(self, '_usrp_gain_label_ch1'):
                     self._usrp_gain_label_ch1.setText(f"{actual1:.1f} dB")
         except Exception:
-            log.debug('%s: ignored error', '_rms_to_dbfs_str', exc_info=True)
+            log.debug('%s: ignored error', '_update_usrp_window', exc_info=True)
 
     # Query hardware info once after hardware opens
     if (uc is not None and getattr(uc, '_usrp', None) is not None

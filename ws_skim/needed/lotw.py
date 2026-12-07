@@ -249,17 +249,6 @@ def current() -> LotwIndex:
         return idx
 
 
-def status_public() -> dict:
-    """Setup sentence. The path stays off this dict; the sentence is the source."""
-    idx = current()
-    return {
-        "line": idx.line,
-        "found": bool(idx.found and not idx.problem),
-        "updated": idx.updated,
-        "count": idx.count,
-    }
-
-
 def row_epoch(row: dict) -> float | None:
     """UTC epoch from ``QSO_DATE`` + ``TIME_ON``, else a ``YYYY-MM-DD HH:MM:SS`` timestamp."""
     _text, epoch = qso_time({

@@ -21,10 +21,6 @@ log = logging.getLogger(__name__)
 SETTING_KEY = "flex_own_pan"
 
 
-def own_pan_enabled(eng) -> bool:
-    return bool(getattr(eng, "_flex_own_pan", False))
-
-
 def band_dials_mhz(eng) -> tuple[float, list[float]]:
     """(primary dial, every dial to keep inside the pan) for ``eng``'s band."""
     from .ui import BANDS_BY_MODE

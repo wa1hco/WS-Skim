@@ -30,7 +30,6 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-import numpy as np
 import pyqtgraph as pg
 
 from .plot_style import style_plot
@@ -133,16 +132,6 @@ _COPATH_COLORS = ["#e6194B", "#3cb44b", "#f58231", "#4363d8", "#911eb4",
                   "#000075", "#f032e6"]
 _FRAME_DAMP_S = 20.0        # re-fit the frame at most this often
 _REFRAME_MARGIN = 1.5       # also re-fit if activity drifts this far (deg) outside
-
-
-def _project(latlons, lat0):
-    """Project a list of (lat, lon) to (xs, ys) arrays with cos(lat0) aspect."""
-    if not latlons:
-        return np.array([]), np.array([])
-    lats = np.array([p[0] for p in latlons], dtype=float)
-    lons = np.array([p[1] for p in latlons], dtype=float)
-    xs, ys = geo.project_equirect(lats, lons, lat0)
-    return np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
 
 
 def setup_band_map_window(self, view_action):

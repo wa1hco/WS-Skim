@@ -141,11 +141,6 @@ def screenshots_dir() -> Path:
     return recordings_dir() / "screenshots"
 
 
-def recordings_notice() -> str | None:
-    """One-time status-bar text, or None if there is nothing to show."""
-    return _recordings_notice
-
-
 def take_recordings_notice() -> str | None:
     """Return and clear the one-time recordings notice."""
     global _recordings_notice

@@ -320,18 +320,6 @@ def _stop_rtlsdr_source(self):
     self._rtlsdr_started = False
 
 
-
-def _kiwi_settings():
-    """KiwiSDR host settings from QSettings, with defaults."""
-    plan = _load_kiwi_plan(None)
-    return {
-        'host': plan.host,
-        'port': plan.port,
-        'password': plan.password,
-        'tlimit_password': plan.tlimit_password,
-    }
-
-
 def _load_kiwi_plan(self):
     """Load the saved KiwiSDR slot plan, creating one if needed."""
     import json

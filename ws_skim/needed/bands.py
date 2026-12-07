@@ -49,13 +49,3 @@ def band_label_mhz(mhz: float) -> str:
 
 def band_label_khz(khz: float) -> str:
     return band_label(int(round(float(khz) * 1_000)))
-
-
-def format_band(label: str) -> str:
-    """Operator-facing band: 6m→6M, 2m→2M, 1.25m→1.25M. 70cm unchanged."""
-    s = (label or "").strip()
-    if s.endswith("cm"):
-        return s
-    if s.endswith("m") and s[:-1]:
-        return s[:-1] + "M"
-    return s

@@ -235,37 +235,8 @@ def make_channelizer_state(
 
 # -- Helpers -------------------------------------------------------------------
 
-def _c64(re: np.ndarray, im: np.ndarray) -> np.ndarray:
-    """Pack float32 re/im arrays into complex64 without a float64 intermediate.
-
-    ``re + 1j * im`` promotes float32 to complex128 because Python's ``1j``
-    is float64-class.  Assigning to pre-allocated .real/.imag views stays in
-    float32 throughout.
-    """
-    out = np.empty(re.shape, dtype=np.complex64)
-    out.real[:] = re
-    out.imag[:] = im
-    return out
-
 
 # -- Vectorized FIR helper -----------------------------------------------------
-
-@numba.njit(parallel=True, cache=True)
-def _nb_fir_2d(b_rev: np.ndarray, x_ext: np.ndarray, y: np.ndarray) -> None:
-    """Numba JIT kernel: y[k,n] = sum_j b_rev[j] * x_ext[k, n+j].
-
-    Parallelises over the channel axis (k).  Stays in float32 throughout.
-    cache=True: compiled on first call, reused across restarts.
-    """
-    ntaps = b_rev.shape[0]
-    n_ch  = x_ext.shape[0]
-    N     = y.shape[1]
-    for k in numba.prange(n_ch):
-        for n in range(N):
-            acc = np.float32(0.0)
-            for j in range(ntaps):
-                acc += b_rev[j] * x_ext[k, n + j]
-            y[k, n] = acc
 
 
 @numba.njit(parallel=True, cache=True)
@@ -301,29 +272,6 @@ def _fir_filt_2d_c64(b: np.ndarray, x: np.ndarray, zi: np.ndarray):
     with PARALLEL_KERNEL_LOCK:
         _nb_fir_2d_c64(b_rev, x_ext, y)
     new_zi  = x_ext[:, -(ntaps - 1):].copy()
-    return y, new_zi
-
-
-def _fir_filt_2d(b: np.ndarray, x: np.ndarray, zi: np.ndarray):
-    """FIR filter x (n_ch, N) along axis=1, returning (y, new_zi).
-
-    Delegates to _nb_fir_2d (Numba parallel JIT, ~3× faster than the
-    previous as_strided + matmul path).
-
-      y[k, n] = sum_{j=0}^{ntaps-1}  b_rev[j] * x_ext[k, n+j]
-
-    b, x, and zi must all be the same real float dtype (float32).
-
-    zi shape: (n_ch, ntaps-1).
-    """
-    ntaps   = len(b)
-    n_ch, N = x.shape
-    x_ext   = np.concatenate([zi, x], axis=1)          # (n_ch, ntaps-1+N)
-    b_rev   = np.ascontiguousarray(b[::-1])             # contiguous reversed taps
-    y       = np.empty((n_ch, N), dtype=np.float32)
-    with PARALLEL_KERNEL_LOCK:
-        _nb_fir_2d(b_rev, x_ext, y)
-    new_zi  = x_ext[:, -(ntaps - 1):].copy()           # (n_ch, ntaps-1)
     return y, new_zi
 
 

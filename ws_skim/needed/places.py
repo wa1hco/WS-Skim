@@ -140,22 +140,7 @@ def canonical_place(value: str | None) -> str | None:
     return _BY_NAME.get(token)
 
 
-def is_us_state(abbr: str | None) -> bool:
-    return bool(abbr) and abbr in US_STATES
-
-
 def place_name(abbr: str | None) -> str:
     if not abbr:
         return ""
     return US_STATES.get(abbr) or DC.get(abbr) or CA_PROVINCES.get(abbr) or abbr
-
-
-def place_word(abbr: str | None) -> str:
-    """Plain word for a sentence: state, district, province, or territory."""
-    if abbr in TERRITORIES:
-        return "territory"
-    if abbr in CA_PROVINCES:
-        return "province"
-    if abbr == "DC":
-        return "district"
-    return "state"

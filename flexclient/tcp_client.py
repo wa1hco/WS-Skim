@@ -72,8 +72,6 @@ disconnect()               Stop recv loop; close socket.
 send_command(cmd, timeout) Send sequenced command; block for response.
 get_local_ip()             Return local IP of the TCP socket (used as the
                            ``ip=`` argument to ``stream create daxiq``).
-set_status_callback(cb)    Register callable ``(line: str) -> None`` for
-                           unsolicited status lines.
 get_gui_clients()          Return list of GUI client metadata dicts.
 get_gui_client_ids()       Return list of GUI client UUID strings.
 refresh_client_list()      Send ``client list``; parse and ingest all entries;
@@ -82,7 +80,6 @@ refresh_client_list()      Send ``client list``; parse and ingest all entries;
 
 import socket
 import threading
-from typing import Callable
 
 from .common import _format_status_detail, _maybe_log_unmapped_status_code, log
 from .models import FlexRadio
@@ -125,10 +122,6 @@ class FlexTCPClient:
         self._running = False
         if self._sock:
             self._sock.close()
-
-    def set_status_callback(self, cb: Callable[[str], None]):
-        """Register callback for unsolicited status messages from the radio."""
-        self._status_cb = cb
 
     def get_gui_clients(self) -> list[dict]:
         """Return GUI clients observed from status lines."""
@@ -309,4 +302,3 @@ class FlexTCPClient:
         }
         with self._lock:
             self._gui_clients[client_id] = entry
-

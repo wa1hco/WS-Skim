@@ -64,13 +64,6 @@ Status bar and labels
     - Status bar shows sample rate, FFT size, min/max/mean power, and (when
       available) VITA-49 packet count and loss percentage read from the radio
       client's ``_vita`` tracker.
-
-Helper
-------
-_format_bandwidth_hz(bandwidth_hz)
-    Converts a raw Hz value to a rounded kHz string (e.g. ``"48 kHz"``).
-    Returns ``None`` for invalid or non-positive inputs so callers can omit
-    the bandwidth field gracefully.
 """
 
 import datetime
@@ -101,18 +94,6 @@ def _align_msk144_message(msg: str) -> str:
         return msg               # CQ / short messages — leave as-is
     w1, w2, rest = parts
     return w1.ljust(_MSG_COL_WIDTH) + w2.ljust(_MSG_COL_WIDTH) + rest
-
-
-def _format_bandwidth_hz(bandwidth_hz):
-    if bandwidth_hz is None:
-        return None
-    try:
-        bw = float(bandwidth_hz)
-    except (TypeError, ValueError):
-        return None
-    if bw <= 0:
-        return None
-    return f"{int(round(bw / 1e3))} kHz"
 
 
 # Epoch-samples that span the full hue wheel.  The parabolic sub-stride epoch
@@ -179,7 +160,6 @@ def _usrp_startup_status(self):
     if (phase == 'waiting_iq' and el > 20.0) or (phase == 'opening' and el > 30.0):
         msg += "   ⚠ USB link slow — check hub/power"
     return msg
-
 
 
 def _handle_decoded(self, result: dict, calling_mhz: float) -> None:

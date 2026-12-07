@@ -126,14 +126,6 @@ def operating_checklist() -> dict:
     return colors_to_checklist(DEFAULT_COLOR_CATEGORIES)
 
 
-def default_checklist() -> dict:
-    """DXCC overall starts on (Hub's empty checklist). Prefer operating_checklist()."""
-    out = {}
-    for kind in KIND_ORDER:
-        out[kind] = {"enabled": kind == "dxcc" and kind_available(kind), "scope": "overall"}
-    return out
-
-
 def normalize_checklist(raw) -> dict:
     base = operating_checklist()
     if raw is None:

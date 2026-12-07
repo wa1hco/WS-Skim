@@ -1218,66 +1218,6 @@ class SDRAngelSource:
             logger.warning("[sdrangel] load_preset '%s/%s' failed: %s", group, description, exc)
             return False
 
-    @staticmethod
-    def _sdrangel_conf_path() -> str | None:
-        """Path to SDRangel's live Qt settings file, or None if not found."""
-        return _sdrangel_conf_live_path()
-
-    @staticmethod
-    def _layout_backup_path() -> str:
-        """Path where MAP144 keeps its backup of the SDRangel Qt settings file."""
-        cfg_dir = _ws_skim_config_dir()
-        cfg_dir.mkdir(parents=True, exist_ok=True)
-        return str(cfg_dir / 'sdrangel_layout.conf')
-
-    def save_configuration(self) -> bool:
-        """Copy SDRangel's Qt settings file to a MAP144-owned backup.
-
-        SDRangel writes its full state (window geometry, channel configs, presets)
-        to ~/.config/f4exb/SDRangel.conf when it exits.  We copy that file so it
-        can be restored before the next launch, preserving the user's layout.
-        Call this when the user clicks 'Save SDRangel Layout'.
-        """
-        src = self._sdrangel_conf_path()
-        if src is None:
-            logger.warning("[sdrangel] save_configuration: SDRangel.conf not found "
-                           "(checked snap and ~/.config paths)")
-            return False
-        dst = self._layout_backup_path()
-        try:
-            shutil.copy2(src, dst)
-            logger.info("[sdrangel] Configuration saved: %s → %s", src, dst)
-            return True
-        except Exception as exc:
-            logger.warning("[sdrangel] save_configuration failed: %s", exc)
-            return False
-
-    def restore_configuration(self) -> bool:
-        """Copy the MAP144 backup back to SDRangel's Qt settings path.
-
-        The module-level _restore_sdrangel_layout() is called automatically
-        before every SDRangel launch.  This method is kept for completeness.
-        Returns True if the backup existed and was copied; False if no backup.
-        """
-        import os
-        if not os.path.isfile(self._layout_backup_path()):
-            return False
-        _restore_sdrangel_layout()
-        return True
-
-    def export_preset_to_file(self, group: str, description: str, file_path: str) -> bool:
-        """Export a named preset from SDRangel to a local file. Returns True on success."""
-        try:
-            self._rest_get_body("/sdrangel/preset/file", {
-                "filePath": file_path,
-                "preset": {"group": group, "description": description, "type": "R"},
-            })
-            logger.info("[sdrangel] Exported preset '%s/%s' → %s", group, description, file_path)
-            return True
-        except Exception as exc:
-            logger.warning("[sdrangel] export_preset_to_file failed: %s", exc)
-            return False
-
     def import_preset_from_file(self, file_path: str) -> bool:
         """Import a preset from a local file into SDRangel's preset list. Returns True on success."""
         try:
@@ -1295,16 +1235,6 @@ class SDRAngelSource:
 
     def _rest_get(self, path: str) -> dict:
         with urllib.request.urlopen(self._rest_url(path), timeout=5.0) as r:
-            return json.loads(r.read())
-
-    def _rest_get_body(self, path: str, data: dict) -> dict:
-        """GET with a request body — non-standard but required by SDRangel preset export."""
-        body = json.dumps(data).encode()
-        req  = urllib.request.Request(
-            self._rest_url(path), data=body, method='GET',
-            headers={'Content-Type': 'application/json'},
-        )
-        with urllib.request.urlopen(req, timeout=5.0) as r:
             return json.loads(r.read())
 
     @staticmethod

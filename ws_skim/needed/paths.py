@@ -68,7 +68,3 @@ def wrig_instance_dirs(home: Path | None = None) -> list[Path]:
         return sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name.lower())
     except OSError:
         return []
-
-
-def shipped_cty_dat() -> Path:
-    return Path(__file__).resolve().parents[1] / "data" / "cty.dat"

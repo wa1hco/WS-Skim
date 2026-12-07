@@ -16,7 +16,7 @@
 
 This file serves two purposes:
 
-1. **Backwards-compatibility import shim** — ``from flexclient.core import *``
+1. **Backwards-compatibility import shim** — ``from flexclient import *``
    pulls every public symbol from the ``flexclient`` package into this
    module's namespace.  Any code that previously imported from the old
    top-level ``flex_client`` module continues to work without changes.
@@ -48,7 +48,7 @@ and the stream ID.  At exit, total packets, samples, and drop count are logged.
 import argparse
 import time
 
-from flexclient.core import *
+from flexclient import *  # noqa: F403
 from flexclient.common import log
 
 

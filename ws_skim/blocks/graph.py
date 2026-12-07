@@ -36,7 +36,6 @@ import logging
 
 from .block import Block
 from .stream import (
-    CoherentPair,
     Stream,
     make_event_stream,
     make_sample_stream,
@@ -160,45 +159,6 @@ class Runtime:
             stream.capacity, stream.on_full, stream.kind,
         )
         return stream
-
-    def connect_pair(
-        self,
-        src: Block,
-        src_port_h: str,
-        src_port_v: str,
-        dst: Block,
-        dst_port_h: str,
-        dst_port_v: str,
-        *,
-        queue_depth_seconds: float = 1.0,
-        sample_rate_hz: int = 48_000,
-        n_samples_per_record: int = 1024,
-    ) -> CoherentPair:
-        """Wire a coherent H/V pair end-to-end.  See §3.2 / §6.1.
-
-        The two streams are constructed with equal capacity and
-        ``POLICY_BLOCK`` as required by :class:`CoherentPair`.  The
-        producing block is responsible for using
-        :meth:`CoherentPair.put` to admit records (so the sample-alignment
-        check fires); the consuming block reads each underlying stream
-        independently.
-        """
-        s_h = self.connect(
-            src, src_port_h, dst, dst_port_h,
-            queue_depth_seconds=queue_depth_seconds,
-            sample_rate_hz=sample_rate_hz,
-            n_samples_per_record=n_samples_per_record,
-            on_full=Stream.POLICY_BLOCK,
-        )
-        s_v = self.connect(
-            src, src_port_v, dst, dst_port_v,
-            queue_depth_seconds=queue_depth_seconds,
-            sample_rate_hz=sample_rate_hz,
-            n_samples_per_record=n_samples_per_record,
-            on_full=Stream.POLICY_BLOCK,
-        )
-        pair_name = f"pair:{src.name}->{dst.name}"
-        return CoherentPair(name=pair_name, stream_h=s_h, stream_v=s_v)
 
     # --- Lifecycle ----------------------------------------------------
 

@@ -145,31 +145,3 @@ def channel_summary_lines(
 
 
 # --- Decode / logging (IF to dial) -- not part of channelizer geometry ---
-
-
-def logging_dial_offset_khz_from_if_offset(if_offset_hz: float) -> float:
-    """kHz dial offset from pan centre for logging, given IF offset (decoder 1500 Hz ref)."""
-    return (if_offset_hz - JT9_AUDIO_CENTER_HZ) / 1000.0
-
-
-def logging_dial_mhz(
-    pan_center_mhz: float,
-    ch_k: int,
-    channel_offset_hz: float = CHANNEL_OFFSET_HZ,
-) -> float:
-    """Absolute logging dial (MHz) at channel coarse centre."""
-    ddk = logging_dial_offset_khz_from_if_offset(coarse_if_offset_hz(ch_k, channel_offset_hz))
-    return pan_center_mhz + ddk / 1000.0
-
-
-def monitored_logging_dial_span_mhz(
-    pan_center_mhz: float,
-    edge_skip: int = NYQUIST_EDGE_CHANNEL_SKIP,
-    channel_offset_hz: float = CHANNEL_OFFSET_HZ,
-) -> tuple[float, float, int]:
-    """Min/max logging dial (MHz) at coarse centres (same rows as usable_channel_indices)."""
-    ks = usable_channel_indices(edge_skip)
-    if not ks:
-        return pan_center_mhz, pan_center_mhz, 0
-    dials = [logging_dial_mhz(pan_center_mhz, k, channel_offset_hz) for k in ks]
-    return min(dials), max(dials), len(ks)

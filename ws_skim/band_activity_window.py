@@ -1293,14 +1293,6 @@ def _update_wanted(win) -> None:
             wf.wanted = bool(win._ba_wf_cb.isChecked())
 
 
-def set_highlighted_calls(win, calls) -> None:
-    """Calls whose markers get a black outline (hook for a 'needed' list)."""
-    win._ba_highlight = {str(c).upper() for c in (calls or []) if str(c).strip()}
-    for pane in _panes(win):
-        pane._ba_highlight = win._ba_highlight
-    redraw(win)
-
-
 def note_decode_record(win, rec: dict) -> None:
     """Main decode queue → MSK144 detections (GUI thread)."""
     if win is None:

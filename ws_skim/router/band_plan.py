@@ -17,7 +17,7 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
 _DEFAULT_TABLE = Path(__file__).resolve().parent.parent / "data" / "wsjtx_frequencies.json"
 
@@ -127,20 +127,3 @@ def channels_for_band(band: str, path: Path | None = None,
         rows = [c for c in rows if c.mode.upper() in mode_set]
     rows.sort(key=lambda c: (c.mode, c.dial_mhz))
     return rows
-
-
-def channels_by_key(keys: Iterable[tuple[str, str, float]],
-                    path: Path | None = None) -> list[DialChannel]:
-    """Resolve (band, mode, dial_mhz) keys to DialChannel rows.
-
-    Matching uses 1 Hz tolerance on dial_mhz.  Unknown keys are skipped.
-    """
-    index = {(c.band, c.mode.upper(), round(c.dial_mhz, 6)): c
-             for c in all_channels(path)}
-    out: list[DialChannel] = []
-    for band, mode, dial in keys:
-        k = (band, mode.upper(), round(float(dial), 6))
-        ch = index.get(k)
-        if ch is not None:
-            out.append(ch)
-    return out

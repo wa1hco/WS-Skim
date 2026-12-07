@@ -882,24 +882,3 @@ def msk144_spd_decode(
 
 
 # ── Convenience wrapper for decode_sensitivity.py ────────────────────────────
-
-def spd_run_trial(
-    audio_real: np.ndarray,
-    fc: float = FC_JT9,
-    jt9_args: list | None = None,
-) -> tuple[str | None, int | None]:
-    """Thin wrapper: decode a pre-built 12 kHz real audio array.
-
-    Parameters
-    ----------
-    audio_real : float32 ndarray, 12 kHz real audio
-    fc         : carrier frequency (Hz, default 1500)
-    jt9_args   : override jt9 args
-
-    Returns
-    -------
-    decoded_msg : str or None
-    jt9_snr     : int or None
-    """
-    msg, snr, _navg, _fest, _xmax = msk144_spd_decode(audio_real, fc=fc, jt9_args=jt9_args)
-    return msg, snr

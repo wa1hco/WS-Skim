@@ -49,21 +49,6 @@ carrier position in the WAV; a shifted carrier causes jt9 to miss.
 
 Functions
 ----------
-scan_for_pairs(power_db, freq_hz, spacing_hz, tol_hz, thresh_db)
-    Scan an fftshift'd squared-domain power spectrum for symmetric peak pairs
-    spaced spacing_hz apart.  MSK144 at fc+-500 Hz produces, after squaring,
-    spectral lines at +-1000 Hz relative to 2*fc; in the squared FFT these appear
-    as a pair separated by 2000 Hz.  Steps:
-      1. Estimate median noise floor; apply thresh_db guard.
-      2. Find local maxima with a +-5-bin exclusion zone.
-      3. Pair each peak with the nearest partner at the expected spacing
-         (within tol_hz tolerance).
-      4. Return pairs ordered strongest-first.
-
-fc_from_sq_pair(f_sq_lo, f_sq_hi)
-    Recover original signal fc from a squared-domain tone pair.
-    Squaring maps f -> 2f, so pair midpoint / 2 = fc.
-
 _read_ring(iq_ring, ring_pos, abs_sample, read_start_abs, n_samples)
     Copy a contiguous segment from the circular IQ ring buffer (Engine._iq_ring).
     Handles wrap-around; clips start if read_start_abs predates oldest sample.
@@ -389,92 +374,6 @@ def _estimate_snr_db(audio: np.ndarray) -> int | None:
 
     snr_db = 10.0 * np.log10(signal_only / (noise_per_bin * _SNR_REF_BINS))
     return int(round(snr_db))
-
-
-
-def scan_for_pairs(
-    power_db: np.ndarray,
-    freq_hz: np.ndarray,
-    spacing_hz: float = 2000.0,
-    tol_hz: float = 200.0,
-    thresh_db: float = 10.0,
-    center_hz: float | None = None,
-    center_tol_hz: float = 500.0,
-) -> list[tuple[float, float]]:
-    """Scan a power spectrum for pairs of peaks spaced spacing_hz apart.
-
-    power_db      – full fftshift'd spectrum in dB  (shape: fft_size,)
-    freq_hz       – corresponding frequency axis in Hz  (same shape)
-    center_hz     – if set, keep only pairs whose midpoint is within
-                    center_tol_hz of this frequency.  Pass 0.0 with
-                    center_tol_hz=500 to require the pair to straddle DC,
-                    which naturally rejects adjacent-channel ghost detections.
-
-    Returns list of (f_lo_hz, f_hi_hz) for each detected pair, ordered by
-    peak power (strongest pair first).
-    """
-    # Estimate noise floor from bins that are above the 1e-12 clamp floor
-    # (~-135 dBFS for the squared spectrum).  Using only the populated bins
-    # prevents the median from collapsing to the floor when signals occupy
-    # a small fraction of the band, which would make the threshold meaningless.
-    floor_db    = 10 * np.log10(1e-12) - 15.0   # matches power_db_sq floor
-    active      = power_db[power_db > floor_db + 5.0]
-    if active.size < 10:
-        return []   # not enough data above floor to make a reliable estimate
-    noise_floor = float(np.percentile(active, 50))
-    threshold   = noise_floor + thresh_db
-
-    # Local-maximum peak detector with ±5-bin exclusion zone
-    n = len(power_db)
-    win = 5
-    peaks = []
-    for i in range(win, n - win):
-        if power_db[i] >= threshold:
-            if power_db[i] == power_db[max(0, i - win):i + win + 1].max():
-                peaks.append(i)
-
-    if not peaks:
-        return []
-
-    _df = float(freq_hz[1] - freq_hz[0]) if len(freq_hz) > 1 else 1.0
-
-    pairs = []
-    seen = set()
-    for i_lo in sorted(peaks, key=lambda i: -power_db[i]):
-        if i_lo in seen:
-            continue
-        f_lo = float(freq_hz[i_lo])
-        f_target_hi = f_lo + spacing_hz
-        best_i_hi = None
-        best_dist = tol_hz + 1.0
-        for i_hi in peaks:
-            if i_hi == i_lo or i_hi in seen:
-                continue
-            dist = abs(float(freq_hz[i_hi]) - f_target_hi)
-            if dist <= tol_hz and dist < best_dist:
-                best_dist = dist
-                best_i_hi = i_hi
-        if best_i_hi is not None:
-            pairs.append((f_lo, float(freq_hz[best_i_hi])))
-            seen.add(i_lo)
-            seen.add(best_i_hi)
-
-    if center_hz is not None:
-        pairs = [
-            (fl, fh) for fl, fh in pairs
-            if abs((fl + fh) / 2.0 - center_hz) <= center_tol_hz
-        ]
-
-    return pairs
-
-
-def fc_from_sq_pair(f_sq_lo: float, f_sq_hi: float) -> float:
-    """Recover original signal fc from a squared-domain tone pair.
-
-    Squaring maps a complex tone at f → 2f, so the pair midpoint divided by 2
-    gives the original carrier centre frequency.
-    """
-    return (f_sq_lo + f_sq_hi) / 4.0
 
 
 def _read_ring(
