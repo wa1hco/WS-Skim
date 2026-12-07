@@ -106,7 +106,7 @@ marked Latest is the current installer.
 
 ### Full feature list
 
-Everything WS Skim does, organised by area with the menu or window where
+Everything WS Skim does, organised by what you want to do, with the menu or window where
 you find each feature, is in [docs/FEATURES.md](docs/FEATURES.md). The
 performance features, including GPU acceleration, are in
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md).

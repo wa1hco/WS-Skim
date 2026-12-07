@@ -2,9 +2,9 @@
 
 WS Skim is a wideband weak-signal skimmer: it listens to a whole slice of a
 band at once, decodes the modes in it, lists the stations, and reports the
-spots. This page lists everything it does, grouped by area. Each feature says
-where to find it as a menu or window path. The page about speed, including the
-GPU, is [PERFORMANCE.md](PERFORMANCE.md).
+spots. This page lists everything it does, grouped by what you want to do.
+Each feature says where to find it as a menu or window path. The page about
+speed, including the GPU, is [PERFORMANCE.md](PERFORMANCE.md).
 
 **Status marks.**
 **stable** — in use since the v0.1.x alpha releases and not reworked since.
@@ -16,214 +16,430 @@ no full release since them.
 
 ## Contents
 
-1. [Receivers](#1-receivers)
-2. [Modes and decoding](#2-modes-and-decoding)
-3. [Signal processing](#3-signal-processing)
-4. [Displays](#4-displays)
-5. [Roster and operating](#5-roster-and-operating)
-6. [Reporting and WSJT-X integration](#6-reporting-and-wsjt-x-integration)
-7. [Flex integration](#7-flex-integration)
-8. [Recordings and analysis](#8-recordings-and-analysis)
-9. [Install, update and platforms](#9-install-update-and-platforms)
-10. [Performance](#10-performance)
-11. [Diagnostics and tools](#11-diagnostics-and-tools)
+1. [Get on the air](#1-get-on-the-air)
+2. [Decode FT8 and FT4 across the band](#2-decode-ft8-and-ft4-across-the-band)
+3. [See what's happening on the band](#3-see-whats-happening-on-the-band)
+4. [Find the stations I want](#4-find-the-stations-i-want)
+5. [Work a station](#5-work-a-station)
+6. [Chase meteor scatter](#6-chase-meteor-scatter)
+7. [Work weak-signal and EME modes](#7-work-weak-signal-and-eme-modes)
+8. [Share what I hear](#8-share-what-i-hear)
+9. [Review and dig deeper](#9-review-and-dig-deeper)
+10. [Keep it running well](#10-keep-it-running-well)
 
 ---
 
-## 1. Receivers
+## 1. Get on the air
 
-### 1.1 Choosing a receiver
-- **Receiver list** — File menu: Flex Radio, USRP B210, Airspy HF+, NESDR Smart (RTL-SDR), SDRangel, SDRplay (SDRconnect), KiwiSDR, WAV File. One at a time.
-- **Receiver first, then band** — each name in the list shows what it covers for the current mode (for example "Flex Radio (HF, 6 m)"). Picking one fills the **Band** pulldown (main window toolbar) with only the bands it can reach and returns to the band you last used with it, remembered per mode. If a mode change leaves the receiver without your band, WS Skim moves to one it can reach and says so in the status line.
-- **Per-source windows** — View menu: Flex Radio, USRP B210, Airspy HF+, RTL-SDR, SDRangel, SDRplay (SDRconnect), KiwiSDR. Each holds that radio's settings and its connection status.
-- **Sample rate** — 48 kHz everywhere, 96 kHz when FT8/FT4 run on a receiver that can (Flex with its own panadapter, SDRplay); MSK144 on its own runs at 48 kHz.
+### 1.1 Install and start
 
-### 1.2 FlexRadio (DAX IQ)
-- Radio found by network discovery; IQ over DAX; 6000 and 8000 series (tested on a FLEX-8600). Linux and Windows. See [flexradio-setup.md](flexradio-setup.md).
-- **WS Skim's own panadapter** (**experimental**, off by default) — View → Flex Radio, tick "WS Skim makes its own panadapter". See section 7.
-
-### 1.3 SDRplay RSPduo and others (through SDRconnect)
-- File → SDRplay (SDRconnect), settings in View → SDRplay (SDRconnect). WS Skim starts SDRconnect if it is not running (background, with its window, or never; your choice) and reconnects if it restarts. See [sdrplay-setup.md](sdrplay-setup.md).
-- **RSPduo single or dual tuner**, tuner and LNA state, antenna port.
-- **Two bands at once** — tick **Tuner 2** in the toolbar next to Band (Tuner 1) to decode a second band with the same modes. Each tuner has its own Band Activity pane, status row and WSJT-X ids. **test**
-- **WS Skim tunes the radio to the band** (on by default) and keeps each tuner's centre and its DC spur outside the decoded band.
-- 96 kHz per tuner for FT8/FT4.
-
-### 1.4 KiwiSDR (**test**)
-- File → KiwiSDR or View → KiwiSDR; host kiwisdr.local, port 8073 by default. Up to 8 receive slots, about 12 kHz each, tunable 0–30 MHz.
-- One row per slot: enable box, band and mode picker (fills a standard FT8 or FT4 dial), editable frequency. All slots start off so opening the window takes no channel.
-- Every enabled slot is decoded at the same time and gets its own Band Activity pane; channels used by other listeners are shown, and a full Kiwi says so.
-- Fixed 50 dB manual gain unless you tick AGC; optional user and time-limit passwords (never written to the log).
-- Drag a waterfall sideways to retune its slot.
-
-### 1.5 USRP B210, Airspy HF+, RTL-SDR, SDRangel, WAV
-- **USRP B210** (UHD; mainly Linux): dual-polarisation reception with H/V combining, B210 gain and antenna settings in its window. **stable**
-- **Airspy HF+**, **NESDR Smart (RTL-SDR)** (Linux only), **SDRangel** (UDP sink): less tested. **stable**
-- **WAV File** — replay saved IQ (stereo float32, left = I, right = Q); replayed decodes are never reported to PSKReporter or the DX cluster.
-- **B210 audio/IQ router** — separate program, see section 11.
-
----
-
-## 2. Modes and decoding
-
-### 2.1 The Mode menu
-- **MSK144** — meteor scatter; offered on 6 m, 2 m and 1.25 m only (greyed out elsewhere, with a tip saying why). **stable**
-- **FT8** and **FT4** — separate check marks; both can be on at once, each with its own period clock (15 s and 7.5 s), its own decoding and its own WSJT-X ids.
-- **MSK144 alongside FT8/FT4** (on by default) — with FT8 or FT4 on and a 96 kHz receiver, MSK144 gets its own 48 kHz slice of the stream around its calling frequency and is decoded beside them. On 6 m the receiver centre moves to about 50.281 MHz so MSK144 50.260, FT8 50.313 and FT4 50.318 all fit; 2 m also fits. If the receiver is 48 kHz or the band has no MSK144, FT8/FT4 carry on alone and the status line says why. **test**
-- **Q65-15, Q65-30, Q65-60, JT65, JT4** — separate check marks, off by default. Each finds signals across the band, not just at one frequency, and can average a short run of periods. **test**
-- **Submodes** — a submenu per family: Q65 A–E, JT65 A–C, JT4 A–G. One letter per family, shown in the entry name (for example Q65-60C). Until you pick, the letter follows the band; after you pick it is kept on every band.
-- The choice is remembered, and the noise blanker choice is saved separately for each mode.
-
-### 2.2 MSK144
-- Real-time detection and decoding of meteor pings across about ±22 kHz of the calling frequency, on a 48-channel polyphase channelizer with paired-tone detection, a coincidence gate and a per-channel sync correlator; decoded by WS Skim's own decoder and by WSJT-X's `jt9` as the fallback. **stable**
-- **Dual-polarisation combining** on dual-channel receivers (B210) — picks the best antenna combination before decoding, as MAP65 does. **stable**
-- **Detection markers** with outcomes: decoded, no decode, jt9 still running (see 4.2).
-- **One-minute summary** in the log: detections, jt9 launches, decodes, dropped audio.
-
-### 2.3 FT8 and FT4
-- **Wideband sync search** — a Costas search on every finished period finds candidates across the whole band, then `jt9` decodes each section (about 2.8 kHz). The section starting at the band's dial frequency is always decoded; elsewhere sections open only for strong sync or recent activity, and every few minutes the whole band is searched again.
-- **Period timing** follows the radio's clock, not the CPU; the clock keeps running while your radio transmits, and the period you transmitted in is skipped.
-- **False-decode filter** — drops a priori guesses, impossible callsigns (using a bundled country file, so it works offline), grids far from the sender's country and duplicates. Counted in the status window (hover for the breakdown) and kept in a rejected log.
-- **Band pulldown** lists the WSJT-X FT8/FT4 dials from 160 m to 70 cm that the receiver can reach.
-
-### 2.4 Q65, JT65 and JT4 (**test**)
-- Single-period sync detector, then `jt9` with averaging over a short run of periods; averaged Q65 decodes carry the q-flag WSJT-X shows.
-- Keeps about 11 minutes of radio data only while one of these is ticked (127 MB at 48 kHz, 253 MB at 96 kHz); clearing them frees it.
-- Each message is reported once. The status window shows last-period decodes over detections (for example "Q65-60A 1/4").
-
----
-
-## 3. Signal processing
-
-- **Noise blanker** — View → Noise Blanker. Backend choices: **Bypass**, **Linrad** and **NR0V-Wideband** (needs a native library; falls back to Linrad where it is missing, for example on Windows), with K sliders for the H and V channels. The choice is saved per mode, and FT8/FT4 default to Bypass.
-- **Detection threshold and colour-scale** sliders in the detector windows.
-- **Time base** — one owner for sample-to-UTC time with a per-period re-pairing, so period boundaries stay right when processing falls behind.
-- **Two-clock safety** — dropped or missed packets are filled with gaps, not by squeezing time.
-
----
-
-## 4. Displays
-
-### 4.1 Main window
-- **Status only**, in the same light-grey look as the WS Hub launcher. One row each: Receiver, Band / modes, Centre frequency, IQ data, Tuner 2, Audio to WSJT-X (B210), Decodes (per minute per mode), Q65/JT65/JT4, Filtered, WSJT-X UDP, PSKReporter, DX cluster, MSK144 channels, Last error, UTC.
-- Every row has a word and a dot (working, check, not working, off), so colour is never the only cue; hover for details.
-- **View → Zoom In / Zoom Out / Reset Zoom** (Ctrl +, Ctrl −, Ctrl 0); the window resizes and long lines wrap.
-- Starting a second copy raises the open window instead.
-
-### 4.2 Fast Graph (View → Fast Graph)
-- MSK144 spectrogram of the current and previous 15 s, with the detector's markers.
-- Alongside FT8/FT4 it shows the whole 96 kHz receiver and the MSK144 detector's markers at their RF frequency, with dashed edges for the slice the detector listens to and one legend per pane. **test**
-- **Markers by shape**, not colour: translucent disc = decoded, open ring = no decode, open square = jt9 running.
-- **Click a marker** to open it in the Analysis Window (a decoded ping opens its saved recording; any other detection opens the 15 s around it). **test**
-- **Click the graph** to save the last 15 s as a capture.
-
-### 4.3 Band Activity (View → Band Activity)
-- Waterfall of the receiver's whole span, frequency across the top and time scrolling down, with every decode marked at its frequency and period. Check boxes: **Waterfall** and **Detections** (remembered).
-- Marker colours by mode (FT8, FT4, MSK144, Q65, JT65, JT4); the key and the shaded sub-bands show only the modes ticked in the Mode menu. Hover a marker for call, grid, SNR, mode, UTC time and frequency.
-- **History** (1–30 minutes) and **Noise** slider (how dark band noise is drawn).
-- One pane per band: stacked for RSPduo tuners and for each KiwiSDR slot, each with its band and status line under it.
-- Costs nothing while hidden or with Waterfall off.
-
-### 4.4 Detector windows
-- **Tone Detection SNR**, **Sync Detection**, **Sync Candidate Map** — the MSK144 detector views; they now also follow MSK144 alongside FT8/FT4. Sync surface is calculated only while one of them is open. **test**
-- **Diagnostics → FT8 Sync Map** — sync score by frequency and DT, the numbered jt9 sections and candidates; **Show** box picks FT8 or FT4.
-
-### 4.5 Band Map (View → Band Map)
-- Live great-circle map of PSKReporter spots and WS Skim's own decodes, with country outlines (a bundled public-domain outline; GridTracker's map is used when present). Check boxes: Auto-frame, Highlight simultaneous, My decodes, In range.
-
----
-
-## 5. Roster and operating
-
-### 5.1 The Roster (View → Roster)
-- A browser window (Chrome or Edge app window, else your browser), one row per station, sortable, column chooser, Ctrl +/− zoom. Reconnects by itself after a restart; never opens a second window.
-- **Show**: All, Needed, Needed and CQ, Needed and CQ or 73; max age; band and mode check boxes (including MSK144 when it runs alongside).
-- **Needed badges** say why: grid, state, DXCC, zones, continent, call, unconfirmed, and "us" when they call you. Upper case = never worked, lower case = worked but unconfirmed (so colour is not needed); hover for the sentence.
-- **Worked-before** comes from WSJT-X's log found automatically (including separate WSJT-X instance folders) or one you choose with "Choose log…"; LoTW confirmations come from GridTracker's file when present. WS Skim only reads logs.
-
-### 5.2 Click to work
-- **Same band, any radio WSJT-X controls** — double-click a station on your radio's band. WS Skim retunes the radio through the hamlib server your WSJT-X already uses, switches SSB/CW to your digital mode if needed, puts the call in WSJT-X's DX Call, and calls once that WSJT-X decodes its CQ. Afterwards (contact logged, cancelled, or no transmit for a set time) the radio's earlier mode, filter and frequency come back. Settings in **View → Transceiver and WSJT-X**, including **Return the radio now**.
-- **Safety** — refused while Enable Tx is on, while transmitting, when WSJT-X has not been heard, or for another band; the reason stays on the roster and in the log. WS Skim never enables Tx or keys the radio.
-- **On WS Skim's own slice** (Flex, **experimental**) — see 7.2.
-
----
-
-## 6. Reporting and WSJT-X integration
-
-### 6.1 WSJT-X UDP (View → Reporting)
-- One emulated WSJT-X instance per receiver, band, mode and dial, named by its kHz in the band (for example `SKIM-FLEX-40m-FT8-74`, `SKIM-RSP2-30m-FT8-136`), each with Heartbeat, Status and Decode; the audio offset is the signal minus the dial so WS Hub can add them to get RF. Default destination is the WS Hub multicast group 224.0.0.73 port 2237; host and port can be changed.
-- An instance appears with its first decode and closes after 8 idle periods; Close is sent on exit.
-- For WS Hub, GridTracker, N1MM Logger+, JTAlert and others.
-
-### 6.2 PSKReporter and DX cluster (View → Reporting)
-- **PSKReporter** upload (IPFIX UDP), batched every 5 minutes.
-- **DX cluster** telnet spots (host and port).
-- **My Station** callsign and grid; a status box with packets sent, spots queued and uploaded, last error.
-- Both receivers of an RSPduo and all Kiwi slots feed the same links.
-
-### 6.3 Audio and IQ for other programs
-- **WSJT-X audio bridge** — 12 kHz audio streams from the B210 for WSJT-X (Linux PipeWire/Pulse, Windows and macOS through a virtual cable). Status row "Audio to WSJT-X".
-- **MAP65 Export** (View → MAP65 Export) — 96 kHz dual-polarisation I/Q (Linrad timf2 format) to MAP65 or QMAP, with a frequency plan. **stable**
-
-### 6.4 Station files WS Skim reads
-- WSJT-X's frequency list (read-only), WSJT-X ADIF logs, GridTracker's LoTW file and map. WS Skim never writes to any of them.
-
----
-
-## 7. Flex integration
-
-### 7.1 Follow mode (normal)
-- WS Skim follows your SmartSDR panadapter at 48 kHz on DAX IQ channel 1 and asks the radio to assign it if needed.
-
-### 7.2 WS Skim's own panadapter (**experimental**)
-- View → Flex Radio → "WS Skim makes its own panadapter" (off by default). A panadapter and muted slice of its own at 96 kHz, on a free DAX IQ channel (2, 3 or 4), kept on the band picked in WS Skim with the FT8/FT4 frequencies inside it; dragged away, it is steered back. Removed when WS Skim stops, or the next start after a crash.
-- **MSK144 alongside** needs this (or an SDRplay radio).
-- **WSJT-X for WS Skim** — a separate WSJT-X on WS Skim's slice. View → Flex Radio → **Set up WSJT-X** builds its settings and a desktop launcher; **Start WSJT-X for WS Skim with WS Skim** starts and stops it with WS Skim (Enable Tx off). Linux. Your own WSJT-X copies are never changed.
-- **Double-click a roster station** — tunes WS Skim's slice, fills DX Call, and calls when that WSJT-X decodes the CQ. After each transmission transmit goes back to your slice. WS Skim never keys the radio.
-- **Pref home dial and slice keeper** — the slice sits on the Pref line (FT8/FT4 only) of WSJT-X for WS Skim's frequency list, and is put back if WSJT-X moves it. Details and the frequency-list advice are in [flexradio-setup.md](flexradio-setup.md).
-- **AGC-off receive-level servo** — AGC off on WS Skim's slice, level set so WSJT-X's meter reads about 20 dB on the noise; repeated on band change.
-- **Receive-level keeps your slices safe** — only WS Skim's own pan, slice and stream are ever changed.
-
----
-
-## 8. Recordings and analysis
-
-### 8.1 Captures and recordings
-- **File → Captures → Open Capture…, Browse Captures Folder** — 15-second IQ captures with their metadata. **stable**
-- **Decode recordings** — a short WAV around each MSK144 decode, kept with a launch log of every detection, decoded or not.
-- **Save FT8 period IQ (last 10 min)** (Diagnostics) — keeps each FT8/FT4 period for offline work.
-- **File → Screenshots** — saves chosen windows as PNG.
-- Recordings, settings and logs are outside the program folder, so updating keeps them.
-
-### 8.2 Analysis Window (View → Open Analysis Window…)
-- Opens a capture or a decode recording: spectrogram, per-channel heatmap, noise-blanker re-run, jt9 settings you can change and **Re-run**, **Clear Circles**, **Report All Decodes**. Several can be open at once. **stable**
-
-### 8.3 Replay
-- File → WAV File replays any capture through the live decoders.
-
----
-
-## 9. Install, update and platforms
-
-- **Windows installer** (`WS-Skim-Setup.exe`) and **Linux installer** (`ws-skim-linux-install.sh`): desktop and menu icon, no administrator rights; Python 3.10–3.12 (the Windows installer offers to fetch 3.12).
-- **Updater** — a check shortly after start and **Help → Check for Updates**; Update Now downloads the installer, checks it against the release's checksum file, restarts WS Skim and keeps your settings. A copy installed from a test release is offered tests and full releases; a Linux-only release is offered to Linux copies only.
-- **One copy per user.**
+- **Windows installer** (`WS-Skim-Setup.exe`) and **Linux installer**
+  (`ws-skim-linux-install.sh`): a desktop and menu icon, no administrator
+  rights. Python 3.10, 3.11 or 3.12 (the Windows installer offers to fetch
+  3.12). Linux (Ubuntu 22.04 and 24.04) is the best tested; Windows is less
+  soak-tested; there is no macOS installer.
+- Starting a second copy raises the open window instead of opening another.
 - **Help → About** shows the version and build.
-- **GPU extras** are added on Linux when an NVIDIA GPU is found (see [PERFORMANCE.md](PERFORMANCE.md)).
-- **Platforms** — Linux (Ubuntu 22.04 and 24.04) best tested; Windows less soak-tested; no macOS installer.
-- **Plain-language help** when `jt9` is missing, a radio is unreachable, or a receiver cannot cover the band.
+- Settings, logs and recordings live outside the program folder, so an
+  update keeps them.
+- When `jt9` from WSJT-X is missing, a radio is unreachable, or a receiver
+  cannot cover the band, WS Skim says so in plain language and what to do
+  next.
+- After you are running, [updates](#101-updates-and-platforms) arrive from
+  inside the program.
+
+### 1.2 Pick a receiver and connect
+
+Receivers are in the **File** menu; each radio's settings and connection
+status are in the matching **View** window (Flex Radio, USRP B210, Airspy
+HF+, RTL-SDR, SDRangel, SDRplay (SDRconnect), KiwiSDR). One receiver at a
+time.
+
+- **Receiver first, then band.** Each name in the list shows what it covers
+  for the current mode (for example "Flex Radio (HF, 6 m)"). Picking one
+  fills the **Band** pulldown (main window toolbar) with only the bands it
+  can reach and returns to the band you last used with it, remembered per
+  mode. If a mode change leaves the receiver without your band, WS Skim
+  moves to one it can reach and says so in the status line.
+- **FlexRadio (DAX IQ)** — found on the network; 6000 and 8000 series
+  (tested on a FLEX-8600). Linux and Windows. The usual way is to follow
+  the panadapter you already have open; the steps are in
+  [flexradio-setup.md](flexradio-setup.md). For WS Skim's own panadapter
+  and its own WSJT-X, see [1.4](#14-flexradio-follow-your-pan-or-let-ws-skim-make-its-own).
+- **SDRplay RSPduo and others (through SDRconnect)** — File → SDRplay
+  (SDRconnect). WS Skim starts SDRconnect if it is not running (in the
+  background, with its window, or never; your choice) and reconnects if it
+  restarts. See [sdrplay-setup.md](sdrplay-setup.md).
+  - Single or dual tuner, tuner and LNA state, antenna port.
+  - **Two bands at once** — tick **Tuner 2** in the toolbar next to Band
+    (Tuner 1) to decode a second band with the same modes. Each tuner has
+    its own Band Activity pane, status row and WSJT-X ids. **test**
+  - **WS Skim tunes the radio to the band** (on by default) and keeps each
+    tuner's centre and its DC spur outside the decoded band.
+- **KiwiSDR** — File → KiwiSDR or View → KiwiSDR; host kiwisdr.local, port
+  8073 by default. Up to 8 receive slots, about 12 kHz each, tunable
+  0–30 MHz. **test**
+  - One row per slot: enable box, band and mode picker (fills a standard
+    FT8 or FT4 dial), editable frequency. All slots start off so opening
+    the window takes no channel.
+  - Every enabled slot is decoded at the same time and gets its own Band
+    Activity pane; channels used by other listeners are shown, and a full
+    Kiwi says so.
+  - Fixed 50 dB manual gain unless you tick AGC; optional user and
+    time-limit passwords (never written to the log).
+  - Drag a waterfall sideways to retune its slot.
+- **USRP B210** (mainly Linux): dual-polarisation reception, gain and
+  antenna settings in its window. **stable**
+- **Airspy HF+**, **NESDR Smart (RTL-SDR)** (Linux only) and **SDRangel**
+  (UDP sink): listed in the File menu; less tested. **stable**
+- **WAV File** — replay a saved capture through the live decoders; see
+  [Review and dig deeper](#9-review-and-dig-deeper). Those decodes are
+  never reported to PSKReporter or the DX cluster.
+
+### 1.3 Choose what to decode
+
+The **Mode** menu is the one place you pick what to listen for. The choice
+is remembered.
+
+- **FT8** and **FT4** — separate check marks; both can be on at once. This
+  is the usual way to skim a band; the details are in
+  [section 2](#2-decode-ft8-and-ft4-across-the-band).
+- **MSK144** — meteor scatter on 6 m, 2 m and 1.25 m only (greyed out
+  elsewhere, with a tip saying why). **MSK144 alongside FT8/FT4** is on by
+  default when the receiver is wide enough. See
+  [Chase meteor scatter](#6-chase-meteor-scatter). **stable** / **test**
+- **Q65-15, Q65-30, Q65-60, JT65, JT4** — separate check marks, off by
+  default, for weak-signal and EME. A submenu per family picks the letter
+  (Q65 A–E, JT65 A–C, JT4 A–G). Until you pick, the letter follows the
+  band; after you pick it is kept on every band. See
+  [section 7](#7-work-weak-signal-and-eme-modes). **test**
+
+The **Band** pulldown lists the WSJT-X FT8/FT4 dials from 160 m to 70 cm
+that the receiver can reach.
+
+### 1.4 FlexRadio: follow your pan, or let WS Skim make its own
+
+- **Follow mode (the usual way)** — WS Skim follows your SmartSDR
+  panadapter at 48 kHz on DAX IQ channel 1 and asks the radio to assign
+  that channel if needed. Setup is in [flexradio-setup.md](flexradio-setup.md).
+- **WS Skim's own panadapter** (**experimental**, off by default) —
+  View → Flex Radio, tick "WS Skim makes its own panadapter". WS Skim
+  opens a panadapter and a muted slice of its own at 96 kHz, on a free
+  DAX IQ channel (2, 3 or 4), on the band you picked, with the FT8/FT4
+  frequencies inside it. If the pan is dragged away, it is steered back.
+  It is removed when WS Skim stops, or on the next start after a crash.
+  This (or an SDRplay radio) is what
+  [MSK144 alongside FT8/FT4](#6-chase-meteor-scatter) needs on Flex.
+- **WSJT-X for WS Skim** — a separate WSJT-X that works stations on
+  WS Skim's slice. In View → Flex Radio, **Set up WSJT-X** builds its
+  settings and a desktop launcher; **Start WSJT-X for WS Skim with WS Skim**
+  starts and stops it with WS Skim (Enable Tx off). Linux. Your own
+  WSJT-X copies are never changed. How a click uses this path is in
+  [Work a station](#52-on-ws-skims-own-flex-slice).
+- **AGC-off receive-level servo** — AGC off on WS Skim's slice, with the
+  level set so WSJT-X's meter reads about 20 dB on the noise; repeated
+  when you change band.
+- **Your other slices stay as they are** — only WS Skim's own pan, slice
+  and stream are ever changed.
 
 ---
 
-## 10. Performance
+## 2. Decode FT8 and FT4 across the band
 
-See [PERFORMANCE.md](PERFORMANCE.md): GPU matched filter, numba kernels, batching, queues, threads, on-demand computation and recorded CPU figures.
+Once FT8 and/or FT4 are ticked, WS Skim searches the receiver's whole
+span every period, not just the dial frequency.
+
+- **Both modes at once** — each has its own period clock (15 s and 7.5 s),
+  its own decoding and its own WSJT-X ids.
+- **The dial is always decoded.** The stretch of about 2.8 kHz that starts
+  at the band's dial frequency is decoded every period. Elsewhere, a
+  stretch is opened for a strong sync or recent activity, and every few
+  minutes the whole band is searched again.
+- **Period timing follows the radio's clock**, not the computer's. The
+  clock keeps running while your radio transmits, and the period you
+  transmitted in is skipped.
+- **False-decode filter** — drops a priori guesses, impossible callsigns
+  (using a bundled country file, so it works offline), grids far from the
+  sender's country, and duplicates. The count is in the status window
+  (hover for the breakdown); rejected decodes are kept in a log.
+- **Diagnostics → FT8 Sync Map** shows the search: sync score by frequency
+  and DT, the numbered decoder sections and the candidates. The **Show**
+  box picks FT8 or FT4. See also
+  [See what's happening](#34-detector-windows).
 
 ---
 
-## 11. Diagnostics and tools
+## 3. See what's happening on the band
 
-- **Diagnostics menu** — raw power display, state snapshot, FT8 Sync Map, save FT8 period IQ, **Test the new MSK144 decoder pipeline** (off at every start) and **Compare decoder pipelines on recordings…** ([block-ab-bake-in.md](block-ab-bake-in.md)).
-- **B210 audio/IQ router** — a separate window that picks WSJT-X dial frequencies for a band and streams each to a virtual audio port, with optional MAP65/QMAP IQ ([router.md](router.md), [router-windows.md](router-windows.md)).
-- **Developer tools** under `tools/dev/` — decoder comparison against WSJT-X, test-signal generators, SNR and detection measurements ([dev/linux.md](dev/linux.md)).
-- **Logs** — one per run in the user log folder; a `[msk144]` line every minute; Flex, slice-keeper and click-to-work steps are logged.
+### 3.1 Band Activity (View → Band Activity)
+
+The operating view for every mode. It opens on start.
+
+- A waterfall of the receiver's whole span, frequency across the top and
+  time scrolling down, with every decode marked at its frequency and
+  period. Check boxes: **Waterfall** and **Detections** (remembered).
+- Marker colours by mode (FT8, FT4, MSK144, Q65, JT65, JT4); the key and
+  the shaded sub-bands show only the modes ticked in the Mode menu. Hover
+  a marker for call, grid, SNR, mode, UTC time and frequency.
+- **History** (1–30 minutes) and **Noise** slider (how dark band noise is
+  drawn).
+- One pane per band: stacked for RSPduo tuners and for each KiwiSDR slot,
+  each with its band and status line under it.
+- Costs nothing while the window is hidden or Waterfall is off.
+
+### 3.2 Fast Graph (View → Fast Graph)
+
+The live spectrogram for meteor scatter: the current and previous 15 s,
+with the detector's markers on it. Marker shapes and clicking a ping are
+in [Chase meteor scatter](#62-detections-and-pings).
+
+- When MSK144 runs alongside FT8/FT4 it shows the whole 96 kHz receiver
+  and the MSK144 markers at their RF frequency, with dashed edges for the
+  slice the detector listens to and one legend per pane. **test**
+- **Click the graph** (not a marker) to save the last 15 s as a capture.
+
+### 3.3 Band Map (View → Band Map)
+
+A live great-circle map of PSKReporter spots and WS Skim's own decodes,
+with country outlines (a bundled public-domain outline; GridTracker's map
+is used when present). Check boxes: Auto-frame, Highlight simultaneous,
+My decodes, In range.
+
+### 3.4 Detector windows
+
+- **View → Tone Detection SNR**, **Sync Detection**, **Sync Candidate Map**
+  — the MSK144 detector views; they follow MSK144 alongside FT8/FT4 as
+  well. See [Chase meteor scatter](#62-detections-and-pings). **test**
+- **Diagnostics → FT8 Sync Map** — the FT8/FT4 search view described in
+  [section 2](#2-decode-ft8-and-ft4-across-the-band).
+
+**View → Zoom In / Zoom Out / Reset Zoom** (Ctrl +, Ctrl −, Ctrl 0) resize
+the main window and wrap long lines.
+
+---
+
+## 4. Find the stations I want
+
+**View → Roster** is a browser window (a Chrome or Edge app window, or
+your browser if those are not available): one row per station, sortable,
+with a column chooser and Ctrl +/− zoom. It reconnects by itself after a
+restart and never opens a second window.
+
+- **Show** — All, Needed, Needed and CQ, Needed and CQ or 73; a max-age
+  limit; band and mode check boxes (including MSK144 when it runs
+  alongside).
+- **Needed badges** say why a station is flagged: grid, state, DXCC,
+  zones, continent, call, unconfirmed, and "us" when they call you.
+  Upper case means never worked, lower case means worked but unconfirmed
+  (so colour is not needed). Hover a badge for the sentence.
+- **Worked-before** comes from WSJT-X's log, found automatically
+  (including separate WSJT-X instance folders) or one you choose with
+  "Choose log…". LoTW confirmations come from GridTracker's file when
+  present. WS Skim only reads logs; it never writes them.
+
+Double-click a row to try to work that station; see
+[Work a station](#5-work-a-station).
+
+---
+
+## 5. Work a station
+
+### 5.1 Same band, the normal way
+
+Double-click a station on your radio's band in the Roster. This works with
+any radio your own WSJT-X already controls.
+
+- WS Skim retunes the radio through the hamlib server that WSJT-X already
+  uses, switches SSB/CW to your digital mode if needed, puts the call in
+  WSJT-X's DX Call, and calls once that WSJT-X decodes its CQ.
+- Afterwards (the contact is logged, you cancel, or there is no transmit
+  for a set time) the radio's earlier mode, filter and frequency come
+  back. **View → Transceiver and WSJT-X** holds the settings, including
+  **Return the radio now**.
+- **Safety** — refused while Enable Tx is on, while transmitting, when
+  WSJT-X has not been heard, or for another band; the reason stays on the
+  roster and in the log. WS Skim never enables Tx or keys the radio.
+
+### 5.2 On WS Skim's own Flex slice
+
+This path is **experimental** and needs
+[WS Skim's own panadapter and WSJT-X for WS Skim](#14-flexradio-follow-your-pan-or-let-ws-skim-make-its-own).
+
+- Double-click a roster station: WS Skim tunes its slice, fills DX Call,
+  and calls when that WSJT-X decodes the CQ. After each transmission,
+  transmit goes back to your slice. WS Skim never keys the radio.
+- **Pref home dial and slice keeper** — the slice sits on the Pref line
+  (FT8/FT4 only) of WSJT-X for WS Skim's frequency list, and is put back
+  if WSJT-X moves it. Use one starred line per band per mode. Old WSJT-X
+  Improved FT2 lines can load as starred ALL lines in official WSJT-X;
+  if the list looks wrong, reset it. The steps are in
+  [flexradio-setup.md](flexradio-setup.md).
+
+---
+
+## 6. Chase meteor scatter
+
+### 6.1 MSK144 and MSK144 alongside FT8/FT4
+
+- **MSK144** — real-time detection and decoding of meteor pings across
+  about ±22 kHz of the calling frequency, on 6 m, 2 m and 1.25 m.
+  WS Skim's own decoder runs first; WSJT-X's decoder is the fallback.
+  **stable**
+- **MSK144 alongside FT8/FT4** (on by default) — with FT8 or FT4 on and a
+  96 kHz receiver (Flex with its own panadapter, or SDRplay), MSK144 gets
+  its own 48 kHz slice around its calling frequency and is decoded beside
+  them. On 6 m the receiver centre moves to about 50.281 MHz so MSK144
+  50.260, FT8 50.313 and FT4 50.318 all fit; 2 m also fits. If the
+  receiver is 48 kHz or the band has no MSK144, FT8/FT4 carry on alone and
+  the status line says why. **test**
+- **Dual-polarisation combining** on dual-channel receivers (B210) picks
+  the best antenna combination before decoding, as MAP65 does. **stable**
+
+### 6.2 Detections and pings
+
+- **View → Fast Graph** shows the pings as they arrive. Markers use shape,
+  not colour: translucent disc = decoded, open ring = no decode, open
+  square = jt9 still running. When MSK144 runs alongside, the markers sit
+  at RF frequency on the 96 kHz graph; see
+  [Fast Graph](#32-fast-graph-view--fast-graph). **test**
+- **Click a marker** to open it in the Analysis Window (a decoded ping
+  opens its saved recording; any other detection opens the 15 s around
+  it). **test**
+- **View → Tone Detection SNR**, **Sync Detection** and **Sync Candidate
+  Map** are the detector's own views; they follow MSK144 alongside as
+  well. Each has detection-threshold and colour-scale sliders. The sync
+  surface is calculated only while one of those windows is open. **test**
+- A **one-minute summary** in the log counts detections, decoder launches,
+  decodes and dropped audio.
+
+---
+
+## 7. Work weak-signal and EME modes
+
+Tick **Q65-15**, **Q65-30**, **Q65-60**, **JT65** or **JT4** in the Mode
+menu (off by default). Each finds signals across the band, not just at
+one frequency, and can average a short run of periods. **test**
+
+- Submodes are in a submenu per family; the letter is shown in the entry
+  name (for example Q65-60C). See
+  [Choose what to decode](#13-choose-what-to-decode).
+- Averaged Q65 decodes carry the q-flag WSJT-X shows.
+- Each message is reported once. The status window shows last-period
+  decodes over detections (for example "Q65-60A 1/4").
+- About 11 minutes of radio data is kept only while one of these is
+  ticked (a few hundred megabytes); clearing them frees it.
+
+Decodes appear in Band Activity, the Roster and the reporting links like
+any other mode.
+
+---
+
+## 8. Share what I hear
+
+Settings for the next two groups are in **View → Reporting**.
+
+### 8.1 WSJT-X UDP, PSKReporter and the DX cluster
+
+- **WSJT-X UDP** — one emulated WSJT-X instance per receiver, band, mode
+  and dial, named by its kHz in the band (for example
+  `SKIM-FLEX-40m-FT8-74`, `SKIM-RSP2-30m-FT8-136`), each with Heartbeat,
+  Status and Decode. The audio offset is the signal minus the dial, so
+  WS Hub can add them to get RF. The default destination is the WS Hub
+  multicast group 224.0.0.73 port 2237; host and port can be changed.
+  An instance appears with its first decode and closes after 8 idle
+  periods; Close is sent on exit. For WS Hub, GridTracker, N1MM Logger+,
+  JTAlert and others.
+- **PSKReporter** upload, batched every 5 minutes.
+- **DX cluster** telnet spots (host and port).
+- **My Station** callsign and grid, and a status box with packets sent,
+  spots queued and uploaded, and the last error.
+- Both receivers of an RSPduo and all Kiwi slots feed the same links.
+- Replayed WAV files are never sent to PSKReporter or the DX cluster
+  (see [Review](#9-review-and-dig-deeper)).
+
+### 8.2 Audio and IQ for other programs
+
+- **WSJT-X audio bridge** — 12 kHz audio from the B210 into WSJT-X
+  (Linux PipeWire/Pulse; Windows and macOS through a virtual cable). The
+  status row is "Audio to WSJT-X".
+- **MAP65 Export** (View → MAP65 Export) — 96 kHz dual-polarisation I/Q
+  (Linrad timf2 format) to MAP65 or QMAP, with a frequency plan. **stable**
+- **B210 audio/IQ router** — a separate window that picks WSJT-X dial
+  frequencies for a band and streams each to a virtual audio port, with
+  optional MAP65/QMAP IQ. See [router.md](router.md) and
+  [router-windows.md](router-windows.md).
+- WS Skim **reads**, and never writes, WSJT-X's frequency list, WSJT-X
+  ADIF logs, and GridTracker's LoTW file and map.
+
+---
+
+## 9. Review and dig deeper
+
+### 9.1 Captures and recordings
+
+- **File → Captures → Open Capture…, Browse Captures Folder** — 15-second
+  IQ captures with their metadata. **stable**
+- **Decode recordings** — a short WAV around each MSK144 decode, kept
+  with a launch log of every detection, decoded or not.
+- **Save FT8 period IQ (last 10 min)** (Diagnostics) — keeps each FT8/FT4
+  period for offline work.
+- **File → Screenshots** — saves chosen windows as PNG.
+- Recordings stay outside the program folder, so updating keeps them.
+
+### 9.2 Analysis Window and replay
+
+- **View → Open Analysis Window…** — opens a capture or a decode
+  recording: spectrogram, per-channel heatmap, noise-blanker re-run,
+  decoder settings you can change, and **Re-run**, **Clear Circles**,
+  **Report All Decodes**. Several can be open at once. **stable**
+- **Click a Fast Graph marker** to open that ping here (see
+  [Detections and pings](#62-detections-and-pings)).
+- **File → WAV File** replays any capture through the live decoders.
+  Those decodes are not reported outward.
+
+---
+
+## 10. Keep it running well
+
+### 10.1 Updates and platforms
+
+- A check runs shortly after start, and **Help → Check for Updates** is
+  always there. **Update Now** downloads the installer, checks it against
+  the release's checksum file, restarts WS Skim and keeps your settings.
+  A copy installed from a test release is offered tests and full releases;
+  a Linux-only release is offered to Linux copies only.
+- **GPU extras** are added on Linux when an NVIDIA GPU is found (see
+  [PERFORMANCE.md](PERFORMANCE.md)). The Windows installer has no GPU
+  step.
+
+### 10.2 Receive quality, speed and the GPU
+
+- **View → Noise Blanker** — for impulse noise that is wiping signals.
+  Backends: **Bypass**, **Linrad** and **NR0V-Wideband** (needs a native
+  library; falls back to Linrad where it is missing, for example on
+  Windows), with K sliders for the H and V channels. The choice is saved
+  per mode; FT8/FT4 default to Bypass.
+- Period boundaries stay on the radio's clock even when processing falls
+  behind. Missing samples show as gaps in time, not as the waterfall
+  being squeezed.
+- Heavy views (the MSK144 sync surface, Band Activity's waterfall) are
+  computed only while you are looking at them, so leaving them closed
+  keeps the machine cooler.
+- Speed, the GPU matched filter, queues and recorded CPU figures are in
+  [PERFORMANCE.md](PERFORMANCE.md).
+
+### 10.3 Status, diagnostics and logs
+
+- The **main window** is status only, in the same light-grey look as the
+  WS Hub launcher. One row each: Receiver, Band / modes, Centre frequency,
+  IQ data, Tuner 2, Audio to WSJT-X (B210), Decodes (per minute per mode),
+  Q65/JT65/JT4, Filtered, WSJT-X UDP, PSKReporter, DX cluster, MSK144
+  channels, Last error, UTC. Every row has a word and a dot (working,
+  check, not working, off), so colour is never the only cue; hover for
+  details.
+- **Diagnostics menu** — raw power display, state snapshot, FT8 Sync Map,
+  save FT8 period IQ, **Test the new MSK144 decoder pipeline** (off at
+  every start) and **Compare decoder pipelines on recordings…**
+  ([block-ab-bake-in.md](block-ab-bake-in.md)).
+- **Logs** — one per run in the user log folder; a `[msk144]` line every
+  minute; Flex, slice-keeper and click-to-work steps are logged.
