@@ -556,6 +556,10 @@ class FlexDAXIQ:
 
         log.info("WS Skim slice settings before the receive level is set: %s",
                  agc_cal.describe_slice(owned.slice_settings()))
+        # Start from the level the slice has now (not a fixed 20), and keep it
+        # when nothing can be measured.
+        cur = owned.current_agc_level()
+        start = agc_cal.FALLBACK_LEVEL if cur is None else cur
         # AGC off first: nothing else is sent unless our slice is confirmed.
         if not owned.set_agc_off():
             self.agc_status = ""
@@ -584,15 +588,17 @@ class FlexDAXIQ:
             if tap is None:
                 if cancelled():
                     raise agc_cal.CalibrationCancelled()
-                n = agc_cal.FALLBACK_LEVEL
+                n = start
                 ok = owned.set_agc_level(n)
                 self.agc_result = agc_cal.CalResult(
                     n, False, reason="no DAX audio from WS Skim's slice to measure")
                 log.info("WS Skim slice receive level: %s", self.agc_result.summary() if ok
                          else "not set (slice not confirmed as ours)")
             else:
-                measure = agc_cal.make_measure(tap.read)
+                measure = agc_cal.make_measure(tap.read, transmitting=owned.radio_transmitting,
+                                               cancelled=cancelled)
                 self.agc_result = agc_cal.find_level(owned.set_agc_level, measure,
+                                                     start=start, fallback=start,
                                                      cancelled=cancelled)
         finally:
             if tap is not None:

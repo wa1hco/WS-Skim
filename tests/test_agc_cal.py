@@ -2,7 +2,7 @@
 
 AGC off on WS Skim's slice and the level moved until WSJT-X's input meter
 reads about 20 dB on the noise (the quiet gap between FT8 periods), within
-+/-3 dB, with headroom for the busy peaks.  Falls back to AGC off, level 20,
++/-3 dB, with headroom for the busy peaks.  Starts from the level the slice has and falls back to keeping it,
 when there is nothing to measure, and only ever changes WS Skim's own slice.
 """
 from __future__ import annotations
@@ -523,3 +523,145 @@ def test_mode_change_on_the_same_band_does_not_restart_the_calibration():
     assert calls == []
     assert radio.slices[o.slice_id]["freq"] == pytest.approx(7.0475)
 
+
+
+# ── test.49: start from the slice's own level, bounded steps, silence ────────
+
+def _jeff_slice():
+    """Jeff's live data on 40 m: level 20 read 1.1 dB, his hand setting of 39
+    read about 20 dB (1 dB per level point)."""
+    return SimSlice(noise0=1.1 - 20.0, slope=1.0)
+
+
+def test_starts_from_the_slices_current_level_and_stops_when_already_in_range():
+    sim = _jeff_slice()
+    r = find_level(sim.set, sim.measure, start=39, fallback=39)
+    assert sim.history == [39, 39] and r.level == 39 and r.measured and len(r.steps) == 1
+    assert abs(r.levels.noise_db - 20.0) <= 3.0
+
+
+def test_from_20_the_search_reaches_jeffs_39_in_bounded_steps():
+    sim = _jeff_slice()
+    r = find_level(sim.set, sim.measure, start=20, fallback=20)
+    assert r.measured and abs(r.levels.noise_db - 20.0) <= 3.0 and 37 <= r.level <= 41
+    levels = [lvl for lvl, _ in r.steps]
+    assert levels[0] == 20
+    assert all(abs(b - a) <= agc_cal.MAX_STEP for a, b in zip(levels, levels[1:]))
+    assert agc_cal.MAX_STEP == 10 and agc_cal.DEFAULT_SLOPE_DB == 1.0
+
+
+def test_steps_never_exceed_ten_points_whatever_the_error():
+    sim = SimSlice(noise0=-80.0, slope=0.4)                  # needs a long way up
+    r = find_level(sim.set, sim.measure, start=0, fallback=0)
+    levels = [lvl for lvl, _ in r.steps]
+    assert all(abs(b - a) <= 10 for a, b in zip(levels, levels[1:]))
+
+
+def test_no_audio_at_all_keeps_the_current_level_not_20():
+    sim = SimSlice()
+    r = find_level(sim.set, lambda: None, start=39, fallback=39)
+    assert not r.measured and r.level == 39 and sim.level == 39
+    assert "AGC off, level 39" in r.summary()
+
+
+def test_audio_lost_after_a_step_keeps_the_estimated_level_not_20():
+    sim = _jeff_slice()
+    seq = [sim.measure, lambda: None]
+    calls = []
+
+    def measure():
+        calls.append(sim.level)
+        return seq[min(len(calls), 2) - 1]()
+    r = find_level(sim.set, measure, start=20, fallback=20)
+    assert not r.measured and r.level == sim.level == 30      # the bounded step the reading pointed to
+    assert "no audio at level 30" in r.reason and "1.1 dB at level 20" in r.reason
+
+
+def test_a_stretch_of_digital_silence_is_left_out_not_fatal():
+    # Dec 7, 2026: the radio transmitted during the second capture; the slice's
+    # audio is exactly 0 then, which used to make the whole capture "no audio".
+    x = _period(10.0, busy_rms_lsb=300.0)
+    x[int(2.0 * RATE):int(9.0 * RATE)] = 0.0                  # 7 s of silence
+    lv = measure_levels(x)
+    assert lv is not None and lv.silent_s == pytest.approx(7.0, abs=0.6)
+    assert lv.noise_db == pytest.approx(20.0, abs=0.7)        # silence is not "the quiet gap"
+    assert measure_levels(np.zeros(RATE * 16)) is None
+    y = _period(10.0)
+    y[RATE:] = 0.0                                            # only ~1 s of audio left
+    assert measure_levels(y) is None
+
+
+def test_make_measure_waits_for_a_transmission_and_repeats_an_overlapped_capture():
+    st = {"tx": True, "waits": 0, "captures": 0}
+
+    def transmitting():
+        return st["tx"]
+
+    def sleep(s):                       # the transmission ends after 3 half-seconds
+        st["waits"] += 1
+        if st["waits"] >= 3:
+            st["tx"] = False
+
+    def read(sec):
+        if sec < 5:
+            return np.zeros(1)
+        st["captures"] += 1
+        if st["captures"] == 1:
+            st["tx"], st["waits"] = True, 0          # keyed during (and after) the first capture
+        return _period(10.0, busy_rms_lsb=200.0, seconds=sec)
+
+    lv = make_measure(read, transmitting=transmitting, sleep=sleep)()
+    assert lv is not None and lv.noise_db == pytest.approx(20.0, abs=0.7)
+    assert st["captures"] == 2                       # the overlapped capture was repeated
+
+
+def test_make_measure_retries_a_stalled_capture_then_gives_up():
+    n = {"captures": 0}
+
+    def read(sec):
+        if sec < 5:
+            return np.zeros(1)
+        n["captures"] += 1
+        return None if n["captures"] == 1 else _period(10.0, seconds=sec)   # stalls once
+    lv = make_measure(read)()
+    assert lv is not None and n["captures"] == 2
+    assert make_measure(lambda s: None)() is None
+    assert make_measure(lambda s: np.zeros(int(s * RATE)))() is None       # silence every time
+
+
+def test_worker_starts_from_the_slices_own_level(tmp_path):
+    c, radio, owned = _client(tmp_path)
+    radio.emit(f"slice {owned.slice_id} dax=2 agc_mode=off agc_threshold=25 agc_off_level=39")
+    # the radio's noise at level 39 reads 20 dB
+    c.agc_audio_tap_factory = lambda letter: SimTap(radio, owned.slice_id, noise0=-19.0, slope=1.0)
+    c._agc_gen = 1
+    radio.cmds.clear()
+    c._agc_run(1)
+    levels = [cmd for cmd in radio.cmds if "agc_off_level=" in cmd]
+    assert levels[0].endswith("agc_off_level=39 agc_threshold=39")      # not 20
+    assert c.agc_result.measured and c.agc_result.level == 39 and len(c.agc_result.steps) == 1
+
+
+def test_worker_without_audio_keeps_the_slices_own_level(tmp_path):
+    c, radio, owned = _client(tmp_path)
+    radio.emit(f"slice {owned.slice_id} agc_mode=off agc_threshold=25 agc_off_level=39")
+    c.agc_audio_tap_factory = None
+    c._agc_gen = 1
+    radio.cmds.clear()
+    c._agc_run(1)
+    assert radio.cmds == [f"slice set {owned.slice_id} agc_mode=off",
+                          f"slice set {owned.slice_id} agc_off_level=39 agc_threshold=39"]
+    assert c.agc_result.level == 39 and not c.agc_result.measured
+
+
+def test_owned_pan_reports_transmitting_from_the_interlock(tmp_path):
+    radio, owned = _made(tmp_path)
+    with owned.state.lock:
+        owned.state.interlock_state = "READY"
+    assert not owned.radio_transmitting()
+    with owned.state.lock:
+        owned.state.interlock_state = "TRANSMITTING"
+    assert owned.radio_transmitting()
+    with owned.state.lock:
+        owned.state.interlock_state = "RECEIVE"
+    assert not owned.radio_transmitting()

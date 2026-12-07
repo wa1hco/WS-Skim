@@ -44,8 +44,18 @@ How (the FlexRadio community method for FT8, which Jeff set up by hand)
 * Headroom: if the strongest samples of the busy part come within 3 dB of
   full scale (peak above -3 dBFS), the level is lowered a little, never below
   ``MIN_NOISE_DB`` on the noise.  Both levels are logged.
+* The search starts from the level the slice has now (``agc_off_level``), not
+  from a fixed 20, and moves at most ``MAX_STEP`` (10) points per step, with
+  1 dB per point as the first guess of the slope (refined from the readings;
+  Jeff's slice read 1.1 dB at level 20 and about 20 dB at 39).
 * If the audio cannot be measured, or the level cannot be brought into range,
-  the slice stays AGC off at level ``FALLBACK_LEVEL`` (20).
+  the slice stays AGC off at the level it had (``fallback``; 20 only when the
+  slice's level cannot be read).
+* Stretches of digital silence in a capture (the audio is silent while the
+  radio transmits, as on Dec 7, 2026 when a transmission overlapped the second
+  capture and the whole measurement was thrown away as "no audio") are left
+  out of the reading instead of spoiling it; a capture that overlapped a
+  transmission is repeated after it ends.
 
 Only ``slice set <our slice> agc_mode=off`` and ``slice set <our slice>
 agc_off_level=N agc_threshold=N`` are ever sent, only for the slice WS Skim
@@ -58,6 +68,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Tuple
 
@@ -75,16 +86,17 @@ PEAK_LIMIT_DBFS = -3.0
 #: Lowering the level for headroom never takes the noise below this (dB on the
 #: meter): under it the 16-bit rounding noise starts to matter.
 MIN_NOISE_DB = 10.0
-#: Level used first, and when the audio cannot be measured (Jeff's setting).
+#: Level used first and when the audio cannot be measured, only when the
+#: slice's own level cannot be read (Jeff's setting).
 FALLBACK_LEVEL = 20
 START_LEVEL = FALLBACK_LEVEL
 MIN_LEVEL = 0
 MAX_LEVEL = 100
 #: First guess of the audio change per level point (dB); learned as it goes.
-DEFAULT_SLOPE_DB = 0.5
+DEFAULT_SLOPE_DB = 1.0
 SLOPE_RANGE_DB = (0.1, 3.0)
 #: Largest move per step (level points) and most measurements for one search.
-MAX_STEP = 30
+MAX_STEP = 10
 MAX_MEASUREMENTS = 9
 #: Audio rate, capture length (more than one 15 s FT8 period, so it holds the
 #: quiet gap) and the block size the power is averaged in.
@@ -96,6 +108,16 @@ QUIET_BLOCKS = 2                 # the quiet / busy window is 2 blocks = 1 s
 SETTLE_S = 0.5
 #: 16-bit full scale (the float audio is 1.0 = this).
 FULL_SCALE = 32768.0
+#: A block this quiet (mean square of the 16-bit values) is digital silence,
+#: not noise: the slice's audio is muted while the radio transmits.
+SILENT_MS = 0.01
+#: Fewest usable 1 s windows (of 31 in a capture) for a reading.
+MIN_WINDOWS = 4
+#: A measurement is repeated up to this many times (silence, a stalled
+#: capture, a transmission in the middle of it), and waits at most TX_WAIT_S
+#: for a transmission to end.
+MEASURE_TRIES = 3
+TX_WAIT_S = 60.0
 
 STATUS_RUNNING = "Setting the receive level for WSJT-X…"
 
@@ -112,6 +134,7 @@ class Levels:
     noise_db: float        # lowest-power second (the gap between periods)
     busy_db: float         # highest-power second
     peak_dbfs: float       # strongest single sample, dB re 16-bit full scale
+    silent_s: float = 0.0  # seconds of digital silence left out (transmitting)
 
 
 def meter_db(samples: np.ndarray) -> Optional[float]:
@@ -140,12 +163,18 @@ def measure_levels(samples: np.ndarray, rate: int = AUDIO_RATE,
     if not np.isfinite(peak) or peak <= 0.0:
         return None
     ms = np.mean((x[: nblocks * nb].reshape(nblocks, nb) * FULL_SCALE) ** 2, axis=1)
+    silent = ~(ms > SILENT_MS)                       # digital silence (also NaN)
     k = np.ones(window_blocks) / window_blocks
-    win = np.convolve(ms, k, mode="valid")           # power of each sliding window
+    win = np.convolve(np.where(silent, 0.0, ms), k, mode="valid")  # power of each sliding window
+    ok = np.convolve(silent.astype(float), k, mode="valid") == 0.0
+    if int(ok.sum()) < MIN_WINDOWS:
+        return None
+    win = win[ok]
     lo, hi = float(np.min(win)), float(np.max(win))
     if lo <= 0.0:
         return None
-    return Levels(10.0 * math.log10(lo), 10.0 * math.log10(hi), 20.0 * math.log10(peak))
+    return Levels(10.0 * math.log10(lo), 10.0 * math.log10(hi), 20.0 * math.log10(peak),
+                  float(silent.sum()) * block_s)
 
 
 # ── the search ───────────────────────────────────────────────────────────────
@@ -232,6 +261,17 @@ def find_level(set_level: Callable[[int], bool],
             lv = take(n)
             count += 1
             if lv is None:
+                if prev is not None:
+                    # Audio lost after a step: keep the level the earlier reading
+                    # pointed to (a bounded step), not a fixed 20.
+                    check()
+                    set_level(n)
+                    res = CalResult(n, False, prev[1], False,
+                                    f"no audio at level {n}; kept the level estimated from "
+                                    f"{prev[1].noise_db:.1f} dB at level {prev[0]}", steps)
+                    log.warning("WS Skim slice receive level: %s; steps %s", res.summary(),
+                                _fmt(steps))
+                    return res
                 return fall_back("no audio from the slice to measure")
             err = target - lv.noise_db
             if abs(err) <= tol:
@@ -303,20 +343,55 @@ def _fmt(steps) -> str:
 
 def make_measure(read: Callable[[float], Optional[np.ndarray]], *,
                  rate: int = AUDIO_RATE, settle_s: float = SETTLE_S,
-                 capture_s: float = CAPTURE_S) -> Callable[[], Optional[Levels]]:
+                 capture_s: float = CAPTURE_S,
+                 transmitting: Optional[Callable[[], bool]] = None,
+                 tries: int = MEASURE_TRIES, tx_wait_s: float = TX_WAIT_S,
+                 sleep: Callable[[float], None] = time.sleep,
+                 cancelled: Callable[[], bool] = lambda: False
+                 ) -> Callable[[], Optional[Levels]]:
     """``measure()`` for ``find_level`` from an audio reader.
 
     ``read(seconds)`` returns the next ``seconds`` of mono audio (full scale
     1.0) at ``rate``, starting from the moment it is called (older audio is
     thrown away); None when there is no audio.  One capture is longer than
-    an FT8 period, so it always holds the quiet gap between two periods."""
+    an FT8 period, so it always holds the quiet gap between two periods.
+
+    ``transmitting()`` (optional) says the radio is sending: the slice's audio
+    is silent then, so a capture waits for the end of a transmission and one
+    that overlapped a transmission is repeated.  A capture that fails is
+    repeated up to ``tries`` times before None is returned."""
+    def wait_idle() -> None:
+        t = 0.0
+        while transmitting is not None and transmitting() and t < tx_wait_s:
+            if cancelled():
+                raise CalibrationCancelled()
+            sleep(0.5)
+            t += 0.5
+
     def measure() -> Optional[Levels]:
-        if settle_s > 0 and read(settle_s) is None:   # drop what the last change left
-            return None
-        x = read(capture_s)
-        if x is None:
-            return None
-        return measure_levels(x, rate)
+        for attempt in range(1, max(1, tries) + 1):
+            wait_idle()
+            if settle_s > 0 and read(settle_s) is None:   # drop what the last change left
+                log.info("Receive level capture %d: no audio while settling", attempt)
+                continue
+            x = read(capture_s)
+            if x is None:
+                log.info("Receive level capture %d: no audio", attempt)
+                continue
+            sent = transmitting is not None and transmitting()
+            lv = measure_levels(x, rate)
+            if lv is None:
+                log.info("Receive level capture %d: silent or too short to read%s", attempt,
+                         " (the radio was transmitting)" if sent else "")
+                continue
+            if sent:
+                log.info("Receive level capture %d overlapped a transmission; repeating", attempt)
+                continue
+            if lv.silent_s >= 1.0:
+                log.info("Receive level capture %d: %.1f s of silence left out", attempt,
+                         lv.silent_s)
+            return lv
+        return None
     return measure
 
 

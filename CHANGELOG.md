@@ -10,6 +10,36 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
 
 ### Changed
 
+- **The FT8 / FT4 frequency WS Skim's slice sits on now comes from WSJT-X for
+  WS Skim's own frequency list: the line marked "Pref".**  In WSJT-X for WS
+  Skim, Settings > Frequencies lists every frequency with its mode and a
+  "Pref" (preferred) checkbox.  For the mode WS Skim is decoding on the band
+  you are on, WS Skim's slice (and so WSJT-X, which follows it) goes to the
+  line of that exact mode that has Pref ticked; lines set for "ALL" modes are
+  never used.  If two are ticked, the one nearest the dial you used last wins;
+  if none is, it uses the dial you used last, or the standard one, as before.
+  WS Skim looks at the list when it starts and whenever it changes, and never
+  changes it.  (Jeff's list has FT8 7.074 ticked, and a 7.052 "ALL" line
+  ticked as well; if you do not want WSJT-X itself to prefer 7.052, untick
+  that one.)
+- **WS Skim's slice goes back when WSJT-X for WS Skim moves it.**  After a
+  restart WSJT-X applied its own list and jumped to 7.052 MHz, dragging the
+  slice with it.  Now, when WSJT-X reports a dial more than about 500 Hz from
+  where the slice belongs, WS Skim tunes its own slice back (and WSJT-X
+  follows), and does it once more 1.5 seconds after WSJT-X starts.  It leaves
+  things alone while a click-to-work hold is in force, while Enable Tx is on,
+  and while WSJT-X is transmitting; it never tunes more than once a second,
+  and after three tries in a row that do not bring WSJT-X back it stops and
+  writes a warning to the log.  So a manual change of WSJT-X for WS Skim's
+  dial of more than 500 Hz is put back (up to those three tries): use
+  click-to-work, or change the Pref line, to move it.
+- **The receive-level setting starts from the slice's own level and takes
+  smaller steps.**  It now begins at the level the slice already has (not
+  always 20), assumes about 1 dB per level point, moves at most 10 points at a
+  time and learns the slope from what it reads.  If it cannot measure, it
+  keeps the level the slice had instead of forcing 20.  (On 40 m, level 20 read
+  1.1 dB and 39 read about 20 dB.)
+
 - **WS Skim now sets up the receive level of its own Flex slice for WSJT-X
   the way FlexRadio users do for FT8: AGC off, and the level adjusted until
   WSJT-X's input meter reads about 20 dB on the noise.**  With a high AGC-T
@@ -30,6 +60,15 @@ Each released version has a matching git tag (e.g. ``v0.1.1-alpha``).
   and after the receive level is set.
 
 ### Fixed
+
+- **The receive-level setting no longer gives up with "no audio" when the
+  radio transmits during a measurement.**  On Dec 7, 2026 the second reading
+  was lost, and the level fell back to 20, because the slice's audio is
+  digitally silent while the radio transmits and a transmission fell inside
+  the 16-second capture.  Silent stretches are now left out of the reading, a
+  capture that overlaps a transmission is repeated after it ends, a stalled
+  capture is retried, and if the audio is lost after a step the level that the
+  last reading pointed to is kept.
 
 - **WS Skim's slice, and the WSJT-X that follows it, now stay on the FT8
   frequency after a restart or a band or mode change.**  On 40 m with both FT8

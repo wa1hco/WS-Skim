@@ -786,6 +786,23 @@ class OwnedPan:
             sl = self.state.slices.get(n, {}) if n is not None else {}
             return {k: sl.get(k) for k in SLICE_SETTING_KEYS}
 
+    def current_agc_level(self) -> Optional[int]:
+        """The slice's fixed gain now (``agc_off_level``, else ``agc_threshold``),
+        None when the radio has not reported one."""
+        s = self.slice_settings()
+        for key in ("agc_off_level", "agc_threshold"):
+            try:
+                return clamp_level(int(float(s.get(key))))
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def radio_transmitting(self) -> bool:
+        """The radio is keyed (the slice's audio is silent then)."""
+        with self.state.lock:
+            st = self.state.interlock_state
+        return bool(st) and st not in ("READY", "RECEIVE")
+
     def set_agc_off(self) -> bool:
         """``slice set <our slice> agc_mode=off`` — nothing else, on no other
         slice.  False (and nothing sent) unless the slice is ours."""
