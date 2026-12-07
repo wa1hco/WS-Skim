@@ -32,13 +32,14 @@ warning stay in one place.
 | `WSJTX_DEVICE_RF0` / `WSJTX_DEVICE_RF1` | `ws_skim/wsjtx_audio_export.py` | Per-port override of `WSJTX_DEVICE` |
 | `WSJTX_SINK` | `ws_skim/wsjtx_audio_export.py` | PipeWire / Pulse sink name (default `map144_out`) |
 | `WSJTX_TARGET_RMS` | `ws_skim/wsjtx_audio_export.py` | Target int16 RMS for the audio export (default `26`) |
+| `BLOCKS_TOPOLOGY` | `ws_skim/block_pipeline.py` | Set to `gpu` to ask for the GPU matched-filter shadow graph when a GPU is present (default: CPU graph) |
 | `USE_BLOCKS` | `ws_skim/engine.py` | Set to `1` to run the opt-in block pipeline as the primary path |
 | `SHADOW_SQDET` | `ws_skim/processing.py`, `ws_skim/blocks/detector_block.py` | Set to `0` to disable the shadow sq_det comparison log |
 | `TFMF_COHERENCE` | `ws_skim/processing.py` | Set to `0` to skip the TFMF coherence path |
 | `TEST_CLOCK_DRIFT_PPM` | `ws_skim/blocks/source.py` | Inject clock drift in tests (parts per million) |
 | `WSJTX_ALL` | `tools/dev/compare_decoders.py` | Pin the path to WSJT-X `ALL.TXT` for decoder comparison |
 
-That is 18 names: the 16 rows above, with `WSJTX_DEVICE_RF0` and
+That is 19 names: the 17 rows above, with `WSJTX_DEVICE_RF0` and
 `WSJTX_DEVICE_RF1` counted separately.
 
 ## Debug logging

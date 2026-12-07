@@ -1,11 +1,13 @@
 # B210 Audio / IQ Router — Windows install & start
 
+> **Legacy names.** The kit and the router still use the old name "map144" in places: the install folder `C:\map144`, the conda environment `map144`, and the virtual audio port names (`map144.<band>.<mode>.<kHz>.rx`, shown as "MAP144 … -> WSJT-X"). The window itself is titled "WS Skim — B210 Audio / IQ Router". The device variables are now `WS_SKIM_WSJTX_DEVICE` and `WS_SKIM_WSJTX_DEVICE_RF0` / `_RF1`; the old `MAP144_` spelling still works until the first release after 2027-03-01 or v0.2.0 (see [dev/env.md](dev/env.md)).
+
 Step-by-step for a Windows PC with a USRP B210. Goal: select WSJT-X dial
 frequencies (FT8, FT4, MSK144, …), stream each to a virtual soundcard, and
 point one or more WSJT-X instances at those inputs. Optional: MAP65 / QMAP
 wideband IQ over UDP.
 
-The router **owns the B210** while it is running. Do not also run MAP144
+The router **owns the B210** while it is running. Do not also run WS Skim
 against the same radio at the same time.
 
 ---
@@ -16,14 +18,14 @@ against the same radio at the same time.
 |---|---|
 | Windows 10 (17763+) or Windows 11 | Prefer a non-OneDrive path such as `C:\map144` |
 | USRP B210 | USB **3.0** port (blue) |
-| MAP144 with B210 support | Install kit **or** manual UHD + conda (below) |
+| WS Skim with B210 support | Install kit **or** manual UHD + conda (below) |
 | WSJT-X | Separate install; for decoding the audio feeds |
 | Virtual audio cable | **VB-CABLE** (free) for one dial; **VB-CABLE A+B** or VoiceMeeter for several |
 | Administrator access | Needed once for UHD / kit install |
 
 ---
 
-## 1. Install MAP144 + B210 support
+## 1. Install WS Skim + B210 support
 
 ### Option A — `scripts/windows/install.ps1` (recommended for router on a networked PC)
 
@@ -58,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\Install-UhdWindows.ps1
 
 ### Option B — B210 install kit (offline / contest PC)
 
-Same kit used for MAP144. Details: `docs/ALPHA_NOTES.md` and
+Same kit used for WS Skim. Details: [`dev/b210-windows-kit.md`](dev/b210-windows-kit.md) and
 `scripts/windows/kit-README.txt`.
 
 1. Plug the B210 into a USB 3.0 port.
@@ -69,7 +71,7 @@ Same kit used for MAP144. Details: `docs/ALPHA_NOTES.md` and
    - `C:\map144\env\` — Python env with UHD bindings  
    - `C:\Program Files\UHD\` — Ettus driver / firmware  
 
-### Option C — already have MAP144 + B210 working
+### Option C — already have WS Skim + B210 working
 
 If `scripts/windows/run-b210.bat` already works, skip to §2.
 
@@ -91,11 +93,11 @@ should see devices such as:
 - `CABLE Input` / `CABLE Output` (single cable), or  
 - `Cable A Input` / `Cable A Output`, `Cable B Input` / `Cable B Output`
 
-**MAP144/router writes to the Input side. WSJT-X listens on the Output side.**
+**WS Skim/router writes to the Input side. WSJT-X listens on the Output side.**
 
 ---
 
-## 3. Install `sounddevice` in the MAP144 env
+## 3. Install `sounddevice` in the WS Skim env
 
 PortAudio bindings are required on Windows (listed in `requirements.txt`).
 
@@ -132,7 +134,7 @@ scripts\windows\run-router.bat
 `scripts/windows/run-router.bat` finds Python in this order: `env\`, `.venv\`, then
 `%USERPROFILE%\miniconda3\envs\map144\`.
 
-The GUI opens: **MAP144 — B210 Audio / IQ Router**.
+The GUI opens: **WS Skim — B210 Audio / IQ Router**.
 
 ---
 
@@ -141,7 +143,7 @@ The GUI opens: **MAP144 — B210 Audio / IQ Router**.
 1. **Band** — e.g. `2m` or `6m`.
 2. Check the **dial channels** you want (or **Select common** for MSK144+FT8+FT4).
 3. On the right: set **RF0 gain** (and RF1 if dual) and **Noise Blanker**
-   backend / K — same idea as MAP144’s B210 and IQ/NB panels. These stay
+   backend / K — same idea as WS Skim’s B210 and IQ/NB panels. These stay
    live after Apply.
 4. Optional: enable **MAP65** and/or **QMAP** (host / port / centre). Defaults
    are `127.0.0.1:50002` (MAP65) and `:50004` (QMAP).
@@ -173,15 +175,15 @@ Each selected dial needs its own virtual cable (and its own WSJT-X instance).
 Assign cables explicitly if auto-match is wrong:
 
 ```bat
-set MAP144_WSJTX_DEVICE=Cable A Input, Cable B Input
+set WS_SKIM_WSJTX_DEVICE=Cable A Input, Cable B Input
 scripts\windows\run-router.bat
 ```
 
 Or per RF port:
 
 ```bat
-set MAP144_WSJTX_DEVICE_RF0=Cable A Input
-set MAP144_WSJTX_DEVICE_RF1=Cable B Input
+set WS_SKIM_WSJTX_DEVICE_RF0=Cable A Input
+set WS_SKIM_WSJTX_DEVICE_RF1=Cable B Input
 ```
 
 Then in WSJT-X #1 use Cable A **Output**, in WSJT-X #2 use Cable B **Output**.
@@ -212,14 +214,14 @@ B210 and stops writing to the cables.
 | Symptom | What to try |
 |---|---|
 | `scripts/windows/run-router.bat` → no Python env | Install the B210 kit, or point at conda `map144` |
-| Apply fails: device not found | Install VB-CABLE; run the `sounddevice` device list in §3; set `MAP144_WSJTX_DEVICE` |
+| Apply fails: device not found | Install VB-CABLE; run the `sounddevice` device list in §3; set `WS_SKIM_WSJTX_DEVICE` |
 | Apply fails: `sounddevice` missing | `env\python.exe -m pip install sounddevice` |
 | WSJT-X meter dead | Wrong side of the cable (use **Output**, not Input); wrong WSJT-X instance; router not Applied |
 | B210 not found | USB 3 port; Device Manager → USRPs; power-cycle B210 |
 | Plan ERROR: span too wide | Fewer dials, or turn off MAP65/QMAP if the window does not fit 192 kHz |
 | Glitches / warble over time | Clock drift vs virtual cable — known limitation vs Linux PipeWire; restart Apply if needed |
 
-Logs: if MAP144 logging dirs exist, see `C:\map144\MSK144\logs\`. Router
+Logs: WS Skim's own logs are in `%LOCALAPPDATA%\WS-Skim\logs`; whether the router writes there has not been checked. Router
 messages also print in the console window behind `scripts/windows/run-router.bat`.
 
 ---
@@ -227,5 +229,5 @@ messages also print in the console window behind `scripts/windows/run-router.bat
 ## Related docs
 
 - Overview / Linux / architecture: [`router.md`](router.md)
-- B210 kit & UHD: [`ALPHA_NOTES.md`](ALPHA_NOTES.md)
+- B210 kit & UHD: [`dev/b210-windows-kit.md`](dev/b210-windows-kit.md)
 - Kit quick card: `scripts/windows/kit-README.txt`

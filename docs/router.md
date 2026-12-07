@@ -1,6 +1,6 @@
 # B210 Audio / IQ Router
 
-Standalone derivative of MAP144: **band → WSJT-X dial list → named virtual
+Standalone derivative of WS Skim: **band → WSJT-X dial list → named virtual
 audio ports** (+ optional MAP65 / QMAP TIMF2 IQ).
 
 ## What it does
@@ -12,10 +12,10 @@ audio ports** (+ optional MAP65 / QMAP TIMF2 IQ).
 4. **Apply** retunes the B210 so one IF covers the selection, creates one
    virtual audio port per dial, and streams USB-like audio into each.
 5. Use the inline **USRP B210** panel (gain / antenna / status) and **Noise
-   Blanker** panel (backend + K) — same controls as MAP144; live while running.
+   Blanker** panel (backend + K) — same controls as WS Skim; live while running.
 6. Point each WSJT-X instance at the matching input (see platform notes below).
 
-This process **owns the B210** while running. Do not run MAP144 against the
+This process **owns the B210** while running. Do not run WS Skim against the
 same radio at the same time.
 
 ## Run
@@ -36,7 +36,7 @@ python3 router_app.py          # auto-re-execs into .venv when present
 scripts/windows/run-router.bat
 ```
 
-Short form once MAP144+B210 and VB-CABLE are already installed:
+Short form once WS Skim+B210 and VB-CABLE are already installed:
 
 1. `env\python.exe -m pip install sounddevice` (once)
 2. `scripts/windows/run-router.bat`
@@ -59,15 +59,15 @@ Short form once MAP144+B210 and VB-CABLE are already installed:
 Priority:
 
 1. Explicit per call / GUI (future)
-2. `MAP144_WSJTX_DEVICE_RF0` / `_RF1`
-3. `MAP144_WSJTX_DEVICE` — single name, or comma-list for dial/RF index 0,1,…
+2. `WS_SKIM_WSJTX_DEVICE_RF0` / `_RF1`
+3. `WS_SKIM_WSJTX_DEVICE` — single name, or comma-list for dial/RF index 0,1,…
 4. Auto-match: VB-CABLE / Cable A/B / VoiceMeeter / BlackHole
 
 Examples:
 
 ```bat
-set MAP144_WSJTX_DEVICE=CABLE Input
-set MAP144_WSJTX_DEVICE=Cable A Input, Cable B Input
+set WS_SKIM_WSJTX_DEVICE=CABLE Input
+set WS_SKIM_WSJTX_DEVICE=Cable A Input, Cable B Input
 ```
 
 ## Signal path
