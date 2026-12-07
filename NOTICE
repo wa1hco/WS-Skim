@@ -82,7 +82,7 @@ that group. It is not a line copied from the upstream copies of those
 files: those copies have no per-file copyright line. Which person holds
 copyright in each extract is not stated in the extract.
 
-### Fortran files in `fortran_bp_test/`
+### Fortran files in `tools/dev/fortran_bp_test/`
 
 **Verified against upstream** on 2026-11-10. After normalizing newlines,
 these files match WSJT-X `master`. A derivation header was added here.
@@ -90,20 +90,20 @@ The code body was not otherwise changed.
 
 | File in this repository | Upstream path |
 | --- | --- |
-| `fortran_bp_test/bpdecode128_90.f90` | `lib/bpdecode128_90.f90` |
-| `fortran_bp_test/chkcrc13a.f90` | `lib/ft8/chkcrc13a.f90` |
-| `fortran_bp_test/crc.f90` | `lib/crc.f90` |
-| `fortran_bp_test/crc13.cpp` | `lib/crc13.cpp` |
-| `fortran_bp_test/ldpc_128_90_reordered_parity.f90` | `lib/ldpc_128_90_reordered_parity.f90` |
-| `fortran_bp_test/platanh.f90` | `lib/platanh.f90` |
+| `tools/dev/fortran_bp_test/bpdecode128_90.f90` | `lib/bpdecode128_90.f90` |
+| `tools/dev/fortran_bp_test/chkcrc13a.f90` | `lib/ft8/chkcrc13a.f90` |
+| `tools/dev/fortran_bp_test/crc.f90` | `lib/crc.f90` |
+| `tools/dev/fortran_bp_test/crc13.cpp` | `lib/crc13.cpp` |
+| `tools/dev/fortran_bp_test/ldpc_128_90_reordered_parity.f90` | `lib/ldpc_128_90_reordered_parity.f90` |
+| `tools/dev/fortran_bp_test/platanh.f90` | `lib/platanh.f90` |
 
-**Verified by reading both files.** `fortran_bp_test/mf_test.f90` is a
+**Verified by reading both files.** `tools/dev/fortran_bp_test/mf_test.f90` is a
 local stdin/stdout harness. Its phase correction, half-sine matched
 filter, sync-word check, soft-bit normalization, and LLR scaling follow
 `lib/msk144decodeframe.f90`. It is not a verbatim extract: it does not
 call `unpack77`.
 
-**Verified in this repository.** `fortran_bp_test/bp_test.f90` describes
+**Verified in this repository.** `tools/dev/fortran_bp_test/bp_test.f90` describes
 itself as a standalone test wrapper around `bpdecode128_90`. It is a
 local harness, not an upstream extract, and has no WSJT-X copyright banner.
 

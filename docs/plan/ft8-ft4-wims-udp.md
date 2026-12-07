@@ -21,7 +21,7 @@ Bidirectional decode stream: [docs/plan/decode-stream.md](decode-stream.md).
 
 1. ~~**GPLv3 `LICENSE` file.**~~ Done in PR #4 (`LICENSE`, `NOTICE`).
 2. ~~**WSJT-X attribution headers.**~~ Done in PR #4: the files in
-   `fortran_bp_test/` and `ws_skim/msk144_decode.py` carry WSJT-X
+   `tools/dev/fortran_bp_test/` and `ws_skim/msk144_decode.py` carry WSJT-X
    copyright and GPLv3 notices; `vendor/wdsp` already had them.
 3. **Tag the current MSK144 baseline** on `main` before the mode-abstraction
    branch, so the last MSK144-only tree is recoverable. The latest GitHub

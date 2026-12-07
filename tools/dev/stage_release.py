@@ -39,6 +39,7 @@ EXCLUDE_TOP = {
 # the Diagnostics A/B comparison tool is in an installed copy).
 EXCLUDE_PREFIXES = (
     "tools/dev/experiments",
+    "tools/dev/fortran_bp_test",
 )
 
 

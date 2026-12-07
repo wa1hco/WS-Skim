@@ -33,7 +33,6 @@ extend-exclude = [
     "vendor",
     "docs",
     "tools",
-    "fortran_bp_test",
     "MSK144",
 ]
 

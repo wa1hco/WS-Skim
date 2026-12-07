@@ -144,10 +144,10 @@ Install and launch files live under `scripts/` (Linux) and
 - `tests/` — automated tests
 - `docs/` — design notes, alpha notes, and router guides. Screenshots named by the notes and the slide script stay in `docs/figures/`; older corpus galleries are not tracked (see [docs/figures/UNTRACKED.txt](docs/figures/UNTRACKED.txt)).
 - `vendor/` — vendored third-party code (including WDSP)
-- `fortran_bp_test/` — WSJT-X-derived Fortran and C++ sources
 
 Developer and analysis scripts live under `tools/dev/`
-(`analyze_*.py`, `compare_decoders.py`, `generate_msk144.py`, and
+(`analyze_*.py`, `compare_decoders.py`, `generate_msk144.py`, the
+WSJT-X-derived Fortran test harnesses in `fortran_bp_test/`, and
 others). B210/UHD install helpers live under `scripts/windows/`.
 
 FlexRadio setup is in [docs/flexradio-setup.md](docs/flexradio-setup.md);
