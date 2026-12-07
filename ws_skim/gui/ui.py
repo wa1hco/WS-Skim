@@ -12,7 +12,13 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""UI layout and slider handlers for the radio IQ visualizer.
+"""Main window layout (``setup_ui``) and Help → About for the radio IQ visualizer.
+
+The rest of the main window lives beside this module: the menu bar in
+``menus.py``, the band toolbar in ``toolbar.py``, the band tables in
+``bands.py``, the panel window base in ``panel_window.py``, the slider
+handlers in ``level_controls.py``, receiver and band selection in
+``source_select.py`` and IQ capture handling in ``captures.py``.
 
 Window structure
 ----------------

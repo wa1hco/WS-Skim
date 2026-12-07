@@ -1,14 +1,19 @@
 # Finishing the modularization
 
-Status: **stages 1–6 done on branch `modularize`, not yet merged** (asked by Jeff on 7 Dec 2026:
+Status: **stages 1–7 done on branch `modularize`, not yet merged** (asked by Jeff on 7 Dec 2026:
 "finish modularization and cleanup the source").
 Baseline: `main` at 8502aa6 (v0.1.4-test.51).
 
 The rule for every stage: refactor and cleanup only. Nothing a user can see
 changes, each stage is its own commit, and each commit keeps the full
-test suite and `ruff` green. The only tests allowed to fail are the three
-already failing on `main`: the two msk144 replay tests that fail only on
-the build box, and the flaky `test_parity_on_strong_multi_ping_sim`.
+test suite and `ruff` green. The only tests allowed to fail are the ones
+already failing on `main`:
+
+- Fail only on the build box: `test_block_pipeline_replay.py::TestLegacyVsBlockReplay::test_positive_half_channel`
+  and `test_block_pipeline_stage3.py::TestSensitivitySmokeGate::test_block_matches_legacy_at_moderate_snr`.
+- Flaky (pass on a rerun): `test_parity_on_strong_multi_ping_sim` and
+  `test_block_pipeline_e2e.py::TestBlockPipelineEndToEnd::test_synthetic_msk144_decodes_through_pipeline`
+  (seen failing once on unchanged code, 7 Dec 2026).
 
 ## Where things stood (survey, 7 Dec 2026)
 
@@ -68,8 +73,22 @@ the build box, and the flaky `test_parity_on_strong_multi_ping_sim`.
 6. **Docs.** Add the module map below and update the Engine split status
    in `docs/TODO.md`. Move `docs/make_slides.py` and `docs/sync_pptx.py`
    to `tools/dev/`.
+7. **Split the big GUI files**, one commit each:
+   - `analysis_window.py` (2071 lines) and `analysis_engine.py` become the
+     `gui/analysis/` package: the window, its layout, drawing and decoding
+     mixins, widget-free computation, plot helpers and the replay engine.
+   - `ui.py` (1658 lines) is split by responsibility: menu bar
+     (`menus.py`), band toolbar (`toolbar.py`), band tables (`bands.py`),
+     panel window base (`panel_window.py`), slider handlers
+     (`level_controls.py`), receiver and band selection
+     (`source_select.py`) and capture handling (`captures.py`). `ui.py`
+     keeps `setup_ui` and About.
+   - `band_activity_window.py` (1626 lines) keeps the window, its panes,
+     tick and redraw; its building blocks move to the `gui/band_activity/`
+     package (settings, waterfall, mode legends, detections, markers, time
+     axis, Kiwi drag-to-tune).
 
-All six stages are done, one commit each. `ws_skim/sources/control/`
+All seven stages are done, one commit each (stage 7: one per file). `ws_skim/sources/control/`
 holds the per-receiver lifecycle split out of `runtime.py`, and
 `ws_skim/gui/source_windows/` holds the per-receiver windows.
 
@@ -85,7 +104,7 @@ holds the per-receiver lifecycle split out of `runtime.py`, and
 
 ## Module map
 
-Final layout on branch `modularize` (line counts as of the last stage).
+Final layout on branch `modularize` (line counts as of the GUI splits).
 Entry points: `ws_skim.py` (the app), `router_app.py` (the B210 router),
 `scripts/install.sh` / `scripts/windows/install.ps1` (use
 `ws_skim.decode.detection.find_jt9` and `ws_skim.buildinfo`).
@@ -97,14 +116,14 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 
 | Module | Lines | Responsibility |
 | --- | ---: | --- |
-| `__init__.py` | 76 | Package version and the lazy WSSkimVisualizer export. |
+| `__init__.py` | 76 | ws_skim — MSK144 meteor scatter decoder application package. |
 | `app_identity.py` | 124 | Desktop, dock, and taskbar identity for WS Skim windows. |
 | `block_pipeline.py` | 238 | ``BlockPipeline`` — the block-primary runtime as its own component. |
-| `buildinfo.py` | 75 | Human version plus git hash, e.g. |
-| `engine.py` | 942 | DSP engine (no Qt): owns pipeline state; base class of the main window. |
+| `buildinfo.py` | 75 | Human version plus git hash, e.g. ``0.1.4 (51b9fd9)``. |
+| `engine.py` | 942 | DSP engine — no Qt imports.  Base class for WSSkimVisualizer(Engine, QMainWindow). |
 | `env.py` | 81 | Environment variables with the ``WS_SKIM_`` prefix. |
 | `iq_records.py` | 82 | Typed records passed between the ``process_iq_data`` stream stages. |
-| `processing.py` | 2425 | Legacy per-chunk pipeline: process_iq_data and its six stages (source, blank, ring, channelize, detect, display). |
+| `processing.py` | 2425 | FFT and channelised MSK144 detection pipeline for incoming IQ sample data. |
 | `runtime.py` | 872 | Radio client setup, background thread runtime loop, and shutdown handling. |
 | `single_instance.py` | 281 | One running WS Skim per user, with a request to raise the open window. |
 | `timebase.py` | 150 | Dual-clock time base — the single owner of sample↔UTC time handling. |
@@ -146,7 +165,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `sdrangel.py` | 210 | SDRangel receiver: connect, start, stop and the SSB demod service. |
 | `sdrconnect.py` | 161 | SDRplay through SDRconnect: settings, auto-start, connect, start, stop, and the sample-rate and receiver-2 reconcilers. |
 | `usrp.py` | 103 | USRP B210 receiver: connect, start and stop. |
-| `wav.py` | 519 | WAV file source: load and resample IQ WAVs, replay them step by step, and the legacy-vs-WSJT-X comparison run. |
+| `wav.py` | 516 | WAV file source: load and resample IQ WAVs, replay them step by step, and the legacy-vs-WSJT-X comparison run. |
 
 ### `ws_skim/dsp/` — Signal-processing kernels
 
@@ -190,7 +209,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `block.py` | 251 | Block base class — see ``docs/block-stream-design.md`` §4 / §7. |
 | `channelizer_block.py` | 280 | ChannelizerBlock — Block-form polyphase channelizer. |
 | `combiner_block.py` | 252 | CombinerBlock — dual-polarization merge at ChannelStream granularity. |
-| `decoder_block.py` | 736 | DecoderBlock: runs jt9 on each detection and emits decode events. |
+| `decoder_block.py` | 736 | DecoderBlock — Phase 4 #11. |
 | `detector_block.py` | 967 | DetectorBlock — Block-form sync correlator + squared-FFT detector + cluster gate. |
 | `display_block.py` | 715 | DisplayBlock — channel-metric heatmap + detection-marker state. |
 | `flex_source.py` | 178 | FlexSource — Block-form ingress for FlexRadio DAX-IQ. |
@@ -198,12 +217,12 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `history_block.py` | 66 | HistoryBlock — feeds a :class:`~ws_skim.dsp.history_ring.HistoryRing` from an IQ stream. |
 | `jsonl_sink.py` | 145 | JsonlSink — records an event stream to a JSONL file. |
 | `noise_blanker_block.py` | 203 | NoiseBlankerBlock — Block-form wideband noise blanker. |
-| `reporter_block.py` | 305 | ReporterBlock: sends block decodes to the reporting outputs. |
+| `reporter_block.py` | 305 | ReporterBlock — Phase 4 #12. |
 | `source.py` | 287 | Source — abstract base for radio / file / synthetic IQ ingress. |
 | `stream.py` | 329 | Stream — bounded queue between blocks. |
 | `synthetic_source.py` | 125 | SyntheticSource — deterministic IQ generator for tests and diagnostics. |
 | `tee.py` | 159 | TeeBlock — fan-out a single sample/event stream to N consumers. |
-| `tfmf_detector_block.py` | 142 | TFMFDetectorBlock: one-period time-frequency matched filter (GPU or CPU), emits candidates. |
+| `tfmf_detector_block.py` | 142 | TFMF detector block (TODO R4, first slice). |
 | `topology.py` | 181 | Graph builder with a ``(mode, gpu)`` topology switch — docs/TODO.md R4.2. |
 | `types.py` | 169 | Block / Stream payload types — Records and Events. |
 | `wav_source.py` | 149 | WavSource — replay IQ WAV files through the Block / Stream pipeline. |
@@ -227,7 +246,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `skim_link.py` | 417 | Click-to-work: WS Skim talks to "WSJT-X for WS Skim" over WSJT-X UDP. |
 | `skim_session.py` | 210 | WSJT-X for WS Skim as a helper that lives for the WS Skim session. |
 | `skim_wsjtx.py` | 518 | "WSJT-X for WS Skim": a separate WSJT-X that works stations on WS Skim's slice. |
-| `wsjtx_audio_export.py` | 442 | WS Skim to WSJT-X audio bridge: live baseband to a virtual sound card. |
+| `wsjtx_audio_export.py` | 442 | MAP144 -> WSJT-X audio bridge: live baseband → virtual soundcard. |
 | `wsjtx_freqlist.py` | 251 | Read WSJT-X's frequency list (Settings > Frequencies) from its .ini, read-only. |
 | `wsjtx_udp.py` | 755 | WSJT-X UDP Network Message protocol — builders, identity, and a parser. |
 
@@ -246,40 +265,71 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | Module | Lines | Responsibility |
 | --- | ---: | --- |
 | `__init__.py` | 18 | Qt windows and panels: the main window, its displays, and every View/Diagnostics window. |
-| `analysis_engine.py` | 568 | Offline IQ replay engine for the Analysis Window. |
-| `analysis_window.py` | 2071 | Analysis Window — offline IQ capture viewer. |
 | `average_menu.py` | 216 | The Mode menu's averaging modes: names, saved choice and submodes. |
-| `band_activity_window.py` | 1626 | Band Activity window (View → Band Activity): the whole band, every mode. |
+| `band_activity_window.py` | 696 | Band Activity window (View → Band Activity): the whole band, every mode. |
 | `band_map_window.py` | 540 | Band Map panel — live great-circle activity map (v1: PSKReporter layer). |
+| `bands.py` | 181 | Band tables per mode and the main window's band selector list. |
+| `captures.py` | 238 | Captures and decode history: save a capture from the Fast Graph, open it in the Analysis Window, browse captures, and refill the decode panel at start-up. |
 | `displays.py` | 816 | Display update/render logic for spectrogram, noise-floor, and energy overlays. |
 | `fast_graph_marks.py` | 209 | MSK144 detections on the Fast Graph while MSK144 runs alongside FT8/FT4. |
 | `ft8_window.py` | 1224 | Mode menu (MSK144, or FT8 and/or FT4) and the FT8 Sync Map (Diagnostics) window. |
 | `jt9_guide.py` | 41 | Plain-language guidance when the jt9 decoder from WSJT-X is missing. |
+| `level_controls.py` | 154 | Slider handlers: display levels, detection levels, noise blanker factor and backend, time-domain scale and span. |
 | `map65_window.py` | 202 | MAP65 Export panel — set the destination IP/port and frequency plan for the 96 kHz dual-pol timf2 I/Q stream tee'd from the B210 to MAP65. |
+| `menus.py` | 204 | Main window menu bar: File (receivers, captures), View, Mode, Diagnostics and Help. |
+| `panel_window.py` | 69 | Free-floating panel window that remembers its geometry and keeps its View menu action in step. |
 | `plot_style.py` | 112 | Shared pyqtgraph axis typography for WS Skim plots. |
 | `reporting_window.py` | 265 | Reporting panel window — My Station settings, WSJT-X UDP and PSKReporter controls. |
 | `roster_window.py` | 254 | View → Roster: Hub-style browser roster (needed badges, filters, Ctrl+/-). |
 | `rx2_controls.py` | 119 | Toolbar controls for receiver 2 (RSPduo tuner 2), WSJT-X style. |
 | `screenshot_window.py` | 240 | Screenshot capture window — save any combination of MAP144 windows to PNG. |
+| `source_select.py` | 228 | Receiver and band selection from the File menu and the band pulldown: switch receiver, retune, apply a band. |
 | `status_panel.py` | 634 | Main window: program status only, in the style of the WS Hub launcher. |
+| `toolbar.py` | 52 | Main window band selector toolbar. |
 | `transceiver_window.py` | 192 | View → Transceiver and WSJT-X: click-to-work settings for the existing radio. |
-| `ui.py` | 1658 | UI layout and slider handlers for the radio IQ visualizer. |
+| `ui.py` | 719 | Main window layout (``setup_ui``) and Help → About for the radio IQ visualizer. |
 | `update_ui.py` | 231 | Update dialogs: a check shortly after startup and Help → Check for Updates. |
-| `visualizer.py` | 134 | WSSkimVisualizer — main window for the map144 MSK144 meteor scatter decoder. |
+| `visualizer.py` | 108 | WSSkimVisualizer — main window for the map144 MSK144 meteor scatter decoder. |
 | `widgets.py` | 36 | Shared custom PyQtGraph/Qt widgets. |
 | `ws_style.py` | 146 | Shared look for WS-series windows. |
+
+### `ws_skim/gui/analysis/` — Analysis Window (offline IQ capture viewer)
+
+| Module | Lines | Responsibility |
+| --- | ---: | --- |
+| `__init__.py` | 19 | Analysis Window: offline IQ capture viewer (window, layout, rendering, decoding, replay engine). |
+| `compute.py` | 131 | Computation behind the Analysis Window that needs no widgets: finding a capture's launch record, its period offset, and the audio spectrogram. |
+| `decoding.py` | 255 | Analysis Window decoding: the replay decode queue, manual decodes on click, and candidate coherence. |
+| `layout.py` | 762 | Analysis Window layout: builds every widget, and saves and restores the window's settings. |
+| `plotting.py` | 39 | Plot helpers for the Analysis Window: plot widgets and the heatmap colour map. |
+| `render.py` | 654 | Analysis Window drawing: the spectrogram, heatmaps, epoch row, TFMF dots, audio spectrogram and info bars. |
+| `replay.py` | 568 | Offline IQ replay engine for the Analysis Window. |
+| `window.py` | 351 | Analysis Window — offline IQ capture viewer. |
+
+### `ws_skim/gui/band_activity/` — Band Activity window building blocks
+
+| Module | Lines | Responsibility |
+| --- | ---: | --- |
+| `__init__.py` | 4 | Band Activity window building blocks: settings, waterfall, detections, mode legends, markers, time axis and Kiwi drag-to-tune.  The window itself is ``ws_skim.gui.band_activity_window``. |
+| `axis.py` | 62 | Band Activity time axis with quarter-minute ticks. |
+| `detections.py` | 263 | Band Activity detections: decode and IQ-record conversion and the time-windowed store. |
+| `kiwi_drag.py` | 83 | Band Activity: drag a Kiwi pane to retune the KiwiSDR. |
+| `markers.py` | 120 | Band Activity detection markers and sub-band shading. |
+| `modes.py` | 128 | Band Activity mode tables, colours and legends. |
+| `settings.py` | 128 | Band Activity window settings: keys, limits and saved-value helpers. |
+| `waterfall.py` | 362 | Band Activity waterfall: spectrum history buffer, resampling and the image item. |
 
 ### `ws_skim/gui/source_windows/` — Receiver windows (View menu)
 
 | Module | Lines | Responsibility |
 | --- | ---: | --- |
-| `__init__.py` | 167 | Per-source radio interface windows and IQ/Noise Blanker window. |
-| `airspy.py` | 61 | Airspy HF+ window. |
-| `common.py` | 162 | Shared pieces of the receiver windows: label and form helpers, stream rows, and the signal / noise / peak level readouts. |
+| `__init__.py` | 164 | Per-source radio interface windows and IQ/Noise Blanker window. |
+| `airspy.py` | 58 | Airspy HF+ window. |
+| `common.py` | 158 | Shared pieces of the receiver windows: label and form helpers, stream rows, and the signal / noise / peak level readouts. |
 | `flex.py` | 542 | FlexRadio window, including the WSJT-X for WS Skim set-up button and status. |
-| `iq_nb.py` | 562 | View → IQ / Noise Blanker window: blanker controls, blanking bar and IQ levels. |
-| `kiwi.py` | 402 | KiwiSDR window: the slot table (enable, preset, frequency), AGC and retune. |
-| `rtlsdr.py` | 63 | RTL-SDR window. |
+| `iq_nb.py` | 558 | View → IQ / Noise Blanker window: blanker controls, blanking bar and IQ levels. |
+| `kiwi.py` | 399 | KiwiSDR window: the slot table (enable, preset, frequency), AGC and retune. |
+| `rtlsdr.py` | 60 | RTL-SDR window. |
 | `sdrangel.py` | 538 | SDRangel window: executable, layout, UDP sink and SSB service set-up. |
 | `sdrconnect.py` | 227 | SDRplay / SDRconnect window: tuner and mode choice, apply, status bar. |
 | `usrp.py` | 328 | USRP B210 window: gain and antenna per channel, stream status. |
@@ -289,8 +339,8 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | Module | Lines | Responsibility |
 | --- | ---: | --- |
 | `__init__.py` | 16 | Needed-station logic for the WS Skim roster (adapted from WS Hub). |
-| `adif.py` | 250 | Length-aware ADIF reader. |
-| `bands.py` | 51 | Amateur band labels from frequency. |
+| `adif.py` | 250 | Length-aware ADIF reader. WS Skim only reads logs; it never writes one. |
+| `bands.py` | 51 | Amateur band labels from frequency. Slim copy of the WS Hub table (no IF mapping). |
 | `callsign.py` | 157 | Callsign shape shared by the country file and the builtin prefix list. |
 | `checklist.py` | 813 | Just-operating checklist: why a heard station is needed or not. |
 | `cty.py` | 594 | Read-only ``cty.dat`` (AD1C country file) for continent and zones. |
@@ -300,7 +350,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `message.py` | 128 | Best-effort (is_cq, dx_call, to_call, grid, message_tail) from a decode. |
 | `paths.py` | 70 | Standard directories used to find WSJT-X logs and cty.dat. |
 | `places.py` | 146 | US states, DC, and Canadian provinces — postal abbreviations only. |
-| `zones.py` | 156 | CQ and ITU zone from a Maidenhead grid. |
+| `zones.py` | 156 | CQ and ITU zone from a Maidenhead grid. Stdlib only. |
 
 ### `ws_skim/roster/` — Browser roster (Hub style)
 
