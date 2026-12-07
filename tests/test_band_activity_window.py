@@ -643,27 +643,23 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     n_x, n_y = 64, 200
     stripes = np.zeros((n_x, n_y), np.float32)
     stripes[:, 0::2], stripes[:, 1::2] = -40.0, -80.0
-    win.setMinimumSize(0, 0)
-    win.resize(900, 700)
-    win.show()
-    qapp.processEvents()
+    # No show() and no event-loop pump: on the Linux Python 3.12 CI runner
+    # pumping a shown pyqtgraph window can SIGSEGV Qt's offscreen path (exit
+    # 139).  Drive render() with a controlled device size instead.
     item.setImage(stripes, autoLevels=False, levels=(-100.0, 0.0))
     item.setRect(QtCore.QRectF(0, 0, 1.0, 1.0))
-    vb = win._ba_plot.getViewBox()
-    vb.setXRange(0, 1, padding=0)
-    vb.setYRange(0, 1, padding=0)
-    plot = win._ba_plot
 
     def _paint(width, height):
-        plot.setFixedSize(width, height)
-        qapp.processEvents()
+        monkeypatch.setattr(item, "_device_size", lambda: (width, height))
+        item.qimage = None
         item._renderRequired = True
-        plot.repaint()
-        qapp.processEvents()
+        item.render()
         key = item._device_size()
+        assert item._resample_key == key
         assert key is not None and item.qimage is not None
         assert abs(item.qimage.width() - key[0]) <= 1
         assert abs(item.qimage.height() - key[1]) <= 1
+        assert item.image.shape == (n_x, n_y)   # the source is put back after render
         return key
 
     # ~2.5× taller than the 200 data rows: used to paint 2–3 px stripes.
@@ -676,7 +672,7 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     assert float((np.abs(np.diff(row_means)) < 1e-3).mean()) < 0.35
 
     # A short pane must average the stripes, not pick every other row.
-    key = _paint(800, 140)
+    key = _paint(800, 100)                      # a 140 px pane less its axes
     assert key[1] < n_y
     out = ba.resample_image(stripes, key[0], key[1])
     assert out.mean() == pytest.approx(-60.0, abs=1.0)
