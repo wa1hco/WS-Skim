@@ -12,7 +12,11 @@ centred on its calling frequency.
 """
 from __future__ import annotations
 
+import logging
+
 from . import rates
+
+log = logging.getLogger(__name__)
 
 SETTING_KEY = "flex_own_pan"
 
@@ -41,19 +45,57 @@ def band_dials_mhz(eng) -> tuple[float, list[float]]:
     return primary, dials
 
 
+def pref_ini_path():
+    """WSJT-X for WS Skim's ini, whose frequency list holds the Pref flags
+    (read-only; a test seam)."""
+    from . import skim_wsjtx
+    return skim_wsjtx.ini_path()
+
+
+_pref_noted: set = set()
+
+
+def preferred_dial_mhz(mode: str, near_mhz: float) -> float | None:
+    """The dial marked Pref (preferred) for ``mode`` on ``near_mhz``'s band in
+    WSJT-X for WS Skim's frequency list (Settings > Frequencies), else None.
+    Mode must match exactly; "ALL" entries never count; several preferred:
+    the one nearest ``near_mhz``.  The ini is re-read whenever it changes and
+    never written."""
+    if near_mhz <= 0:
+        return None
+    try:
+        from . import wsjtx_freqlist
+        from .wsjtx_udp import band_label
+        entries = wsjtx_freqlist.read_entries(pref_ini_path())
+        band = band_label(near_mhz * 1e6)
+        got = wsjtx_freqlist.preferred_dial_mhz(entries, mode, band, near_mhz, band_label)
+    except Exception:
+        log.debug("preferred dial lookup failed", exc_info=True)
+        return None
+    if got is not None and (mode, band, got) not in _pref_noted:
+        _pref_noted.add((mode, band, got))
+        log.info("Home dial for %s on %s is %.6f MHz (marked Pref in WSJT-X for WS Skim's "
+                 "frequency list; last-used dial %.6f)", mode, band, got, near_mhz)
+    return got
+
+
 def home_dial_mhz(eng) -> float | None:
     """The dial WS Skim's own slice (and WSJT-X for WS Skim, which follows it)
-    sits on: the dial of the FT8/FT4 mode being decoded on this band, which is
-    the one the operator last used for that mode (or the standard one), as the
-    Band pulldown keeps it in ``calling_freq_mhz``.  It can differ from the pan
-    centre, which is put where all the sub-bands fit.  None for MSK144 on its
-    own: its slice sits at the centre, which is its calling frequency."""
+    sits on: the FT8/FT4 frequency marked Pref (preferred) for the mode being
+    decoded on this band in WSJT-X for WS Skim's frequency list; if none is,
+    the dial the operator last used for that mode (or the standard one), as
+    the Band pulldown keeps it in ``calling_freq_mhz``.  It can differ from the
+    pan centre, which is put where all the sub-bands fit.  None for MSK144 on
+    its own: its slice sits at the centre, which is its calling frequency."""
     mode = getattr(eng, "mode", "")
     modes = [m for m in (getattr(eng, "period_modes", ()) or ()) if m in ("FT8", "FT4")]
     if mode not in ("FT8", "FT4") and not modes:
         return None
     f = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
-    return round(f, 6) if f > 0 else None
+    if f <= 0:
+        return None
+    pref = preferred_dial_mhz(mode if mode in ("FT8", "FT4") else modes[0], f)
+    return pref if pref is not None else round(f, 6)
 
 
 def wanted_center_mhz(eng, rate: int | None = None) -> float:

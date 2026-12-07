@@ -209,6 +209,10 @@ def home_mode(app) -> str:
 def _on_skim_event(app, kind: str, **kw) -> None:
     """Events from WSJT-X for WS Skim: log its dial next to the slice; after a
     logged QSO put the slice (and WSJT-X's mode) back on the mode's dial."""
+    if kind == "up":
+        from . import slice_keeper
+        slice_keeper.keeper(app).on_up(app)     # one look 1.5 s from now (start-up race)
+        return
     rc = getattr(app, "radio_client", None)
     owned = getattr(rc, "owned", None) if rc is not None else None
     if owned is None:
@@ -223,6 +227,11 @@ def _on_skim_event(app, kind: str, **kw) -> None:
                  f"{c:.6f}" if c is not None else "?",
                  f"{hold:.6f}" if hold is not None else "none",
                  f"{home:.6f}" if home is not None else "none")
+        from . import slice_keeper
+        # Off the UDP thread: tuning the slice talks to the radio.
+        threading.Thread(target=slice_keeper.keeper(app).on_dial,
+                         args=(app, int(kw.get("dial_hz") or 0)), daemon=True,
+                         name="ws-skim-slice-keeper").start()
     elif kind == "logged":
         log.info("QSO with %s logged in WSJT-X for WS Skim; slice goes back to the mode's dial",
                  kw.get("call") or "?")

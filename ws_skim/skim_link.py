@@ -114,7 +114,8 @@ class SkimLink:
         #: queued click-to-work request is sent.
         self.halt_next = False
         self.queued: tuple | None = None
-        #: Optional ``fn(kind, **kw)``: "dial" (WSJT-X's dial changed) and
+        #: Optional ``fn(kind, **kw)``: "dial" (WSJT-X's dial changed),
+        #: "up" (WSJT-X for WS Skim appeared or came back) and
         #: "logged" (a QSO was logged in WSJT-X for WS Skim).
         self.on_event = None
         self._last_dial = None
@@ -199,9 +200,12 @@ class SkimLink:
             return
         now = self._clock()
         with self._lock:
+            was_down = not self.alive
             self.addr = (addr[0], int(addr[1]))
             self.last_seen = now
             t = msg.get("type")
+            if was_down and t != wu.MSG_CLOSE:
+                self._event("up")
             if t != wu.MSG_CLOSE and self.halt_next:
                 if self._send(wu.build_halt_tx(self.app_id, auto_only=True)):
                     self.halt_next = False

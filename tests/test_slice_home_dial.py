@@ -203,7 +203,7 @@ def test_skim_link_reports_dial_changes_once_and_logged_qsos():
     addr = ("127.0.0.1", 40000)
     lk.feed(_status(7074000), addr)
     lk.feed(_status(7074000), addr)
-    assert seen == [("dial", {"dial_hz": 7074000, "mode": "FT8"})]
+    assert seen == [("up", {}), ("dial", {"dial_hz": 7074000, "mode": "FT8"})]
     lk.feed(_status(7047500), addr)
     assert seen[-1][1]["dial_hz"] == 7047500
     seen.clear()
