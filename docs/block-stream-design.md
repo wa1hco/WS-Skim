@@ -1,4 +1,4 @@
-# MAP144 Block / Stream architecture — design doc (sanity-check draft)
+# WS Skim Block / Stream architecture — design doc (sanity-check draft)
 
 **Status:** sanity-check; no code yet. Goal is to agree on contracts before
 TODO #6 (`Block` base class) and the Phase 3 refactors (#7–#9).
@@ -404,7 +404,7 @@ sufficient for both tiers.
 
 #### Test-injection hook
 
-A runtime flag — `MAP144_TEST_CLOCK_DRIFT_PPM` env var or
+A runtime flag — `WS_SKIM_TEST_CLOCK_DRIFT_PPM` env var or
 `--test-clock-drift-ppm` CLI — adds synthetic drift to the Source's
 `wall_clock_at_production` reading at a controlled rate (in ppm relative to
 sample clock). With `--test-clock-drift-ppm 1000` (1 ms/s), the CHARACTERIZE

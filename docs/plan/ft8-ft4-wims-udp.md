@@ -1,7 +1,11 @@
 # Plan: FT8/FT4 decoding and WSJT-X UDP to WIMS
 
-Status: plan. Prerequisites 1, 2 and 4 are done (PR #4); the feature
-work has not started. Repository: `wa1hco/WS-Skim` (renamed from
+Status: **done.** The prerequisites (PR #4) and the feature work have
+shipped in the 0.1.4 test releases: FT8/FT4 decoding with jt9 (test.3),
+WSJT-X-style UDP instances named by source, band, mode and dial (test.7,
+renamed by kHz in test.13), FT8 and FT4 together (test.14) and the
+false-decode filter (test.15). This page is kept for design history; what
+exists today is listed in [FEATURES.md](../FEATURES.md). Repository: `wa1hco/WS-Skim` (renamed from
 `map144`, then `ws-skimmer`; default branch `main`).
 
 Goal: a wideband FT8/FT4 (and existing MSK144) skimmer for the Flex 8600
@@ -273,7 +277,7 @@ at the first remaining line**, which is not sufficient for FT8/FT4.
 - Primary decoder for v1: jt9, `decode_ft8`, or jt9 with `decode_ft8`
   as a comparison only.
 - Instance-id scheme (`SKIM-B210-2m` / `SKIM-FLEX-2m` / other).
-- Whether the Flex path stays MAP144 `flexclient/` or later adopts the
+- Whether the Flex path stays WS Skim `flexclient/` or later adopts the
   ka9q-radio `flex.c` approach described in
   [docs/flex-daxiq-interface.md](../flex-daxiq-interface.md) (that note
   is copied as-is from the placeholder; it predates the rename-and-generalize

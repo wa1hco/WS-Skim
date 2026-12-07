@@ -1,6 +1,6 @@
 # WS Skim plan: standalone UI and modes by band
 
-Status: approved Nov 20, 2026. Work proceeds in the order below, one step at a time.
+Status: approved Nov 20, 2026; mostly built (Dec 7, 2026). Done: the browser Roster with the shared "needed" logic, the status-only main window, click to work, and FT8, FT4, MSK144, Q65, JT65 and JT4 spotting. Not done: moving the remaining Qt windows into the browser, Doppler tracking for EME, and JTTY (there is no JTTY code). See [../FEATURES.md](../FEATURES.md).
 Updated: Nov 20, 2026. Supersedes the Nov 18 decision that WS Skim is background-only.
 
 ## The two programs
@@ -69,12 +69,12 @@ Not merged: Skim never manages other radios or operators; Hub never decodes audi
 |---|---|---|---|
 | FT8 | HF, 6 m, 2 m | 15 s periods | done |
 | FT4 | HF, 6 m, 2 m | 7.5 s periods | done, concurrent with FT8 (test.14) |
-| MSK144 | 6 m, 2 m | 15 s | done; exclusive today |
-| Q65-60A | 6 m and 2 m EME | 60 s | Doppler tracking needed for EME |
-| Q65 B-E | 432 MHz and up | 60 s (and 30 s variants) | wider submodes for Doppler spread |
-| JT65B | 2 m EME | 60 s | legacy, still heard |
-| JT4F/G | 10 GHz and up | 60 s | microwave |
-| JTTY | HF (20 m main spot 14.090); list also has 50.160 and 144.160 | untimed, 1.888 s frames, about 127 Hz wide | WSJT-X 3.2 test builds only; continuous decoder |
+| MSK144 | 6 m, 2 m | 15 s | done; also decoded alongside FT8/FT4 on a 96 kHz receiver (test.45) |
+| Q65-60A | 6 m and 2 m EME | 60 s | Q65-15/30/60 with submodes A to E done (test.28); Doppler tracking for EME not done |
+| Q65 B-E | 432 MHz and up | 60 s (and 30 s variants) | done as submodes of the same entries (test.28) |
+| JT65B | 2 m EME | 60 s | done, submodes A to C (test.28) |
+| JT4F/G | 10 GHz and up | 60 s | done, submodes A to G (test.29) |
+| JTTY | HF (20 m main spot 14.090); list also has 50.160 and 144.160 | untimed, 1.888 s frames, about 127 Hz wide | WSJT-X 3.2 test builds only; continuous decoder. Not started. |
 
 Work each new mode needs:
 - Per-band mode enable table (remembered automatically, no config files).

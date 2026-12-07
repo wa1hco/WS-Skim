@@ -1,3 +1,5 @@
+> **Historical note.** Written before the project was renamed. "map144" and "MAP144" here mean WS Skim, and `map144_app/` is now `ws_skim/`. File paths and line numbers are as of that date.
+
 # Flex pan-Fc API investigation — agent report
 
 _Investigated_: 2026-05-12 by Explore subagent (a0624df15ec2df169)\

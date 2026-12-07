@@ -1,4 +1,4 @@
-# MAP144 Noise Blanker Plan
+# WS Skim Noise Blanker Plan
 
 Selectable wideband noise blanker backends running on complex IQ at the SDR
 sample rate (192 kHz for B210 / SDRangel) before the 4:1 polyphase decimator
@@ -111,7 +111,7 @@ Two viable paths, to be chosen before starting:
    WDSP numerics exactly; cheapest to validate against reference
    implementations. Cons: adds a C build step and a compile-time dep.
 2. **Pure-numpy reimplementation.** Port ~200 lines of C to numpy. Pros:
-   no build step, matches the rest of the MAP144 codebase. Cons: need to
+   no build step, matches the rest of the WS Skim codebase. Cons: need to
    verify numerical parity against the C reference on known test
    vectors.
 
@@ -276,7 +276,7 @@ lands and pushes `noise_blanker.py` past ~500 lines.
 
 ## Licensing
 
-WDSP is GPL-compatible. MAP144 is GPL-3. Vendoring a subset of WDSP sources
+WDSP is GPL-compatible. WS Skim is GPL-3. Vendoring a subset of WDSP sources
 under `vendor/wdsp/` with the original copyright headers is compliant.
 Record the upstream commit hash in a `vendor/wdsp/SOURCE.md` when the
 initial import is done, so future re-syncs can diff against a known base.

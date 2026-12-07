@@ -80,7 +80,9 @@ inside each band, as WSJT-X does.
   outside that.
 - Leave **Tuner** in the SDRplay window on Tuner 1 (A) when Tuner 2 is on.
 - For FT8 and FT4 each tuner decodes 96 kHz around its band (48 kHz
-  while MSK144 is on).  On 40 m that covers FT8 at 7.074 and FT4 at
+  when MSK144 is picked on its own; with **MSK144 alongside FT8/FT4**, on by
+  default in the Mode menu, a 96 kHz tuner keeps its 96 kHz and also decodes
+  MSK144 on 6 m and 2 m).  On 40 m that covers FT8 at 7.074 and FT4 at
   7.0475 together: tick both FT8 and FT4 in the Mode menu.
 - If you tune SDRconnect yourself, keep each tuner's centre frequency
   at least 50 kHz away from the band you decode, so its DC spur stays

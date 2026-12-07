@@ -1,4 +1,4 @@
-# MAP144 — Technical Briefing
+# WS Skim — Technical Briefing
 
 **MSK144 Meteor Scatter Decoder for FlexRadio 6000 / Airspy HF+ / RTL-SDR**
 
@@ -13,7 +13,7 @@ Meteor scatter propagation on VHF/HF produces sub-second ionization bursts that 
 - Watching a waterfall and manually triggering decodes is impractical for unattended operation
 - FlexRadio DAXIQ streams require careful VITA-49 timestamp handling to avoid gaps appearing as dark vertical stripes in spectrograms
 
-MAP144 solves this by continuously monitoring the IQ stream, detecting the characteristic paired-tone signature of MSK144 in real time, extracting burst segments, estimating SNR independently, and calling `jt9` automatically.
+WS Skim solves this by continuously monitoring the IQ stream, detecting the characteristic paired-tone signature of MSK144 in real time, extracting burst segments, estimating SNR independently, and calling `jt9` automatically.
 
 ---
 
@@ -117,7 +117,7 @@ Spawned as daemon threads on each detection trigger (semaphore caps at 4 concurr
 
 ### SNR Estimator (`detection.py: _estimate_snr_db`)
 
-`jt9` cannot produce a valid SNR from a short burst WAV (it needs a full 15-second frame for its noise baseline). MAP144 estimates SNR using the 500 ms pre-detection segment as a noise-only reference:
+`jt9` cannot produce a valid SNR from a short burst WAV (it needs a full 15-second frame for its noise baseline). WS Skim estimates SNR using the 500 ms pre-detection segment as a noise-only reference:
 
 ```
 Noise:  Overlap-averaged PSD over pre-burst segment
@@ -204,9 +204,9 @@ For coherent averaging to gain SNR linearly with the number of averaged frames `
 
 WSJT-X's MSK144 decoder (Deep mode, `-d 3`) attempts 5- and 7-frame coherent averages.  Those work on smooth overdense trails dominated by a single reflection and **fail silently on fluttery signals** — the algorithm has no in-burst frequency tracking, so when the signal drifts the coherent gain degrades but is still attempted and counted.  This is one source of phantom decodes during noise/multipath events.
 
-### Where MAP144 could differ from WSJT-X
+### Where WS Skim could differ from WSJT-X
 
-Existing WSJT-X coherent integration assumes the signal is stationary in frequency over the averaging window.  A measurement-driven extension for MAP144:
+Existing WSJT-X coherent integration assumes the signal is stationary in frequency over the averaging window.  A measurement-driven extension for WS Skim:
 
 1. Split the burst into sub-windows (e.g., 5 × ~72 ms slices) and estimate fest in each.
 2. Compute the frequency-vs-time track for the burst.

@@ -1,7 +1,10 @@
 # Plan: Installer and release
 
-Status: in progress. Tasks 1, 2 (launchers), 4, 5, 6 and 8 are done;
-see the task list and [releasing.md](../dev/releasing.md).
+Status: mostly done. Installers for Windows and Linux ship with every
+0.1.4 test release (Linux only by default since test.35, with a Windows
+build when asked), and the self-updater (Help → Check for Updates) has
+been in since test.2. Tasks 1 to 6, 8 and 9 are done. Still open: task 7
+(not checked here) and a first release that is not a test; see the task list and [releasing.md](../dev/releasing.md).
 Repository: `wa1hco/WS-Skim`.
 
 Related: [docs/plan/ft8-ft4-wims-udp.md](ft8-ft4-wims-udp.md),
@@ -105,9 +108,10 @@ Continue from the existing `v0.1.3-alpha` tag:
 8. ~~Generate multi-size `.ico` (16–256) and Linux PNG sizes from the
    1024 px sources in `assets/icons/` with a dev script in
    `tools/dev/`.~~ Done in PR 2 (`tools/dev/make_ws_skim_icons.py`).
-9. Cut a test prerelease (for example `v0.1.4-test`) and verify a
+9. ~~Cut a test prerelease (for example `v0.1.4-test`) and verify a
    clean install on a clean machine creates the desktop icon, and the
-   Start-menu entry on Windows.
+   Start-menu entry on Windows.~~ Done: the first test prerelease was
+   `v0.1.4-test.1`, and the later ones are installed from it by the updater.
 
 ## Prerequisite
 

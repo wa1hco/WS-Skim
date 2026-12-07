@@ -3,7 +3,7 @@
 **Status:** outline only — review for framing/structure before filling in.
 
 This document is the canonical reference for how detection performance
-is described and compared in MAP144.  It exists to stop the
+is described and compared in WS Skim.  It exists to stop the
 re-litigation of the same dB/SNR/scaling questions every session.  When
 a discussion starts to drift on these points, the answer is "look it up
 in this doc and update the doc if it's wrong" — not "re-derive from
@@ -99,12 +99,12 @@ sq_det.py:206.)
 
 ## 3.5 Receiver chain phase / amplitude — calibration baseline
 
-**Design point:** MAP144's own audio filter chain introduces negligible
+**Design point:** WS Skim's own audio filter chain introduces negligible
 phase or amplitude distortion within the signal band (300–2700 Hz).
 By design, **all internal filters are linear-phase FIR or zero-phase
 filtfilt** with one exception (the scipy IIR decimate), and that
 exception operates with its non-flat region above the signal band.
-**Therefore MAP144 does not require receiver-chain calibration** —
+**Therefore WS Skim does not require receiver-chain calibration** —
 upstream radio behaviour aside.
 
 ### Filter inventory (verified in code)
@@ -129,16 +129,16 @@ Definitions:
 
 The "audio filter chain is flat" property has three consequences:
 
-1. **No phase-equalization step is needed inside MAP144.** WSJT-X has
+1. **No phase-equalization step is needed inside WS Skim.** WSJT-X has
    a `Tools → Phase Equalization` feature designed to compensate for
-   nonlinear-phase passband filters on analog SSB receivers; MAP144's
+   nonlinear-phase passband filters on analog SSB receivers; WS Skim's
    chain doesn't introduce equivalent distortion to compensate.
 2. **Calibration would target upstream**, not internal. The only
    plausible source of in-band amplitude/phase distortion is the
    receiver itself (SDR firmware, audio filter on an analog SSB
    receiver, etc.).  For Flex DAX audio at the recommended 4–5 kHz
    DIGU filter, AK4AO's setup doc (Vienna Wireless, 2016) confirms
-   the audio is "already flat"; MAP144 inherits that.
+   the audio is "already flat"; WS Skim inherits that.
 3. **The SPD audio BPF is for noise-bandwidth matching, not distortion
    correction.** The 300–2700 Hz BPF on the SPD path exists because
    the IIR decimation upstream passes noise across ~4800 Hz while the
@@ -162,7 +162,7 @@ The "audio filter chain is flat" property has three consequences:
 - This baseline assumes the operator's radio chain feeds clean IQ
   (or clean DAX audio in 4–5 kHz filter).  Analog SSB receivers with
   narrow 2.4 kHz contest filters have nonlinear phase at the band
-  edges (see QEX 2017 Figure 7); MAP144 does not currently compensate
+  edges (see QEX 2017 Figure 7); WS Skim does not currently compensate
   for those.
 
 ### Verification approach (if ever needed)
@@ -261,11 +261,11 @@ See §7 for sourcing.
   WSJT-X heritage, not derived from a stated FA target.
 - **SNR estimate accuracy:** **Open.**  detmet_norm at a known-SNR
   signal vs detmet_norm on noise has high variance; the mapping back
-  to input-SNR is not well-characterised in MAP144.
+  to input-SNR is not well-characterised in WS Skim.
 - **Detection probability vs SNR curve:** to be measured per the
   test protocol §10.
 
-### 4.2 Per-channel sync correlator (MAP144 legacy)
+### 4.2 Per-channel sync correlator (WS Skim legacy)
 
 - **Input:** 12 kHz channelised complex IQ per channel (1 kHz BW),
   N = 42-sample sync template (two sub-blocks coherently pre-summed).
@@ -388,7 +388,7 @@ matters for fair comparison.
 TFMF (and any new detector that replaces it) must operate in
 **streaming mode** with **1–2 seconds total processing delay** from
 IQ-sample arrival to detection-event emission.  This is an
-operational requirement, not a "nice to have" — MAP144 needs
+operational requirement, not a "nice to have" — WS Skim needs
 detections delivered to the **GUI** and **jt9 decoder** in near-real-
 time so the operator sees activity and the decoder can run within
 the WSJT period.  (PSKReporter is a separate consumer downstream of

@@ -3,7 +3,7 @@
 **Status:** outline only — review for structure before filling in.
 
 This document specifies the empirical procedure for comparing
-detection performance across MAP144's detectors.  Companion to
+detection performance across WS Skim's detectors.  Companion to
 `detection_baseline.md` (vocabulary) and `detection_results.md`
 (run log).
 
@@ -25,7 +25,7 @@ real-world propagation effects).
 - **TFMF**: wideband 48 kHz matched filter (`ws_skim/gpu_tfmf/`).
 - **sq_det × 40 channels**: per-channel WSJT-X-faithful sq_det run on
   each of the 40-48 channelizer outputs.
-- (Optional) **per-channel sync correlator**: MAP144's legacy sync
+- (Optional) **per-channel sync correlator**: WS Skim's legacy sync
   matched filter, post-channelization.
 
 Each detector's configuration is captured as a row in the results

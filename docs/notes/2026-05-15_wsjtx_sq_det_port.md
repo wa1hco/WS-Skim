@@ -1,3 +1,5 @@
+> **Historical note.** Written before the project was renamed. "map144" and "MAP144" here mean WS Skim, and `map144_app/` is now `ws_skim/`. File paths and line numbers are as of that date.
+
 # 2026-05-15 — WSJT-X sq_det formula port (overnight-run README)
 
 **Status:** landed in working tree, NOT yet committed.

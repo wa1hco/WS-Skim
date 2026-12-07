@@ -1,4 +1,4 @@
-# MAP144 — TODO
+# WS Skim — TODO
 
 Canonical numbered backlog. Mirrors the in-session TodoWrite list. The
 numbers are stable IDs referenced from
@@ -58,10 +58,10 @@ ML / clustering / classifier items added as #29–#39).
 
 10. **DisplayBlock**
     - 10a. ✅ v1 scope: heatmap + marker overlay. `ChannelMetricRecord`
-      stream landed in [types.py](../map144_app/blocks/types.py); new
+      stream landed in [types.py](../ws_skim/blocks/types.py); new
       `metrics` output port on
-      [detector_block.py](../map144_app/blocks/detector_block.py);
-      [display_block.py](../map144_app/blocks/display_block.py) owns
+      [detector_block.py](../ws_skim/blocks/detector_block.py);
+      [display_block.py](../ws_skim/blocks/display_block.py) owns
       `_ch_snr_history` + markers + scrolling state. Boundary detection
       mirrors legacy bit-for-bit (UTC-grid period via wall clock,
       hop-count row index within period). 10 tests; commit `aea7086`.
@@ -110,7 +110,7 @@ ML / clustering / classifier items added as #29–#39).
 ## ✅/⬜ Cut-over commits
 
 13.7 Switch `engine.process_iq_data` from the legacy `_hop_loop` in
-    [processing.py](../map144_app/processing.py) to a Runtime-driven
+    [processing.py](../ws_skim/processing.py) to a Runtime-driven
     Block graph.  Three-stage rollout per
     [project_phase3_progress](../README.md) memory:
 
@@ -124,9 +124,9 @@ ML / clustering / classifier items added as #29–#39).
        **Live bake-in pending** before option 2 lands.
     2. ✅ **Replace detect+decode only** — LANDED (`28b6ed0`). With the flag
        on, the legacy hop loop computes the GUI sq/sync displays but SKIPS
-       detect+decode ([processing.py:1600-1610](../map144_app/processing.py#L1600-L1610));
+       detect+decode ([processing.py:1600-1610](../ws_skim/processing.py#L1600-L1610));
        the Block runtime's DetectorBlock + DecoderBlock own those, and
-       `_EngineBridgeSink` ([engine.py:86](../map144_app/engine.py#L86)) forwards
+       `_EngineBridgeSink` ([engine.py:86](../ws_skim/engine.py#L86)) forwards
        block decodes into `engine._decode_queue` in the legacy shape so the GUI /
        reporter are unchanged. e2e gate: `tests/test_engine_block_primary.py`.
        **Still default-off + live-bake-in pending** before flipping the default
@@ -169,7 +169,7 @@ policy"). Built on the ratified dual-clock contract (block-stream-design §3.5).
 
 ### Audit + slice plan (2026-11-24)
 
-Paths/names after the rename: `map144_app/` → `ws_skim/`; the flag is
+Paths/names after the rename: `ws_skim/` → `ws_skim/`; the flag is
 `USE_BLOCKS` read through `ws_skim/env.py` (`WS_SKIM_USE_BLOCKS`, legacy
 `MAP144_USE_BLOCKS` still honoured) or `Engine.use_blocks`. **Default: off**
 (legacy owns detect + decode). Lines below cite `ws_skim/`.
@@ -316,7 +316,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
 
   **Status (2026-06-25) — acceptance MET; residual legacy sweep deferred.**
   - ✅ `TimeBase` class landed pure + tested (`009ca0f`,
-    [timebase.py](../map144_app/timebase.py)); 11 tests incl. the 1970-regression
+    [timebase.py](../ws_skim/timebase.py)); 11 tests incl. the 1970-regression
     + 11-h no-drift acceptance tests (`tests/test_timebase.py`) — all green.
   - ✅ Wired into the engine and **re-anchors on every source open** (`caaa7e8`),
     so a WAV-relative anchor can no longer leak into a live run. The 1970 bug is
@@ -324,10 +324,10 @@ stage state are unchanged and still wait for the block-pipeline default flip.
   - 🔄 **Residual sweep NOT done:** TimeBase currently feeds only the TFMF
     candidate stamp. The scattered `_iq_t0_wall` / `_loop_wall` / `_pkt_time*`
     arithmetic still drives the main detect + display + decode-period path
-    ([processing.py:1017-1028](../map144_app/processing.py#L1017-L1028),
-    [:1113-1122](../map144_app/processing.py#L1113-L1122),
-    [:1243-1249](../map144_app/processing.py#L1243-L1249),
-    [:2082-2103](../map144_app/processing.py#L2082-L2103)). Completing it is a
+    ([processing.py:1017-1028](../ws_skim/processing.py#L1017-L1028),
+    [:1113-1122](../ws_skim/processing.py#L1113-L1122),
+    [:1243-1249](../ws_skim/processing.py#L1243-L1249),
+    [:2082-2103](../ws_skim/processing.py#L2082-L2103)). Completing it is a
     real design slice, not a mechanical variable-swap — two findings from reading
     the consumers (2026-06-25), both verified in code:
     1. **Live time is not always `_iq_t0_wall`-derived.** For a GPS-locked source
@@ -341,10 +341,10 @@ stage state are unchanged and still wait for the block-pipeline default flip.
        "Source reads two clocks").
     2. **WAV replay already runs 3 inconsistent time conventions:** display +
        decode-period assignment is 0-based file-relative (`_wav_time_cursor` from
-       0, [runtime.py:823](../map144_app/runtime.py#L823),
-       [:971-974](../map144_app/runtime.py#L971-L974)); the TFMF stamp is
+       0, [runtime.py:823](../ws_skim/runtime.py#L823),
+       [:971-974](../ws_skim/runtime.py#L971-L974)); the TFMF stamp is
        *wall-clock-at-replay-start* (the `caaa7e8` `reset(wall=time.time())` fires
-       for WAV too, [processing.py:1271-1273](../map144_app/processing.py#L1271-L1273));
+       for WAV too, [processing.py:1271-1273](../ws_skim/processing.py#L1271-L1273));
        and **neither recovers the capture's true recording UTC**. The sweep must
        pick one. WAV source files are arbitrary-length IQ captures (not 15-s
        period files, not the 2–5 s jt9 snippets), replayed as a continuous stream.
@@ -468,7 +468,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
 
 ## ⬜ Infrastructure
 
-24. ⬜ Reimplement the flexclient subset MAP144 uses (~280 lines, drops
+24. ⬜ Reimplement the flexclient subset WS Skim uses (~280 lines, drops
     6 transitive deps including selenium); revisit **after** Phase 3
     cut-over so the swap is contained behind one block boundary
 
@@ -538,7 +538,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
     `background_db`. Heartbeat snapshots, `source_metrics` bag, and
     `source_type` field still pending — split out below as `#27b`.
 
-  - 27b. ⬜ 15-s heartbeat snapshots for MAP144-quiet periods +
+  - 27b. ⬜ 15-s heartbeat snapshots for WS Skim-quiet periods +
     `source_metrics` dict bag (Flex S-meter / USRP under/overrun /
     Airspy AGC) + `source_type` field. Requires source-side hooks;
     lands cleanly post-Phase-3 cut-over.
@@ -579,7 +579,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     when sync did not fire on this channel. Requires Phase 3 cut-over.
 31. ✅ **Nyquist mask off-center vs IF Nyquist (USB-convention offset
     bug)** — the legacy detection gate at
-    [processing.py:891-894](../map144_app/processing.py#L891-L894) used
+    [processing.py:891-894](../ws_skim/processing.py#L891-L894) used
     `_nyquist_ch = N_CHANNELS // 2 = 24` as the Nyquist channel center.
     That assumes the channel grid is centered on IQ DC, which it
     isn't: the USB-convention offset
@@ -628,7 +628,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
       (replaces today's per-channel `pct25`).
     - Decode — `background_db(ch)` for the WSJT-style SNR reported in
       decode events. Replaces
-      [`_estimate_snr_db`](../map144_app/detection.py)'s private
+      [`_estimate_snr_db`](../ws_skim/detection.py)'s private
       median-of-out-of-band-bins computation.
     - DisplayBlock (`#10`) — heatmap normalisation
       (SNR-above-background instead of raw squared-FFT power).
@@ -722,7 +722,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     are filter length (more taps = sharper transition + more CPU)
     vs stopband attenuation depth + ripple amplitude (Parks-McClellan
     or Kaiser-window design with target stopband floor). Today's
-    prototype is in [channelizer.py](../map144_app/channelizer.py);
+    prototype is in [channelizer.py](../ws_skim/channelizer.py);
     measure its actual stopband response first to set targets.
 
     Operationally this is lower priority than `#20` (sensitivity
@@ -771,11 +771,11 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
     individually below noise — a ping is just a brief 10–20 dB
     enhancement that crosses the detection threshold. WSJT-X
     catches these because `jt9 -p 15` integrates over the full
-    period; MAP144's 1.7-s decode window captures only ~10 % of
+    period; WS Skim's 1.7-s decode window captures only ~10 % of
     the available signal and misses the decode.
 
     Hypothesis: most of the ~70 WSJT-X-decoded NO_DECODE events
-    MAP144 misses per day (per the 2026-05-08 compare run) are
+    WS Skim misses per day (per the 2026-05-08 compare run) are
     weak-signal-mode reception. Their per-launch coherence median
     is 0.379 (within the noise distribution), exactly matching
     the weak-signal signature.
@@ -888,12 +888,12 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
 50. 🔄 **B210 multi-mode audio / IQ router** (derivative; 2026-08-31).
     Standalone `router_app.py`: band → WSJT-X dial checklist (FT8/FT4/MSK144/…)
     → named PipeWire sinks per selected dial + optional MAP65/QMAP TIMF2.
-    Core under `map144_app/router/`; docs in [router.md](router.md).
+    Core under `ws_skim/router/`; docs in [router.md](router.md).
     Reuses `WsjtxAudioExporter` + `Map65Exporter`; new wideband multi-NCO path
     off raw 192 kHz IQ (not channelizer row 0). LO planner auto-covers the
     selection inside 192 kHz IF. v1: Linux, standalone owns B210, no TX.
     Unit tests: `tests/test_router_*.py`. Windows launcher: `scripts/windows/run-router.bat`
-    (audio via #45). Remaining: live bake on B210, optional MAP144
+    (audio via #45). Remaining: live bake on B210, optional WS Skim
     View-menu panel, 384 kHz IF unlock.
 
 45. ✅ **Cross-platform WSJT-X audio bridge (Windows/macOS via PortAudio)**
@@ -908,7 +908,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
 
 ## 🔄 External spot correlation & propagation geometry (added 2026-06-03)
 
-External reception-report feeds give MAP144 something it cannot get from its
+External reception-report feeds give WS Skim something it cannot get from its
 own antenna: **independent witnesses** of what was on the air. Used two ways
 (see `project_signal_categories` and the geometry thesis below):
 the *presence oracle* (Role A — was there anything to hear on 2 m overnight,
@@ -932,7 +932,7 @@ feeds exactly once.
     **Pending — the offline join** to `decodes.jsonl` on
     `(2nd-callsign-from-message, 15-s period)` ↔ `(sc, t_tx)` (tx = 2nd call, per
     `project_msk144_callsign_order_tx_is_second`). PSKReporter supplies the grids
-    MAP144 messages usually omit (`RR73`/report messages carry no locator), so it
+    WS Skim messages usually omit (`RR73`/report messages carry no locator), so it
     also feeds #26 range and #28 grid fallback.
 
 47. ⬜ **DX-cluster spot logger** — second external spot source (Telnet to a
@@ -969,14 +969,14 @@ feeds exactly once.
     c. **Predicted-decodable-station map.** Given an estimated trail/cloud
        position and the on-air station set (from the spot feeds), compute which
        stations *should* have been workable from FN42 via that reflector
-       (specular geometry + range). Turns "MAP144 decoded nothing" into a
+       (specular geometry + range). Turns "WS Skim decoded nothing" into a
        falsifiable prediction: "trail at X should have made stations A, B
-       decodable here" → did MAP144 see them?
+       decodable here" → did WS Skim see them?
 
     d. **Nearby-station NF correlation (the gold-standard deafness test).** A
-       PSKReporter *receiver* `rl` within tens of km of FN42 shares MAP144's
-       illumination geometry, so its overnight 2 m decode list ≈ what MAP144's
-       antenna was exposed to. Neighbour logs N stations, MAP144 logs 0 →
+       PSKReporter *receiver* `rl` within tens of km of FN42 shares WS Skim's
+       illumination geometry, so its overnight 2 m decode list ≈ what WS Skim's
+       antenna was exposed to. Neighbour logs N stations, WS Skim logs 0 →
        isolates NF / antenna, not propagation. Whether such a NE-US 2 m MSK144
        witness exists is itself empirical — the #46 capture will show it.
 
@@ -1004,14 +1004,14 @@ feeds exactly once.
 49. ✅ **Band Map panel** (landed 2026-06-04). View-menu toggle window; geographic
     NA map (pyqtgraph, light mode, real lon/lat + cos(lat0) aspect lock; basemap
     loaded at runtime from GridTracker `shapes.json`). Layers: **PSKReporter**
-    (blue, age-faded, midpoint ticks) + **MAP144 live decodes** (green, from
+    (blue, age-faded, midpoint ticks) + **WS Skim live decodes** (green, from
     `decodes.jsonl`, near-instant) + **same-second co-path "meteors"** (one diffuse
     colour-coded blob per group; arcs colour-coded so meteors are separable).
     Auto-frame (damped, outlier-robust, home-in) with in-range filter (default
     2500 km). Grid resolution: message > live (PSKReporter) > static
     (ADIF/QRZ home), with recency + `/M`·`/R` rules and canonical position per
     call. Pure-layered: `geo.py` (math) ← `spot_bus.py` (ingest) ← panel (Qt). 49
-    geo/spot_bus tests. Files: `map144_app/{geo,spot_bus,band_map_window}.py`.
+    geo/spot_bus tests. Files: `ws_skim/{geo,spot_bus,band_map_window}.py`.
     See `project_band_map` memory.
 
     Band-Map backlog:

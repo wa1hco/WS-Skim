@@ -7,7 +7,7 @@ capture notes; edit freely. This `.example.md` file stays canonical in git.
 
 ## 1. Signal-level contract
 
-- **Internal IQ (DSP + map144 spectrograms):** I and Q are **peak-normalized**
+- **Internal IQ (DSP + WS Skim spectrograms):** I and Q are **peak-normalized**
   to roughly **`[-1, 1]`** (full-scale **±1.0 per component**). Not “RMS = 1.”
 - **Separate domains** (do not merge without an explicit conversion):
   - **Ingress:** radio-specific scaling only at the driver (`runtime`); downstream
@@ -15,7 +15,7 @@ capture notes; edit freely. This `.example.md` file stays canonical in git.
   - **jt9 path:** real audio at 12 kHz, **peak-normalized with headroom** before
     int16 — not comparable to IQ spectrogram dB.
   - **Reporting SNR:** WSJT-style reference bandwidth — downstream of decode.
-- **analyze_msk144-style PSD (dB/Hz)** vs **map144 FFT magnitude (dB vs
+- **analyze_msk144-style PSD (dB/Hz)** vs **WS Skim FFT magnitude (dB vs
   full_scale=1)** are different units.
 - **Safety — no clipping for valid signals:** use **scaling / headroom** (e.g.
   peak normalize to 0.9 FS before int16), not **hard clip** as policy for

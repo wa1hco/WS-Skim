@@ -1,7 +1,7 @@
 # WS Skim plan: two receivers in one WS Skim (RSPduo dual tuner)
 
-Status: **approved 21 Nov 2026 ("go"). Phases A–C and the stacked Band
-Activity pane from phase D are built for v0.1.4-test.22.**
+Status: **built and shipped.** Approved 21 Nov 2026 ("go"); phases A–C and the stacked Band
+Activity pane from phase D shipped in test.22, 96 kHz per tuner in test.23. Phase E (a soak run on the air) is not recorded.
 Baseline: `main` at 720d425 (v0.1.4-test.21, single-tuner SDRplay source).
 
 ## Decisions (Jeff, 21 Nov 2026)
@@ -109,8 +109,9 @@ channelizer, TFMF and candidate-extract constants stay 48 kHz-only.
 the number of sections, which grows with the activity inside the wider
 band.
 
-**Not done:** 96 kHz for MSK144 (needs rate-derived channelizer and
-TFMF constants plus a corpus rerun), and for the B210, Airspy, RTL-SDR
+**Update:** 96 kHz per SDRplay tuner shipped in test.23. MSK144 at 96 kHz is done another way (test.45): it gets its own 48 kHz slice of the 96 kHz stream, "MSK144 alongside FT8/FT4" in the Mode menu, so the channelizer stays at 48 kHz.
+
+**Not done:** 96 kHz for the B210, Airspy, RTL-SDR
 and SDRangel sources (their decimators are built once; switching needs
 a source restart). Flex DAX IQ is fixed at 48 kHz.
 

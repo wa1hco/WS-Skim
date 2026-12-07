@@ -26,7 +26,7 @@ Verified in [ka9q-radio `src/`](https://github.com/ka9q/ka9q-radio/tree/main/src
   adds to `frontend->samples`, and calls `write_cfilter(&frontend->in, NULL, n)`,
   the same way [soapy.c](https://github.com/ka9q/ka9q-radio/blob/main/src/soapy.c)
   does (around lines 560–625). DAX IQ is already complex float32, so start with
-  the same little-endian ±32768 scale MAP144 already uses on the 8600, not a
+  the same little-endian ±32768 scale WS Skim already uses on the 8600, not a
   format conversion.
 - `tune()` returns the frequency actually set. For the Flex, that has to be
   the panadapter center the radio *reports*, not the value requested (see below).
@@ -79,12 +79,12 @@ and rate. Evidence:
 dedicated panadapter per DAX IQ channel, with no slice on it and `autocenter=0`,
 moved with `display pan s <pan> center=<MHz>`.
 
-## What MAP144 did (from the repo, not memory)
+## What WS Skim did (from the repo, not memory)
 
 From [`flexclient/setup.py`](https://github.com/wa1hco/WS-Skim/blob/main/flexclient/setup.py)
 and the [engine](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/engine.py):
 
-- MAP144 never sets the IQ center. It treats SmartSDR as the owner of the
+- WS Skim never sets the IQ center. It treats SmartSDR as the owner of the
   panadapter ("GUI owns pan tuning", [flexradio-setup.md](flexradio-setup.md)),
   tries `dax iq set <ch> pan=<id>` and logs a warning if the radio rejects it,
   and only retunes when a slice is attached to the stream.
@@ -95,9 +95,9 @@ and the [engine](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/engine.py):
   ([displays.py](https://github.com/wa1hco/WS-Skim/blob/main/ws_skim/displays.py),
   `_rebuild_channelizer_state` in engine.py).
 - A separate fix, v0.1.2-alpha ([CHANGELOG.md](https://github.com/wa1hco/WS-Skim/blob/main/CHANGELOG.md)):
-  another client's DAX IQ stream broadcast silently hijacked MAP144's stream
-  filter. MAP144 now remembers its own stream ID and tells streams apart by slice.
-- MAP144 uses the older `stream create daxiq=<n> ip= port=` form and decodes the
+  another client's DAX IQ stream broadcast silently hijacked WS Skim's stream
+  filter. WS Skim now remembers its own stream ID and tells streams apart by slice.
+- WS Skim uses the older `stream create daxiq=<n> ip= port=` form and decodes the
   payload as little-endian float32 at ±32768 scale
   ([vita.py](https://github.com/wa1hco/WS-Skim/blob/main/flexclient/vita.py)).
   That format is proven working on the author's FLEX-8600 (user-confirmed,
@@ -119,9 +119,9 @@ let this note record it.
 2. **Own a panadapter.** `display pan c freq=<f>`, then `display pan s <pan>
    autocenter=0 daxiq_channel=<n>` and `dax iq set <n> pan=<pan> rate=48`.
 3. **Stream.** `stream create type=dax_iq daxiq_channel=<n>`, keep the returned ID,
-   and filter VITA packets on it. Accept only our own stream, as MAP144 learned.
+   and filter VITA packets on it. Accept only our own stream, as WS Skim learned.
 4. **Receive.** A UDP thread parses the VITA header (sequence gaps, timestamps,
-   class code gives rate), applies MAP144's little-endian ±32768 scale, and
+   class code gives rate), applies WS Skim's little-endian ±32768 scale, and
    calls `write_cfilter`.
 5. **Follow WSJT-X.** Watch the slice WSJT-X uses (the TX slice, or one picked in
    the GUI). When its dial plus the FT8/FT4 audio passband leaves the window minus
@@ -143,7 +143,7 @@ come later in WS-Skimmer.
 
 ## Reusable open source (study, don't copy blindly)
 
-- MAP144 `flexclient/` (yours, GPL-3.0): a working Python reference for the whole
+- WS Skim `flexclient/` (yours, GPL-3.0): a working Python reference for the whole
   sequence.
 - [AetherSDR](https://github.com/aethersdr/AetherSDR) (GPL-3.0, Qt/C++, active):
   a native Linux Flex client with DAX IQ (`src/models/DaxIqModel.cpp`,
@@ -167,8 +167,8 @@ come later in WS-Skimmer.
 5. Does the extra panadapter show up in SmartSDR and confuse the operator?
 
 Low priority: other firmware or the newer `type=dax_iq` stream might differ
-from MAP144's proven little-endian ±32768 format. A cheap signal-level or
-known-tone check is enough if something looks off; start with what MAP144
+from WS Skim's proven little-endian ±32768 format. A cheap signal-level or
+known-tone check is enough if something looks off; start with what WS Skim
 already does.
 
 ## First milestone
