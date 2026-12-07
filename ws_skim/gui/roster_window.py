@@ -190,11 +190,11 @@ def setup_roster_window(self, view_action) -> None:
     session.set_log = _set_log  # type: ignore[method-assign]
 
     from ..wsjtx import click_to_work
-    from . import band_activity_window as _ba
+    from .band_activity import modes as _ba_modes
     server = RosterServer(session, choose_log=chooser.request,
                           work=lambda body: click_to_work.request(self, body),
                           work_state=lambda: click_to_work.state(self),
-                          live_modes=lambda: _ba.enabled_modes(self))
+                          live_modes=lambda: _ba_modes.enabled_modes(self))
     server.start()
 
     self._roster_session = session

@@ -160,7 +160,7 @@ class DecodeList:
 
 def add_queue_record(panel: DecodeList, result: dict, calling_freq_mhz: float) -> DecodeRecord:
     """Add one decoded record from ``engine._decode_queue``."""
-    from ws_skim.gui.band_activity_window import record_time
+    from ws_skim.gui.band_activity.detections import record_time
 
     mode = str(result.get("mode") or "MSK144")
     radio_khz = float(result.get("radio_khz", 0.0) or 0.0)

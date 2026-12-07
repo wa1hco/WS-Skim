@@ -17,6 +17,13 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from ws_skim.gui import band_activity_window as ba  # noqa: E402
+from ws_skim.gui.band_activity import axis as ba_axis  # noqa: E402
+from ws_skim.gui.band_activity import detections as ba_detections  # noqa: E402
+from ws_skim.gui.band_activity import kiwi_drag as ba_kiwi_drag  # noqa: E402
+from ws_skim.gui.band_activity import markers as ba_markers  # noqa: E402
+from ws_skim.gui.band_activity import modes as ba_modes  # noqa: E402
+from ws_skim.gui.band_activity import settings as ba_settings  # noqa: E402
+from ws_skim.gui.band_activity import waterfall as ba_waterfall  # noqa: E402
 from ws_skim.decode.ft8_decode import Decode  # noqa: E402
 
 CENTER = 14.074
@@ -112,8 +119,8 @@ def _fill_waterfall(wf, t_start, seconds, tones_hz=(), n=2048):
 # ── Buffer and model ───────────────────────────────────────────────────────
 
 def test_waterfall_reduces_columns_and_rows_and_scrolls():
-    wf = ba.BandWaterfall(span_s=60.0, max_columns=512)
-    assert wf.row_s == ba.MIN_ROW_S and wf.n_rows == 120
+    wf = ba_waterfall.BandWaterfall(span_s=60.0, max_columns=512)
+    assert wf.row_s == ba_waterfall.MIN_ROW_S and wf.n_rows == 120
     assert wf.snapshot() is None
     _fill_waterfall(wf, T0, 90.0, tones_hz=(3000.0,))
     rows, t0, t1, f0, f1 = wf.snapshot()
@@ -124,77 +131,77 @@ def test_waterfall_reduces_columns_and_rows_and_scrolls():
     assert f1 == pytest.approx(CENTER + FS / 2e6, abs=1e-4)
     col = int(round((CENTER + 3000e-6 - f0) / (f1 - f0) * 512 - 0.5))
     assert rows[:, col].mean() > rows.mean() + 20          # the tone stands out
-    lo, hi = ba.color_levels(rows)
-    assert hi - lo == ba.LEVEL_RANGE_DB and lo < np.median(rows) < hi
+    lo, hi = ba_waterfall.color_levels(rows)
+    assert hi - lo == ba_waterfall.LEVEL_RANGE_DB and lo < np.median(rows) < hi
     # A retune starts over.
     wf.push(np.ones(2048, np.float32), T0 + 91, 7.074, FS)
     assert wf.snapshot() is None
 
 
 def test_waterfall_gap_leaves_blank_rows():
-    wf = ba.BandWaterfall(span_s=60.0)
+    wf = ba_waterfall.BandWaterfall(span_s=60.0)
     _fill_waterfall(wf, T0, 5.0)
     _fill_waterfall(wf, T0 + 15.0, 5.0)              # 10 s with no radio data
     rows, t0, t1, *_ = wf.snapshot()
     assert t1 == pytest.approx(T0 + 20.0, abs=1.0)
-    blank = (rows <= ba.FILL_DB + 1).all(axis=1)
+    blank = (rows <= ba_waterfall.FILL_DB + 1).all(axis=1)
     assert 15 <= blank.sum() <= 22                    # ~10 s of 0.5 s rows
 
 
 def test_markers_placed_at_frequency_and_period():
-    d = ba.detection_from_decode(_dec(T0 + 0.4, 14_075_000.0, -7))
+    d = ba_detections.detection_from_decode(_dec(T0 + 0.4, 14_075_000.0, -7))
     assert d.mode == "FT8"
     assert d.f_lo_mhz == pytest.approx(14.075)
     assert d.f_hi_mhz == pytest.approx(14.075 + 50e-6)
     assert T0 < d.t0 < d.t1 < T0 + 15 and d.when == T0
-    d4 = ba.detection_from_decode(_dec(T0 + 7.6, 14_081_000.0, -3, mode="FT4"))
+    d4 = ba_detections.detection_from_decode(_dec(T0 + 7.6, 14_081_000.0, -3, mode="FT4"))
     assert T0 + 7.5 < d4.t0 < d4.t1 < T0 + 15
     rec = {"outcome": "decoded", "decoded": True, "mode": "MSK144",
            "message": "W1AW K2AA FN20", "radio_khz": 144_151.5, "jt9_snr": 3,
            "utc_time": "22:13:30", "t_sec": 4.25}
     now = 1_700_000_000.0 + 3600                     # 2023-11-14 23:13:20 UTC
-    m = ba.detection_from_record(rec, now=now)
+    m = ba_detections.detection_from_record(rec, now=now)
     assert m.mode == "MSK144" and m.call == "K2AA" and m.grid == "FN20"
     assert m.f_lo_mhz < 144.1515 < m.f_hi_mhz
     assert m.when % 60 == pytest.approx(34.25)       # 22:13:30 + 4.25 s
     assert now - 3700 < m.when < now
     # FT8 records on the decode queue are not doubled (they come from results).
-    assert ba.detection_from_record(dict(rec, mode="FT8"), now=now) is None
-    assert ba.detection_from_record(dict(rec, outcome="no_decode", decoded=False)) is None
+    assert ba_detections.detection_from_record(dict(rec, mode="FT8"), now=now) is None
+    assert ba_detections.detection_from_record(dict(rec, outcome="no_decode", decoded=False)) is None
 
 
 def test_tooltip_text():
-    d = ba.detection_from_decode(_dec(T0, 14_075_123.0, -12, "W1AW K9XYZ EN52"))
+    d = ba_detections.detection_from_decode(_dec(T0, 14_075_123.0, -12, "W1AW K9XYZ EN52"))
     tip = d.tooltip()
     for part in ("K9XYZ", "EN52", "FT8", "-12 dB", "22:13:30 UTC", "14.075123 MHz",
                  "W1AW K9XYZ EN52"):
         assert part in tip, part
-    nogrid = ba.detection_from_decode(_dec(T0, 14_075_000.0, 0, "W1AW K9XYZ RR73"))
+    nogrid = ba_detections.detection_from_decode(_dec(T0, 14_075_000.0, 0, "W1AW K9XYZ RR73"))
     assert "no grid" in nogrid.tooltip()
 
 
 def test_mode_colors_distinct_and_legend():
-    cols = [ba.mode_color(m) for m in ba.MODE_ORDER]
-    assert len(set(cols)) == len(ba.MODE_ORDER) == 6
-    assert ba.mode_color("FT8") == ba.MODE_COLORS["FT8"]
-    html = ba.legend_html()
-    for m in ba.MODE_ORDER:
-        r, g, b = ba.MODE_COLORS[m]
+    cols = [ba_modes.mode_color(m) for m in ba_modes.MODE_ORDER]
+    assert len(set(cols)) == len(ba_modes.MODE_ORDER) == 6
+    assert ba_modes.mode_color("FT8") == ba_modes.MODE_COLORS["FT8"]
+    html = ba_modes.legend_html()
+    for m in ba_modes.MODE_ORDER:
+        r, g, b = ba_modes.MODE_COLORS[m]
         assert m in html and f"rgb({r},{g},{b})" in html
-    item = ba.MarkersItem()
-    dets = [ba.detection_from_decode(_dec(T0, 14_075_000.0, 0, mode=m))
+    item = ba_markers.MarkersItem()
+    dets = [ba_detections.detection_from_decode(_dec(T0, 14_075_000.0, 0, mode=m))
             for m in ("FT8", "FT4")]
     item.set_detections(dets, translucent=False)
     c8, c4 = (item.brush_color(d) for d in dets)
-    assert (c8.red(), c8.green(), c8.blue()) == ba.MODE_COLORS["FT8"]
-    assert (c4.red(), c4.green(), c4.blue()) == ba.MODE_COLORS["FT4"]
+    assert (c8.red(), c8.green(), c8.blue()) == ba_modes.MODE_COLORS["FT8"]
+    assert (c4.red(), c4.green(), c4.blue()) == ba_modes.MODE_COLORS["FT4"]
     assert c8.alpha() > 200
     item.set_detections(dets, translucent=True)       # over the waterfall
     assert item.brush_color(dets[0]).alpha() < 200
 
 
 def test_rejected_decodes_never_stored():
-    store = ba.DetectionStore(span_s=120.0)
+    store = ba_detections.DetectionStore(span_s=120.0)
     kept = _dec(T0, 14_075_000.0, -5, "CQ K1ABC FN42")
     junk = _dec(T0, 14_076_000.0, -20, "K1ABC W9XYZ AA00")
     res = _Res("FT8", T0, decodes=[kept], rejected=[_Rejection(junk)])
@@ -207,18 +214,18 @@ def test_rejected_decodes_never_stored():
 
 
 def test_store_trims_to_span_and_subbands():
-    store = ba.DetectionStore(span_s=60.0)
+    store = ba_detections.DetectionStore(span_s=60.0)
     for k in range(8):
         store.add_period_result(_Res("FT8", T0 + 15 * k,
                                      decodes=[_dec(T0 + 15 * k, 14_075_000.0, 0)]))
     store.trim()
     assert len(store.items) == 4 + 1                  # t1 within the last 60 s
-    bands = ba.subbands(CENTER - 0.024, CENTER + 0.024)
+    bands = ba_markers.subbands(CENTER - 0.024, CENTER + 0.024)
     assert ("FT8", 14.0742, 14.077, 14.074) in [
         (m, round(lo, 6), round(hi, 6), d) for m, lo, hi, d in bands]
     assert any(m == "FT4" and d == 14.080 for m, _lo, _hi, d in bands)
-    assert ba.minutes_from_periods(8) == 2 and ba.minutes_from_periods(1) == 1
-    assert ba.clamp_minutes(999) == ba.MAX_MINUTES
+    assert ba_settings.minutes_from_periods(8) == 2 and ba_settings.minutes_from_periods(1) == 1
+    assert ba_settings.clamp_minutes(999) == ba_settings.MAX_MINUTES
 
 
 # ── Window ─────────────────────────────────────────────────────────────────
@@ -242,18 +249,18 @@ def test_window_checkboxes_toggle_layers_and_are_remembered(qapp, monkeypatch):
     eng.source_mode = "wav"        # redraws below follow the data's clock, not now
     # Waterfall off: image hidden, engine stops computing, markers solid.
     win._ba_wf_cb.setChecked(False)
-    assert settings[ba.WATERFALL_KEY] is False and not eng._band_wf.wanted
+    assert settings[ba_settings.WATERFALL_KEY] is False and not eng._band_wf.wanted
     assert not win._ba_img.isVisible()
     assert not win._ba_markers.translucent
     # Detections off too: nothing drawn.
     win._ba_det_cb.setChecked(False)
-    assert settings[ba.DETECTIONS_KEY] is False
+    assert settings[ba_settings.DETECTIONS_KEY] is False
     assert win._ba_markers.detections() == [] and not win._ba_markers.isVisible()
     assert "Tick Waterfall or Detections" in win._ba_status.text()
     win._ba_det_cb.setChecked(True)
     assert len(win._ba_markers.detections()) == 1
     win._ba_spin.setValue(3)
-    assert settings[ba.MINUTES_KEY] == 3
+    assert settings[ba_settings.MINUTES_KEY] == 3
     win.hide()
     assert not eng._band_wf.wanted                       # unticked: no FFT work
     # Settings come back on the next start.
@@ -304,10 +311,10 @@ def test_engine_feed_skipped_when_not_wanted():
         center_freq_mhz = CENTER
         sample_rate = FS
     eng = Eng()
-    ba.push_spectrum(eng, np.ones(2048), T0)            # no window yet: no error
-    eng._band_wf = ba.BandWaterfall(60.0)
+    ba_waterfall.push_spectrum(eng, np.ones(2048), T0)            # no window yet: no error
+    eng._band_wf = ba_waterfall.BandWaterfall(60.0)
     for k in range(5):
-        ba.push_spectrum(eng, np.ones(2048, np.float32), T0 + 0.3 * k)
+        ba_waterfall.push_spectrum(eng, np.ones(2048, np.float32), T0 + 0.3 * k)
     rows, *_ = eng._band_wf.snapshot()
     assert rows.shape[1] == 1024
 
@@ -330,7 +337,7 @@ def test_waterfall_survives_hide_show_and_history_change(qapp, monkeypatch):
     snap = eng._band_wf.snapshot()
     assert snap is not None and snap[2] == pytest.approx(before[2], abs=1.0)
     assert snap[1] <= before[1] + eng._band_wf.row_s + 1.0
-    assert (snap[0] > ba.FILL_DB + 1.0).any()
+    assert (snap[0] > ba_waterfall.FILL_DB + 1.0).any()
     win._ba_spin.setValue(1)                             # shorter: newest part kept
     snap = eng._band_wf.snapshot()
     assert snap is not None and snap[2] == pytest.approx(before[2], abs=1.0)
@@ -346,20 +353,20 @@ def test_enabled_modes_and_filtered_legend():
         average_submodes = {"Q65": "A"}
         calling_freq_mhz = 50.318
 
-    assert ba.enabled_modes() == ba.MODE_ORDER
-    assert ba.enabled_modes(App()) == ("FT8", "Q65")
-    html = ba.legend_html(app=App())
+    assert ba_modes.enabled_modes() == ba_modes.MODE_ORDER
+    assert ba_modes.enabled_modes(App()) == ("FT8", "Q65")
+    html = ba_modes.legend_html(app=App())
     assert "FT8" in html and "Q65-60A" in html
     for hidden in ("FT4", "MSK144", "JT65", "JT4"):
         assert hidden not in html
     # Several Q65 periods share one swatch labelled Q65A.
     App.average_menu = ("Q65-15", "Q65-60")
-    assert ba.legend_label(App(), "Q65") == "Q65A"
-    html = ba.legend_html(modes=("FT8",), labels={"FT8": "FT8"})
+    assert ba_modes.legend_label(App(), "Q65") == "Q65A"
+    html = ba_modes.legend_html(modes=("FT8",), labels={"FT8": "FT8"})
     assert "FT8" in html and "FT4" not in html and "Q65" not in html
     # Unfiltered sub-bands still include FT4; a mode list drops it.
-    all_bands = ba.subbands(CENTER - 0.024, CENTER + 0.024)
-    ft8_only = ba.subbands(CENTER - 0.024, CENTER + 0.024, modes=("FT8",))
+    all_bands = ba_markers.subbands(CENTER - 0.024, CENTER + 0.024)
+    ft8_only = ba_markers.subbands(CENTER - 0.024, CENTER + 0.024, modes=("FT8",))
     assert any(m == "FT4" for m, *_ in all_bands)
     assert all(m == "FT8" for m, *_ in ft8_only)
     assert any(m == "FT8" for m, *_ in ft8_only)
@@ -368,7 +375,7 @@ def test_enabled_modes_and_filtered_legend():
         period_modes = ()
         mode = "MSK144"
         average_menu = ()
-    assert ba.enabled_modes(Msk()) == ("MSK144",)
+    assert ba_modes.enabled_modes(Msk()) == ("MSK144",)
 
 
 def test_msk144_alongside_is_a_roster_mode():
@@ -378,22 +385,22 @@ def test_msk144_alongside_is_a_roster_mode():
         mode = "FT8"
         average_menu = ()
         _msk_companion = None
-    assert ba.enabled_modes(App()) == ("FT8", "FT4")
+    assert ba_modes.enabled_modes(App()) == ("FT8", "FT4")
     App._msk_companion = object()
-    assert set(ba.enabled_modes(App())) == {"MSK144", "FT8", "FT4"}
+    assert set(ba_modes.enabled_modes(App())) == {"MSK144", "FT8", "FT4"}
 
 
 def test_legend_updates_when_modes_change(qapp, monkeypatch):
     eng, win, _ = _window(qapp, monkeypatch, period_modes=("FT8",), mode="FT8",
                           average_menu=())
-    ba.refresh_mode_legends(eng)
+    ba_modes.refresh_mode_legends(eng)
     html = win._ba_legend.text()
     assert "FT8" in html
     for hidden in ("FT4", "MSK144", "Q65", "JT65", "JT4"):
         assert hidden not in html
     eng.average_menu = ("Q65-60",)
     eng.average_submodes = {"Q65": "A"}
-    ba.refresh_mode_legends(eng)
+    ba_modes.refresh_mode_legends(eng)
     html = win._ba_legend.text()
     assert "FT8" in html and "Q65-60A" in html
     for hidden in ("FT4", "MSK144", "JT65", "JT4"):
@@ -435,14 +442,14 @@ def test_empty_skirts_no_longer_saturate_colour_scale():
     mag[start:start + n_occ] = 3e-5                    # passband noise
     mag[start + n_occ // 3:start + n_occ // 3 + n_occ // 8] = 3e-4  # FT8 area
     db_full = (20.0 * np.log10(mag + 1e-20)).reshape(1, -1)
-    _lo, hi = ba.color_levels(db_full)
+    _lo, hi = ba_waterfall.color_levels(db_full)
     # The whole passband, noise included, sat above the old scale.
     assert db_full[0, start] > hi
 
     cropped, out_fs = occupied_spectrum(mag, fs, bw)
     assert out_fs == bw
     db = (20.0 * np.log10(cropped + 1e-20)).reshape(1, -1)
-    lo2, hi2 = ba.color_levels(db)
+    lo2, hi2 = ba_waterfall.color_levels(db)
     assert lo2 < np.median(db) < hi2
     assert db.min() >= lo2 - 5
     assert db.max() <= hi2 + 1
@@ -454,10 +461,10 @@ def test_push_spectrum_uses_occupied_bandwidth(qapp, monkeypatch):
     eng.sample_rate = FS
     n = 2048
     mag = np.full(n, 1e-5, dtype=np.float32)
-    ba.push_spectrum(eng, mag, T0)
+    ba_waterfall.push_spectrum(eng, mag, T0)
     # push_spectrum needs a wanted waterfall and enough time for a row;
     # check the cropped geometry via a direct BandWaterfall too.
-    wf = ba.BandWaterfall(span_s=60.0)
+    wf = ba_waterfall.BandWaterfall(span_s=60.0)
     from ws_skim.dsp.waterfall import occupied_spectrum
     row, fs = occupied_spectrum(mag, FS, 12000)
     hop = (n // 2) / FS
@@ -477,7 +484,7 @@ def test_push_spectrum_uses_occupied_bandwidth(qapp, monkeypatch):
 # ── Time ticks every 15 s ────────────────────────────────────────────────────
 
 def test_time_axis_ticks_every_fifteen_seconds(qapp, monkeypatch):
-    axis = ba.QuarterMinuteAxis()
+    axis = ba_axis.QuarterMinuteAxis()
     (spacing, vals), = axis.tickValues(T0, T0 + 120.0, 600.0)
     assert spacing == 15.0
     assert len(vals) == 9 and all(v % 15.0 == 0 for v in vals)
@@ -489,18 +496,18 @@ def test_time_axis_ticks_every_fifteen_seconds(qapp, monkeypatch):
     labels = axis.tickStrings([1_700_000_010.0, 1_700_000_025.0], 1, 15.0)
     assert labels == ["22:13:30", "22:13:45"]
     _eng, win, _s = _window(qapp, monkeypatch)
-    assert isinstance(win._ba_plot.getAxis("left"), ba.QuarterMinuteAxis)
+    assert isinstance(win._ba_plot.getAxis("left"), ba_axis.QuarterMinuteAxis)
     for pane in ba._panes(win):
-        assert isinstance(pane._ba_plot.getAxis("left"), ba.QuarterMinuteAxis)
+        assert isinstance(pane._ba_plot.getAxis("left"), ba_axis.QuarterMinuteAxis)
 
 
 def test_long_histories_thin_the_ticks_in_whole_periods():
-    assert ba.tick_spacing(120.0, 600.0) == 15.0
-    assert ba.tick_spacing(240.0, 600.0) == 15.0
+    assert ba_axis.tick_spacing(120.0, 600.0) == 15.0
+    assert ba_axis.tick_spacing(240.0, 600.0) == 15.0
     for minutes in (10, 30):
-        step = ba.tick_spacing(minutes * 60.0, 600.0)
+        step = ba_axis.tick_spacing(minutes * 60.0, 600.0)
         assert step % 15.0 == 0 and step > 15.0
-        assert minutes * 60.0 / step <= 600.0 / ba.TICK_LABEL_PX
+        assert minutes * 60.0 / step <= 600.0 / ba_axis.TICK_LABEL_PX
 
 
 # ── Band noise is visible ────────────────────────────────────────────────────
@@ -516,11 +523,11 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
     noise[:, :edge] = -85.0 + rng.normal(0.0, 1.0, (60, edge))
     noise[:, -edge:] = -85.0 + rng.normal(0.0, 1.0, (60, edge))
     rows = noise.astype(np.float32)
-    lo, hi = ba.color_levels(rows)
+    lo, hi = ba_waterfall.color_levels(rows)
     mid = rows[:, edge * 2:-edge * 2]
     shade = (np.median(mid) - lo) / (hi - lo)
-    assert abs(shade - ba.DEFAULT_NOISE_SHADE) < 0.08   # pale blue-grey default
-    r, g, b, _a = ba.WATERFALL_CMAP.map(float(shade), mode="byte")
+    assert abs(shade - ba_settings.DEFAULT_NOISE_SHADE) < 0.08   # pale blue-grey default
+    r, g, b, _a = ba_waterfall.WATERFALL_CMAP.map(float(shade), mode="byte")
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     assert 175 <= luma <= 230            # lighter than mid-tone, not white
     assert (np.percentile(mid, 5) - lo) / (hi - lo) > 0.1
@@ -532,7 +539,7 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
     # Edge roll-off no longer moves the scale.
     flat = np.full_like(rows, -60.0)
     flat += rng.normal(0.0, 1.0, flat.shape).astype(np.float32)
-    lo_flat, _ = ba.color_levels(flat)
+    lo_flat, _ = ba_waterfall.color_levels(flat)
     assert abs(lo_flat - lo) < 1.5
 
 
@@ -540,13 +547,13 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
 
 def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
     f0, f1 = 14.0726, 14.0846                  # a slot centred on 14.0786
-    assert ba.kiwi_drag_target(f0, f1, f0, f1) is None             # nothing moved
-    assert ba.kiwi_drag_target(f0 + 0.00003, f1 + 0.00003, f0, f1) is None   # < 50 Hz
-    assert ba.kiwi_drag_target(f0 + 0.003, f1 + 0.003, f0, f1) == 14.0816
-    assert ba.kiwi_drag_target(f0 - 0.0021, f1 - 0.0021, f0, f1) == 14.0765
+    assert ba_kiwi_drag.kiwi_drag_target(f0, f1, f0, f1) is None             # nothing moved
+    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.00003, f1 + 0.00003, f0, f1) is None   # < 50 Hz
+    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.003, f1 + 0.003, f0, f1) == 14.0816
+    assert ba_kiwi_drag.kiwi_drag_target(f0 - 0.0021, f1 - 0.0021, f0, f1) == 14.0765
     # Zoomed in or out: the view changed, not the slot.
-    assert ba.kiwi_drag_target(f0 + 0.002, f1 - 0.002, f0, f1) is None
-    assert ba.kiwi_drag_target(f0 - 0.01, f1 + 0.01, f0, f1) is None
+    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.002, f1 - 0.002, f0, f1) is None
+    assert ba_kiwi_drag.kiwi_drag_target(f0 - 0.01, f1 + 0.01, f0, f1) is None
 
 
 def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
@@ -566,7 +573,7 @@ def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeyp
     assert plan.slots[3].freq_mhz == 14.0786
     vb = win._ba_plot.getViewBox()
     vb.setXRange(f0 + 0.0030, f1 + 0.0030, padding=0)         # user drags right
-    ba._kiwi_drag_settle(win)
+    ba_kiwi_drag._kiwi_drag_settle(win)
     centre = (f0 + f1) / 2.0 + 0.0030
     assert plan.slots[3].freq_mhz == pytest.approx(round(centre, 4))
     assert saved and reconciled                        # saved and the Kiwi retuned
@@ -574,12 +581,12 @@ def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeyp
     # A zoom changes the view only.
     before = plan.slots[3].freq_mhz
     vb.setXRange(f0 + 0.004, f1 - 0.004, padding=0)
-    ba._kiwi_drag_settle(win)
+    ba_kiwi_drag._kiwi_drag_settle(win)
     assert plan.slots[3].freq_mhz == before
     # A pane that is not a Kiwi slot never retunes anything.
     win._ba_kiwi_index = None
     vb.setXRange(f0 + 0.01, f1 + 0.01, padding=0)
-    ba._kiwi_drag_settle(win)
+    ba_kiwi_drag._kiwi_drag_settle(win)
     assert plan.slots[3].freq_mhz == before
     assert sw_kiwi.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
     assert sw_kiwi.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range
@@ -618,28 +625,28 @@ def test_resample_image_averages_when_shrinking_and_interpolates_when_stretching
     rows[0::2], rows[1::2] = -40.0, -80.0
     # col-major like ImageItem: x = frequency, y = time
     img = rows.T
-    half = ba.resample_image(img, 32, 50)
+    half = ba_waterfall.resample_image(img, 32, 50)
     assert half.shape == (32, 50)
     assert half.mean() == pytest.approx(-60.0, abs=0.5)
     assert half.std() < 1.0            # mid-grey, not a 0/1 streak
     # Non-integer shrink too.
-    odd = ba.resample_image(img, 32, 33)
+    odd = ba_waterfall.resample_image(img, 32, 33)
     assert odd.mean() == pytest.approx(-60.0, abs=1.0)
     assert odd.std() < 5.0
     # A ramp stretches into even steps, not 4-pixel stairs.
     ramp = np.tile(np.linspace(-80.0, -40.0, 10, dtype=np.float32), (8, 1))
-    up = ba.resample_image(ramp, 8, 40)
+    up = ba_waterfall.resample_image(ramp, 8, 40)
     steps = np.diff(up[0])
     assert steps.std() < 0.05 * abs(steps.mean())
     # A gap row stays a gap and does not pull its neighbours to white.
     gappy = np.full((8, 10), -60.0, np.float32)
-    gappy[:, 3] = ba.FILL_DB
-    same = ba.resample_image(gappy, 8, 10)
-    assert same[0, 3] == ba.FILL_DB
+    gappy[:, 3] = ba_waterfall.FILL_DB
+    same = ba_waterfall.resample_image(gappy, 8, 10)
+    assert same[0, 3] == ba_waterfall.FILL_DB
     assert same[0, 2] == pytest.approx(-60.0)
-    down = ba.resample_image(gappy, 8, 5)
-    assert float(np.max(np.abs(down[0] - ba.FILL_DB))) > 1    # not all fill
-    assert down[down > ba.FILL_DB + 1].mean() == pytest.approx(-60.0, abs=0.5)
+    down = ba_waterfall.resample_image(gappy, 8, 5)
+    assert float(np.max(np.abs(down[0] - ba_waterfall.FILL_DB))) > 1    # not all fill
+    assert down[down > ba_waterfall.FILL_DB + 1].mean() == pytest.approx(-60.0, abs=0.5)
 
 
 
@@ -650,7 +657,7 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     from PyQt5 import QtCore
     eng, win, _s = _window(qapp, monkeypatch)
     item = win._ba_img
-    assert isinstance(item, ba.WaterfallImageItem)
+    assert isinstance(item, ba_waterfall.WaterfallImageItem)
     # Two-row stripe in time: nearest-neighbour would keep just two colours
     # (thick bands) at any height; resampling must blend them.
     n_x, n_y = 64, 200
@@ -678,7 +685,7 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     # ~2.5× taller than the 200 data rows: used to paint 2–3 px stripes.
     key = _paint(800, 600)
     assert key[1] > 300
-    out = ba.resample_image(stripes, key[0], key[1])
+    out = ba_waterfall.resample_image(stripes, key[0], key[1])
     row_means = out.mean(axis=0)
     assert len({round(float(v), 2) for v in row_means}) > 10
     # Not long runs of an identical row (the old nearest-neighbour streaks).
@@ -687,7 +694,7 @@ def test_waterfall_resamples_smoothly_when_the_pane_is_resized(qapp, monkeypatch
     # A short pane must average the stripes, not pick every other row.
     key = _paint(800, 100)                      # a 140 px pane less its axes
     assert key[1] < n_y
-    out = ba.resample_image(stripes, key[0], key[1])
+    out = ba_waterfall.resample_image(stripes, key[0], key[1])
     assert out.mean() == pytest.approx(-60.0, abs=1.0)
     assert out.std() < 5.0
 
@@ -699,18 +706,18 @@ def test_color_levels_put_the_noise_at_the_requested_shade():
     noise = -60.0 + rng.normal(0.0, 1.0, (60, n_cols))
     rows = noise.astype(np.float32)
     mid = rows[:, n_cols // 4: 3 * n_cols // 4]
-    for target in (ba.NOISE_SHADE_MIN, ba.DEFAULT_NOISE_SHADE, 0.50, ba.NOISE_SHADE_MAX):
-        lo, hi = ba.color_levels(rows, shade=target)
-        assert hi - lo == ba.LEVEL_RANGE_DB
+    for target in (ba_settings.NOISE_SHADE_MIN, ba_settings.DEFAULT_NOISE_SHADE, 0.50, ba_settings.NOISE_SHADE_MAX):
+        lo, hi = ba_waterfall.color_levels(rows, shade=target)
+        assert hi - lo == ba_waterfall.LEVEL_RANGE_DB
         shade = (np.median(mid) - lo) / (hi - lo)
         assert shade == pytest.approx(target, abs=0.08)
     # Out of range or junk falls back to a usable value.
-    assert ba.clamp_noise_shade(-1) == ba.NOISE_SHADE_MIN
-    assert ba.clamp_noise_shade(9) == ba.NOISE_SHADE_MAX
-    assert ba.clamp_noise_shade("nope") == ba.DEFAULT_NOISE_SHADE
+    assert ba_settings.clamp_noise_shade(-1) == ba_settings.NOISE_SHADE_MIN
+    assert ba_settings.clamp_noise_shade(9) == ba_settings.NOISE_SHADE_MAX
+    assert ba_settings.clamp_noise_shade("nope") == ba_settings.DEFAULT_NOISE_SHADE
     # Default (no shade argument) is the pale factory setting, not mid-tone.
-    lo, hi = ba.color_levels(rows)
-    assert (np.median(mid) - lo) / (hi - lo) == pytest.approx(ba.DEFAULT_NOISE_SHADE, abs=0.08)
+    lo, hi = ba_waterfall.color_levels(rows)
+    assert (np.median(mid) - lo) / (hi - lo) == pytest.approx(ba_settings.DEFAULT_NOISE_SHADE, abs=0.08)
 
 
 def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatch):
@@ -720,10 +727,10 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
     eng, win, settings = _window(qapp, monkeypatch, source_mode="kiwi")
     sl = win._ba_noise_slider
     assert sl.orientation() == QtCore.Qt.Horizontal
-    assert sl.minimum() == int(round(ba.NOISE_SHADE_MIN * 100))
-    assert sl.maximum() == int(round(ba.NOISE_SHADE_MAX * 100))
-    assert sl.value() == int(round(ba.DEFAULT_NOISE_SHADE * 100))
-    assert ba._noise_shade(win) == pytest.approx(ba.DEFAULT_NOISE_SHADE)
+    assert sl.minimum() == int(round(ba_settings.NOISE_SHADE_MIN * 100))
+    assert sl.maximum() == int(round(ba_settings.NOISE_SHADE_MAX * 100))
+    assert sl.value() == int(round(ba_settings.DEFAULT_NOISE_SHADE * 100))
+    assert ba_settings._noise_shade(win) == pytest.approx(ba_settings.DEFAULT_NOISE_SHADE)
     tip = sl.toolTip().lower()
     assert "white" in tip and "dark" in tip
     assert "every band" in tip or "one setting" in tip
@@ -744,21 +751,21 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
 
     sl.setValue(10)
     ba.redraw(win, now=T0 + 30)
-    assert settings[ba.NOISE_SHADE_KEY] == pytest.approx(0.10)
-    assert ba._noise_shade(win) == pytest.approx(0.10)
-    assert ba._noise_shade(win._ba_kiwi_panes[0]) == pytest.approx(0.10)
+    assert settings[ba_settings.NOISE_SHADE_KEY] == pytest.approx(0.10)
+    assert ba_settings._noise_shade(win) == pytest.approx(0.10)
+    assert ba_settings._noise_shade(win._ba_kiwi_panes[0]) == pytest.approx(0.10)
     assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.10, abs=0.08)
     assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.10, abs=0.08)
 
     sl.setValue(65)
     ba.redraw(win, now=T0 + 30)
-    assert settings[ba.NOISE_SHADE_KEY] == pytest.approx(0.65)
+    assert settings[ba_settings.NOISE_SHADE_KEY] == pytest.approx(0.65)
     assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.65, abs=0.08)
     assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.65, abs=0.08)
 
     _eng2, win2, _ = _window(qapp, monkeypatch, settings, source_mode="kiwi")
     assert win2._ba_noise_slider.value() == 65
-    assert ba._noise_shade(win2) == pytest.approx(0.65)
+    assert ba_settings._noise_shade(win2) == pytest.approx(0.65)
 
 
 def _kiwi_slot_views(eng, n):

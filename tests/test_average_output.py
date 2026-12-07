@@ -14,7 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from ws_skim.decode import average_dispatch as ad  # noqa: E402
 from ws_skim.decode import average_output as ao  # noqa: E402
-from ws_skim.gui import band_activity_window as ba  # noqa: E402
+from ws_skim.gui.band_activity import detections as ba_detections  # noqa: E402
+from ws_skim.gui.band_activity import modes as ba_modes  # noqa: E402
 from ws_skim.decode import ft8_engine as fe  # noqa: E402
 from ws_skim.decode.decoder_router import Candidate, RouterDecode  # noqa: E402
 from ws_skim.decode.ft8_decode import Decode  # noqa: E402
@@ -218,25 +219,25 @@ def test_roster_and_decode_panel_take_the_record():
 
 def test_band_activity_marks_q65_and_jt65_by_period_and_submode():
     r = fe.decode_record(ao.to_decode(_rd(), CENTER_HZ))
-    det = ba.detection_from_record(r)
+    det = ba_detections.detection_from_record(r)
     assert det.mode == "Q65" and det.when == P0 and det.call == "W9XYZ" and det.grid == "EN37"
     assert det.t1 - det.t0 < 60 and det.t0 >= P0
     assert (det.f_hi_mhz - det.f_lo_mhz) * 1e6 == pytest.approx(108.33, abs=0.5)  # Q65-60A
     r = fe.decode_record(ao.to_decode(_rd("Q65-30B", p0=P0 + 30), CENTER_HZ))
-    det = ba.detection_from_record(r)
+    det = ba_detections.detection_from_record(r)
     assert det.when == P0 + 30 and det.t1 - det.t0 < 30
     assert (det.f_hi_mhz - det.f_lo_mhz) * 1e6 == pytest.approx(433.3, abs=1)
-    j = ba.detection_from_record(fe.decode_record(ao.to_decode(
+    j = ba_detections.detection_from_record(fe.decode_record(ao.to_decode(
         _rd("JT65C", "CQ DL1ABC JO31", averaged=False, n=1), CENTER_HZ)))
     assert j.mode == "JT65" and (j.f_hi_mhz - j.f_lo_mhz) * 1e6 == pytest.approx(710.6, abs=1)
-    assert {"Q65", "JT65", "JT4"} <= set(ba.MODE_ORDER) and ba.mode_color("Q65") != ba.mode_color("FT8")
-    j4 = ba.detection_from_record(fe.decode_record(ao.to_decode(
+    assert {"Q65", "JT65", "JT4"} <= set(ba_modes.MODE_ORDER) and ba_modes.mode_color("Q65") != ba_modes.mode_color("FT8")
+    j4 = ba_detections.detection_from_record(fe.decode_record(ao.to_decode(
         _rd("JT4F", "K1ABC W9XYZ EN37", averaged=True, n=3), CENTER_HZ)))
     assert j4.mode == "JT4" and (j4.f_hi_mhz - j4.f_lo_mhz) * 1e6 == pytest.approx(630.0, abs=1)  # four tones at 157.5 Hz
 
 
 def test_band_activity_ignores_ft8_records_as_before():
-    assert ba.detection_from_record({"mode": "FT8", "decoded": True, "radio_khz": 7075.0}) is None
+    assert ba_detections.detection_from_record({"mode": "FT8", "decoded": True, "radio_khz": 7075.0}) is None
 
 
 # ── The hook sends router decodes out ────────────────────────────────────

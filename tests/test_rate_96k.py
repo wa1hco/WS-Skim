@@ -287,7 +287,7 @@ def test_dc_spur_kept_out_of_the_96k_band_when_tuning_is_allowed():
 
 
 def test_band_activity_waterfall_span_follows_the_rate():
-    from ws_skim.gui.band_activity_window import BandWaterfall
+    from ws_skim.gui.band_activity.waterfall import BandWaterfall
     wf = BandWaterfall(span_s=60.0)
     for fs, n in ((48_000, 2048), (WIDE, 4096)):
         for i in range(40):
