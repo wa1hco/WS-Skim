@@ -108,6 +108,8 @@ _GUI = textwrap.dedent('''
     app = QtWidgets.QApplication(sys.argv)
     from ws_skim.gui.visualizer import WSSkimVisualizer, _SETTINGS
     from ws_skim import runtime
+    from ws_skim.sources.control import kiwi as kiwi_ctl
+    from ws_skim.sources.control import usrp as usrp_ctl
     from ws_skim.gui import ft8_window
     from ws_skim.sources import receiver_context as rc
     for k, v in {"mode": "FT8", "period_modes": "FT8", "dial_freq_mhz_FT8": 14.074}.items():
@@ -119,11 +121,11 @@ _GUI = textwrap.dedent('''
             app.processEvents(); time.sleep(0.02)
     spin()
     # No hardware: the connect steps do nothing, the picking code is real.
-    setattr(runtime, "_connect_usrp_client", lambda self: None)
+    setattr(usrp_ctl, "_connect_usrp_client", lambda self: None)
     # The Kiwi's own loading of its slot plan stays real; only the network
     # steps are replaced.
-    setattr(runtime, "_refresh_kiwi_users_max", lambda self, plan: None)
-    setattr(runtime, "_reconcile_kiwi_slots", lambda self: None)
+    setattr(kiwi_ctl, "_refresh_kiwi_users_max", lambda self, plan: None)
+    setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda self: None)
     w._connect_radio_client = lambda: None
     ACTS = [rc.action_name(s) for s in rc.RECEIVERS]
     def acts():
@@ -182,10 +184,10 @@ _GUI = textwrap.dedent('''
     out["kiwi_start"] = w.calling_freq_mhz
     w._band_combo.setCurrentIndex(bands().index("40m"))
     # Kiwi slot 0 on 30 m, then away and back: the slot frequency is still there.
-    plan = runtime._load_kiwi_plan(w)
+    plan = kiwi_ctl._load_kiwi_plan(w)
     plan.set_enabled(0, True)
     plan.set_freq_mhz(0, 10.136)
-    runtime._save_kiwi_plan(w, plan)
+    kiwi_ctl._save_kiwi_plan(w, plan)
     raw_before = str(_SETTINGS.value("kiwi_slot_plan"))
     w.on_select_source_radio()
     out["flex_back_20m"] = [w.calling_freq_mhz, msg()]
@@ -193,7 +195,7 @@ _GUI = textwrap.dedent('''
     w._kiwi_plan = None                      # as after a restart
     w.on_select_source_kiwi()
     out["kiwi_back"] = [w.calling_freq_mhz, w._band_combo.currentText().split()[0]]
-    p2 = runtime._load_kiwi_plan(w)
+    p2 = kiwi_ctl._load_kiwi_plan(w)
     out["kiwi_slot0"] = [p2.slots[0].enabled, p2.slots[0].freq_mhz]
     out["kiwi_plan_unchanged"] = str(_SETTINGS.value("kiwi_slot_plan")) == raw_before
     print("RESULT " + json.dumps(out)); sys.stdout.flush()

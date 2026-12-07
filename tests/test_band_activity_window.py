@@ -550,12 +550,12 @@ def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
 
 
 def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
-    from ws_skim import runtime
+    from ws_skim.sources.control import kiwi as kiwi_ctl
     from ws_skim.gui import source_windows
     from ws_skim.sources.kiwi_slots import KiwiSlotPlan
     saved, reconciled = [], []
-    monkeypatch.setattr(runtime, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
-    monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda app: reconciled.append(1))
+    monkeypatch.setattr(kiwi_ctl, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
+    monkeypatch.setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda app: reconciled.append(1))
     plan = KiwiSlotPlan()
     plan.set_enabled(3, True)                         # the 20 m slot
     eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")

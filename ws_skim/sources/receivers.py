@@ -211,7 +211,7 @@ def make_client(main, freq_mhz: float, cfg: dict | None = None):
     """Tuner B's SDRconnect client (the tuner-A client owns any launch)."""
     from .sdrconnect_source import SDRconnectSource
     if cfg is None:
-        from ..runtime import _sdrconnect_settings
+        from .control.sdrconnect import _sdrconnect_settings
         cfg = _sdrconnect_settings()
     return SDRconnectSource(
         calling_freq_mhz=freq_mhz,

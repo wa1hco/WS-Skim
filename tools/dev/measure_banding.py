@@ -102,7 +102,7 @@ def _capture(engine: Engine, duration_s: float, source: str,
               + 1j * rng.standard_normal(n_total).astype(np.float32)
               ) * np.complex64(0.001)
     else:
-        from ws_skim.runtime import _load_wav_complex  # noqa: PLC0415
+        from ws_skim.sources.control.wav import _load_wav_complex  # noqa: PLC0415
         if wav_path is None:
             raise ValueError("wav_path required when source='wav'")
         samples, _ = _load_wav_complex(str(wav_path), sample_rate)

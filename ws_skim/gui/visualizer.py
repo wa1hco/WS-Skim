@@ -50,10 +50,9 @@ from .ui import (
     _on_browse_captures,
 )
 from .source_windows import on_usrp_gain_changed, on_usrp_antenna_changed, on_usrp_gain_ch1_changed, on_usrp_antenna_ch1_changed
-from ..runtime import (setup_radio_client, _connect_radio_client, run_radio_source,
-                      _get_tuned_frequency_mhz, closeEvent,
-                      _connect_sdrangel_client, _start_sdrangel_source, _stop_sdrangel_source,
-                      _sdrangel_ensure_ssb_service)
+from ..runtime import setup_radio_client, run_radio_source, _get_tuned_frequency_mhz, closeEvent
+from ..sources.control.flex import _connect_radio_client
+from ..sources.control.sdrangel import _connect_sdrangel_client, _start_sdrangel_source, _stop_sdrangel_source, _sdrangel_ensure_ssb_service
 from .displays import update_displays
 
 

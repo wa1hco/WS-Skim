@@ -22,10 +22,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 import numpy as np                                          # noqa: E402
 from ws_skim.engine import Engine                        # noqa: E402
-from ws_skim.runtime import (                            # noqa: E402
-    _reset_wav_timeline,
-    _clear_decode_panel_on_source_start,
-)
+from ws_skim.sources.control.wav import _reset_wav_timeline
+from ws_skim.sources.control.common import _clear_decode_panel_on_source_start
 
 RATE = 48000
 YEAR_2020_UTC = 1_577_836_800.0   # 2020-01-01; anything past this is "real time"

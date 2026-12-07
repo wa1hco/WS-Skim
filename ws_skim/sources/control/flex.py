@@ -1,0 +1,132 @@
+# Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""FlexRadio DAXIQ receiver: connect, start, stop, restart and the owned-pan reconciler.
+"""
+
+from .. import rates
+import logging
+import time
+import importlib
+from .common import _clear_decode_panel_on_source_start, _set_dual_pol
+
+logger = logging.getLogger(__name__)
+
+
+def _connect_radio_client(self):
+    """Instantiate FlexDAXIQ on first use (called from on_select_source_radio)."""
+    if self.radio_client is not None:
+        return   # already connected
+    import time as _time
+    t0 = _time.monotonic()
+    try:
+        print("[radio] importing flexclient...", flush=True)
+        flex_client_module = importlib.import_module('flexclient')
+        t_import = _time.monotonic()
+        print(f"[radio] import done ({t_import - t0:.2f}s); calling FlexDAXIQ(...)", flush=True)
+        flex_client_class = flex_client_module.FlexDAXIQ
+        _radio_ip_edit = getattr(self, '_flex_radio_ip_edit', None)
+        _radio_ip = _radio_ip_edit.text().strip() if _radio_ip_edit is not None else ''
+        _radio_ip = _radio_ip or None
+        _own = bool(getattr(self, '_flex_own_pan', False))
+        print(f"[radio] calling FlexDAXIQ(radio_ip={_radio_ip!r}, own_pan={_own})", flush=True)
+        _kw = {}
+        if _own:
+            from ...user_paths import config_dir as _cfg_dir
+            _kw = dict(own_pan=True,
+                       owned_store_path=str(_cfg_dir() / 'flex_owned_pan.json'))
+        self.radio_client = flex_client_class(
+            radio_ip=_radio_ip,
+            center_freq_mhz=self.center_freq_mhz,
+            sample_rate=rates.BASE_RATE,
+            dax_channel=1,
+            bind_client_id=getattr(self, 'bind_client_id', None),
+            **_kw,
+        )
+        if _own:
+            from .. import flex_pan, agc_audio
+            # Sets AGC off and the level of WS Skim's own slice from its DAX audio (WSJT-X's view).
+            self.radio_client.agc_audio_tap_factory = agc_audio.tap_for_letter
+            flex_pan.reconcile(self)   # centre + rate before start() creates the pan
+        t_connect = _time.monotonic()
+        print(f"[radio] FlexDAXIQ connected ({t_connect - t_import:.2f}s in ctor; {t_connect - t0:.2f}s total)", flush=True)
+    except Exception as exc:
+        t_fail = _time.monotonic()
+        print(f"[radio] FlexDAXIQ connection failed after {t_fail - t0:.2f}s: {exc}", flush=True)
+        self.radio_client = None
+
+
+def _start_radio_source(self) -> bool:
+    if self._radio_started:
+        return True
+    if self.radio_client is None:
+        return False
+    try:
+        _set_dual_pol(self, False)
+        self.radio_client.start()
+        self._radio_started = True
+        self._flex_last_error = ''
+        if hasattr(self, '_jt9_markers'):
+            self._jt9_markers.clear()
+        _clear_decode_panel_on_source_start(self)
+        return True
+    except Exception as exc:
+        print(f"Radio client start error: {exc}", flush=True)
+        self._flex_last_error = str(exc)[:80]
+        import traceback
+        traceback.print_exc()
+        try:
+            self.radio_client.stop()
+        except Exception:
+            logger.debug('%s: ignored error', '_start_radio_source', exc_info=True)
+        self.radio_client = None  # prevent thread from retrying with broken client
+        return False
+
+
+def _stop_radio_source(self):
+    if not self._radio_started:
+        return
+    try:
+        self.radio_client.stop()
+    except Exception:
+        logger.debug('%s: ignored error', '_stop_radio_source', exc_info=True)
+    self._radio_started = False
+
+
+def _reconcile_flex_pan(self):
+    """Owned Flex panadapter: keep its centre on the band and its rate right."""
+    now = time.monotonic()
+    if now - getattr(self, '_flex_pan_checked', 0.0) < 0.5:
+        return
+    self._flex_pan_checked = now
+    try:
+        from .. import flex_pan
+        flex_pan.reconcile(self)
+    except Exception as exc:
+        print(f"[radio] owned-pan reconcile error: {exc}", flush=True)
+
+
+def _restart_radio_client(self):
+    """Re-create the Flex client after "makes its own panadapter" changed.
+
+    Runs on the radio thread: stops the old client (an owned pan and its
+    stream are removed) and builds a new one with the current setting.
+    """
+    self._flex_restart_pending = False
+    if self.radio_client is None:
+        return
+    print("[radio] panadapter option changed; restarting the Flex connection", flush=True)
+    _stop_radio_source(self)
+    self.radio_client = None
+    _connect_radio_client(self)

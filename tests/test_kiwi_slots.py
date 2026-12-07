@@ -362,7 +362,7 @@ def test_agc_and_manual_gain_are_global_and_default_off():
 
 def test_apply_kiwi_agc_updates_every_running_slot():
     from types import SimpleNamespace
-    from ws_skim import runtime
+    from ws_skim.sources.control import kiwi as kiwi_ctl
 
     class Src:
         def __init__(self):
@@ -380,7 +380,7 @@ def test_apply_kiwi_agc_updates_every_running_slot():
     plan.man_gain = 40
     srcs = {0: Src(), 1: Src(), 2: None}
     app = SimpleNamespace(_kiwi_plan=plan, _kiwi_sources=srcs)
-    runtime._apply_kiwi_agc(app)
+    kiwi_ctl._apply_kiwi_agc(app)
     assert srcs[0].calls == [(False, 40)]
     assert srcs[1].calls == [(False, 40)]
 
@@ -389,21 +389,21 @@ def test_kiwi_window_agc_controls_apply_live_and_are_remembered(qapp, monkeypatc
     """The AGC checkbox and gain box are off / 50 dB by default, saved, and
     applied to running slots without reconnecting."""
     from PyQt5 import QtWidgets
-    from ws_skim import runtime
+    from ws_skim.sources.control import kiwi as kiwi_ctl
     from ws_skim.gui import source_windows
 
     plan = KiwiSlotPlan()
     saved = []
     applied = []
-    monkeypatch.setattr(runtime, "_load_kiwi_plan", lambda self: plan)
-    monkeypatch.setattr(runtime, "_save_kiwi_plan",
+    monkeypatch.setattr(kiwi_ctl, "_load_kiwi_plan", lambda self: plan)
+    monkeypatch.setattr(kiwi_ctl, "_save_kiwi_plan",
                         lambda self, p: saved.append((p.agc, p.man_gain)))
-    monkeypatch.setattr(runtime, "_apply_kiwi_agc",
+    monkeypatch.setattr(kiwi_ctl, "_apply_kiwi_agc",
                         lambda self: applied.append((self._kiwi_plan.agc, self._kiwi_plan.man_gain)))
-    monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda self: None)
-    monkeypatch.setattr(runtime, "_stop_kiwi_source", lambda self: None)
-    monkeypatch.setattr(runtime, "_kiwi_poll_if_due", lambda self: None)
-    monkeypatch.setattr(runtime, "_refresh_kiwi_slot_status", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_stop_kiwi_source", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_kiwi_poll_if_due", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_refresh_kiwi_slot_status", lambda self: None)
 
     class App(QtWidgets.QMainWindow):
         source_mode = "kiwi"
@@ -575,7 +575,7 @@ def test_fetch_kiwi_users_reads_the_list_and_survives_a_dead_host():
 def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
     """Every row shows its Kiwi channel number; channel 0 is the 7.074 session."""
     from PyQt5 import QtWidgets
-    from ws_skim import runtime
+    from ws_skim.sources.control import kiwi as kiwi_ctl
     from ws_skim.gui import source_windows
 
     plan = KiwiSlotPlan()
@@ -585,13 +585,13 @@ def test_kiwi_window_lists_channel_numbers_and_other_users(qapp, monkeypatch):
     plan.apply_status(parse_kiwi_status("users=4\nusers_max=8\n"))
     plan.apply_users(parse_kiwi_users(USERS_SAMPLE))
 
-    monkeypatch.setattr(runtime, "_load_kiwi_plan", lambda self: plan)
-    monkeypatch.setattr(runtime, "_save_kiwi_plan", lambda self, p: None)
-    monkeypatch.setattr(runtime, "_apply_kiwi_agc", lambda self: None)
-    monkeypatch.setattr(runtime, "_reconcile_kiwi_slots", lambda self: None)
-    monkeypatch.setattr(runtime, "_stop_kiwi_source", lambda self: None)
-    monkeypatch.setattr(runtime, "_kiwi_poll_if_due", lambda self: None)
-    monkeypatch.setattr(runtime, "_refresh_kiwi_slot_status", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_load_kiwi_plan", lambda self: plan)
+    monkeypatch.setattr(kiwi_ctl, "_save_kiwi_plan", lambda self, p: None)
+    monkeypatch.setattr(kiwi_ctl, "_apply_kiwi_agc", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_stop_kiwi_source", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_kiwi_poll_if_due", lambda self: None)
+    monkeypatch.setattr(kiwi_ctl, "_refresh_kiwi_slot_status", lambda self: None)
 
     class App(QtWidgets.QMainWindow):
         source_mode = "kiwi"

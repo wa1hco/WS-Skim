@@ -21,7 +21,7 @@ Reads a complex-IQ WAV file once, hands chunks of ``samples_per_record``
 samples down the ``iq`` output stream, and raises ``StopIteration`` at
 EOF for a clean shutdown.
 
-WAV parsing reuses :func:`ws_skim.runtime._load_wav_complex` — that
+WAV parsing reuses :func:`ws_skim.sources.control.wav._load_wav_complex` — that
 function already handles every format variant the project encounters
 (PCM 8 / 16 / 32-bit, IEEE float32, mono real → analytic, stereo IQ,
 dual-channel dual-pol) and resamples to the target rate.  Importing it
@@ -90,7 +90,7 @@ class WavSource(Source):
         # Lazy import to avoid pulling runtime.py at module-import time
         # (runtime.py drags in Qt and a lot of DSP code; we only need the
         # WAV parser).
-        from ..runtime import _load_wav_complex  # noqa: PLC0415
+        from ..sources.control.wav import _load_wav_complex  # noqa: PLC0415
 
         samples, _ = _load_wav_complex(str(path), cfg.sample_rate_hz)
         # _load_wav_complex returns shape (N, 1) for mono / single-IQ-pair

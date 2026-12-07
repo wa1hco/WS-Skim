@@ -113,7 +113,7 @@ _SKIP_KWARGS = {"engine", "self", "decode_queue", "detect_ts", "detect_wall",
 
 
 def _load_fixture(sample_rate: int) -> np.ndarray:
-    from ws_skim.runtime import _load_wav_complex
+    from ws_skim.sources.control.wav import _load_wav_complex
     samples, _ = _load_wav_complex(str(FIXTURE_WAV), sample_rate)
     return np.asarray(samples, dtype=np.complex64).ravel()[: int(8.0 * sample_rate)]
 
@@ -156,7 +156,8 @@ def run_scenario(name: str, out_dir: Path) -> dict:
     import os
     from ws_skim import processing
     from ws_skim.engine import Engine
-    from ws_skim.runtime import _set_dual_pol, _reset_wav_timeline
+    from ws_skim.sources.control.common import _set_dual_pol
+    from ws_skim.sources.control.wav import _reset_wav_timeline
 
     launches, tfmf, ft8 = [], [], []
 

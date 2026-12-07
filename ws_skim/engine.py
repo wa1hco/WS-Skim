@@ -278,7 +278,7 @@ class Engine:
 
         # --- live audio export to WSJT-X (per-RF-port PipeWire sinks) --------
         # Read-only tap of each RF port's calling channel (row 0).  The exporters
-        # are created by runtime._setup_wsjtx_audio_export when the B210 starts
+        # are created by sources.control.common._setup_wsjtx_audio_export when the B210 starts
         # (default-on on Linux), keyed by RF-port index:
         #     0 -> ch_out   (RX0)        sink 'map144_RF0'
         #     1 -> ch_out_v (RX1)        sink 'map144_RF1'  (dual-channel only)

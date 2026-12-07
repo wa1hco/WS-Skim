@@ -86,7 +86,7 @@ def _write_iq_wav(
     sample_rate_hz: int = 48_000,
 ) -> None:
     """Write a tiny PCM int16 IQ WAV (L=I, R=Q) compatible with
-    ``ws_skim.runtime._load_wav_complex``.
+    ``ws_skim.sources.control.wav._load_wav_complex``.
     """
     if samples.dtype not in (np.complex64, np.complex128):
         raise ValueError("samples must be complex")

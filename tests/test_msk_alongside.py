@@ -147,7 +147,7 @@ def test_flex_centre_uses_layout_and_the_stream_rate():
 def test_msk144_decodes_from_96k_stream_with_true_rf(tmp_path, monkeypatch):
     from scipy.signal import resample_poly
     from ws_skim.engine import Engine
-    from ws_skim.runtime import _load_wav_complex
+    from ws_skim.sources.control.wav import _load_wav_complex
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("MAP144_OUTPUT_DIR", str(tmp_path))
     x48, _ = _load_wav_complex(str(FIXTURE), 48_000)
@@ -261,7 +261,7 @@ def test_warm_up_is_idempotent_and_launches_nothing():
 
 def test_batched_slice_gives_the_same_detections_as_small_batches(tmp_path, monkeypatch):
     from scipy.signal import resample_poly
-    from ws_skim.runtime import _load_wav_complex
+    from ws_skim.sources.control.wav import _load_wav_complex
     monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("MAP144_OUTPUT_DIR", str(tmp_path))
     x48, _ = _load_wav_complex(str(FIXTURE), 48_000)

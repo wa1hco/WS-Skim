@@ -205,7 +205,7 @@ def test_sdrconnect_switches_to_96k_and_packets_carry_the_rate():
     try:
         src.start()
         assert _wait(lambda: src.samples_out > 48_000, 15), src.status_text
-        from ws_skim.runtime import _reconcile_rate
+        from ws_skim.sources.control.sdrconnect import _reconcile_rate
         _reconcile_rate(main)
         assert src.wanted_rate == WIDE
         got = {}

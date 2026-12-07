@@ -559,7 +559,7 @@ def test_find_sdrconnect_windows_program_files(tmp_path, monkeypatch):
 
 
 def test_legacy_never_launch_disables_autostart():
-    from ws_skim.runtime import _sdrconnect_autostart
+    from ws_skim.sources.control.sdrconnect import _sdrconnect_autostart
 
     class _S:
         def __init__(self, data):

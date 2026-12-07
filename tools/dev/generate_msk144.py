@@ -279,7 +279,7 @@ def write_iq_wav(path: Path, iq: np.ndarray, sample_rate: int,
 
     The 4-channel format is backward-compatible in the sense that single-channel
     readers will still open the file; only readers that check n_channels==4 will
-    decode ch1 (runtime._load_wav_complex does this automatically).
+    decode ch1 (sources/control/wav.py _load_wav_complex does this automatically).
 
     If *scale* is None (default) the array is peak-normalised to 0.95 full
     scale across all channels.  Pass an explicit scale (e.g. 1.0) to write
@@ -288,7 +288,7 @@ def write_iq_wav(path: Path, iq: np.ndarray, sample_rate: int,
     Float32 format eliminates the int16 quantization noise floor (~−134 dBFS)
     that otherwise appears as wideband noise across the full ±24 kHz spectrum
     when signal amplitudes are small relative to ±1.0 full scale.  The reader
-    in runtime._load_wav_complex detects float32 samples automatically.
+    in sources/control/wav.py _load_wav_complex detects float32 samples automatically.
     """
     if iq_ch1 is not None:
         # 4-channel interleave: ch0_I, ch0_Q, ch1_I, ch1_Q per frame
@@ -1747,7 +1747,7 @@ def _run_ramp_mode(args) -> None:
     }
     truth_path.write_text(json.dumps(truth_doc, indent=2))
 
-    # MAP144's built-in WAV-comparison thread (see runtime._run_wav_comparison)
+    # MAP144's built-in WAV-comparison thread (see ws_skim/sources/control/wav.py _run_wav_comparison)
     # looks for ``<wav>.json`` next to the WAV and expects a ``placements`` list
     # in the schema used by the ``--count N`` path.  Write that sidecar too so
     # MAP144 emits its comparison report automatically at end of WAV playback.

@@ -103,8 +103,8 @@ def replay(wav: Path, use_blocks: bool, out_dir: Path,
     os.environ["WS_SKIM_OUTPUT_DIR"] = str(out_dir)
     import numpy as np
     from ws_skim.engine import Engine
-    from ws_skim.runtime import (_load_wav_complex, _polarization_combine,
-                                 _reset_wav_timeline, _set_dual_pol)
+    from ws_skim.sources.control.wav import _load_wav_complex, _polarization_combine, _reset_wav_timeline
+    from ws_skim.sources.control.common import _set_dual_pol
 
     eng = Engine(center_freq_mhz=center_freq_mhz, calling_freq_mhz=calling_freq_mhz,
                  sample_rate=48_000, fft_size=2048)

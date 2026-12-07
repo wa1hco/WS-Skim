@@ -1024,7 +1024,7 @@ _SDRC_MODE_CHOICES = (("single", "Single tuner"), ("dual", "Dual tuner"))
 def setup_sdrconnect_window(self, view_action):
     """Build the SDRplay (SDRconnect) source window: settings plus live status."""
     from .ui import _PanelWindow
-    from ..runtime import _sdrconnect_settings
+    from ..sources.control.sdrconnect import _sdrconnect_settings
 
     win = _PanelWindow("WS Skim — SDRplay (SDRconnect)", view_action, self,
                        'sdrconnect_geometry')
@@ -1153,7 +1153,7 @@ def on_sdrconnect_apply_clicked(self):
     old = getattr(self, 'sdrconnect_client', None)
     self._sdrconnect_started = False
     self.sdrconnect_client = None
-    from ..runtime import _connect_sdrconnect_client
+    from ..sources.control.sdrconnect import _connect_sdrconnect_client
     _connect_sdrconnect_client(self)        # new client; the radio thread starts it
     if old is not None:
         threading.Thread(target=old.stop, name="sdrconnect-stop", daemon=True).start()
@@ -1589,7 +1589,7 @@ def _sdrangel_save_layout(self):
     self.sdrangel_client   = None
     self.sdrangel_client_v = None
     self._sdrangel_started = False
-    from ..runtime import _connect_sdrangel_client
+    from ..sources.control.sdrangel import _connect_sdrangel_client
     _connect_sdrangel_client(self)
 
 
@@ -1615,7 +1615,7 @@ def _sdrangel_configure_udp_sink(self):
 
 def _sdrangel_setup_ssb_service(self):
     """Find/create SSBDemod + virtual audio devices for WSJT-X."""
-    from ..runtime import _sdrangel_ensure_ssb_service
+    from ..sources.control.sdrangel import _sdrangel_ensure_ssb_service
     result = _sdrangel_ensure_ssb_service(self)
     parts = []
     if result.get('audio_h'):
@@ -1789,7 +1789,7 @@ def on_usrp_gain_ch1_changed(self, value):
 def setup_kiwi_window(self, view_action):
     """Build the KiwiSDR source window: host, port, and per-slot enable/tune."""
     from .ui import _PanelWindow
-    from ..runtime import _load_kiwi_plan
+    from ..sources.control.kiwi import _load_kiwi_plan
     from ..sources.kiwi_slots import PRESET_LABELS, MAX_SLOTS, MIN_FREQ_MHZ, MAX_FREQ_MHZ
 
     win = _PanelWindow("WS Skim — KiwiSDR", view_action, self, 'kiwi_geometry')
@@ -1937,7 +1937,7 @@ def _kiwi_slot_index_for_row(self, index: int) -> int | None:
 
 
 def _on_kiwi_slot_enable(self, index: int) -> None:
-    from ..runtime import _save_kiwi_plan, _reconcile_kiwi_slots
+    from ..sources.control.kiwi import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
     if plan is None or not rows:
@@ -1963,7 +1963,7 @@ def _on_kiwi_slot_enable(self, index: int) -> None:
 
 def _on_kiwi_slot_preset(self, index: int, label: str) -> None:
     from ..sources.kiwi_slots import CUSTOM_LABEL
-    from ..runtime import _save_kiwi_plan, _reconcile_kiwi_slots
+    from ..sources.control.kiwi import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
     slot_index = _kiwi_slot_index_for_row(self, index)
@@ -1981,7 +1981,7 @@ def _on_kiwi_slot_preset(self, index: int, label: str) -> None:
 
 
 def _on_kiwi_slot_freq(self, index: int) -> None:
-    from ..runtime import _save_kiwi_plan, _reconcile_kiwi_slots
+    from ..sources.control.kiwi import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     rows = getattr(self, "_kiwi_slot_rows", None)
     slot_index = _kiwi_slot_index_for_row(self, index)
@@ -2006,7 +2006,7 @@ def _on_kiwi_slot_freq(self, index: int) -> None:
 def retune_kiwi_slot(self, index: int, freq_mhz: float) -> bool:
     """Move slot ``index`` to a new centre (Band Activity drag).  The Kiwi
     window's frequency box follows, and the Kiwi channel is retuned."""
-    from ..runtime import _save_kiwi_plan, _reconcile_kiwi_slots
+    from ..sources.control.kiwi import _save_kiwi_plan, _reconcile_kiwi_slots
     plan = getattr(self, "_kiwi_plan", None)
     if plan is None:
         return False
@@ -2024,7 +2024,7 @@ def retune_kiwi_slot(self, index: int, freq_mhz: float) -> bool:
 
 def _on_kiwi_agc(self) -> None:
     """Save the AGC checkbox and manual gain, and apply them to live slots."""
-    from ..runtime import _save_kiwi_plan, _apply_kiwi_agc
+    from ..sources.control.kiwi import _save_kiwi_plan, _apply_kiwi_agc
     from ..sources.kiwi_source import clamp_man_gain
     plan = getattr(self, "_kiwi_plan", None)
     if plan is None:
@@ -2037,7 +2037,7 @@ def _on_kiwi_agc(self) -> None:
 
 
 def _apply_kiwi_settings(self) -> None:
-    from ..runtime import _load_kiwi_plan, _save_kiwi_plan, _reconcile_kiwi_slots, _stop_kiwi_source
+    from ..sources.control.kiwi import _load_kiwi_plan, _save_kiwi_plan, _reconcile_kiwi_slots, _stop_kiwi_source
 
     plan = getattr(self, "_kiwi_plan", None) or _load_kiwi_plan(self)
     self._kiwi_plan = plan
@@ -2152,7 +2152,7 @@ def _sync_kiwi_slot_rows(self) -> None:
 
 
 def _update_kiwi_window(self) -> None:
-    from ..runtime import _refresh_kiwi_slot_status, _kiwi_poll_if_due
+    from ..sources.control.kiwi import _refresh_kiwi_slot_status, _kiwi_poll_if_due
     _kiwi_poll_if_due(self)
     _refresh_kiwi_slot_status(self)
     _sync_kiwi_slot_rows(self)

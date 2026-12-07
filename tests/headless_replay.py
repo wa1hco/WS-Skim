@@ -39,12 +39,8 @@ if str(_REPO_ROOT) not in sys.path:
 import numpy as np
 
 from ws_skim.engine import Engine
-from ws_skim.runtime import (
-    _load_wav_complex,
-    _set_dual_pol,
-    _reset_wav_timeline,
-    _polarization_combine,
-)
+from ws_skim.sources.control.wav import _load_wav_complex, _reset_wav_timeline, _polarization_combine
+from ws_skim.sources.control.common import _set_dual_pol
 
 
 def replay_iq_wav(wav_path: str | Path, *,
@@ -86,7 +82,7 @@ def replay_iq_wav(wav_path: str | Path, *,
         print(f"[headless] {wav_path}  ({len(samples)} samples @ {sample_rate} Hz, "
               f"dual_pol={'ON' if is_dual else 'OFF'})", flush=True)
 
-    # Feed chunks the same way runtime._process_wav_source_step does.  The chunk
+    # Feed chunks the same way sources.control.wav._process_wav_source_step does.  The chunk
     # size matches the GUI loop; using the same value keeps the channeliser /
     # waterfall buffer geometry identical to live replay.
     chunk_size = eng.fft_size * 4

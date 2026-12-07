@@ -101,7 +101,7 @@ from ws_skim.blocks import (  # noqa: E402
 
 def _save_iq_wav_float32(path: Path, iq: np.ndarray, sample_rate: int) -> None:
     """Write a 2-channel IEEE float32 WAV (L=I, R=Q) that
-    ``ws_skim.runtime._load_wav_complex`` accepts.
+    ``ws_skim.sources.control.wav._load_wav_complex`` accepts.
 
     Uses the same RIFF/WAVE layout as the legacy capture.save_capture()
     output.  The file is small for our test inputs (~6 s × 48 kHz × 8
@@ -581,7 +581,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
         gap_at_sample = int(5.0 * 48_000)   # 240,000
 
         # ── Load IQ ───────────────────────────────────────────────────
-        from ws_skim.runtime import _load_wav_complex  # noqa: PLC0415
+        from ws_skim.sources.control.wav import _load_wav_complex  # noqa: PLC0415
         samples, _ = _load_wav_complex(str(sim_wav), 48_000)
         iq = samples.reshape(-1) if samples.ndim == 2 else samples
 
@@ -834,7 +834,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
         )
 
         # ── Shadow Block pipeline on the same IQ ──────────────────────
-        from ws_skim.runtime import _load_wav_complex  # noqa: PLC0415
+        from ws_skim.sources.control.wav import _load_wav_complex  # noqa: PLC0415
         samples, _ = _load_wav_complex(str(sim_wav), 48_000)
         iq = samples.reshape(-1) if samples.ndim == 2 else samples
 

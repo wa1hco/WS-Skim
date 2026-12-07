@@ -1205,7 +1205,7 @@ def on_td_span_changed(self, value):
 
 def on_select_source_airspy(self):
     _restore_receiver_context(self, "airspy")
-    from ..runtime import _connect_airspy_client
+    from ..sources.control.airspy import _connect_airspy_client
     from .source_windows import show_source_window
     _connect_airspy_client(self)
     self.source_mode = "airspy"
@@ -1217,7 +1217,7 @@ def on_select_source_airspy(self):
 
 def on_select_source_rtlsdr(self):
     _restore_receiver_context(self, "rtlsdr")
-    from ..runtime import _connect_rtlsdr_client
+    from ..sources.control.rtlsdr import _connect_rtlsdr_client
     from .source_windows import show_source_window
     _connect_rtlsdr_client(self)
     self.source_mode = "rtlsdr"
@@ -1229,7 +1229,7 @@ def on_select_source_rtlsdr(self):
 
 def on_select_source_usrp(self):
     _restore_receiver_context(self, "usrp")
-    from ..runtime import _connect_usrp_client
+    from ..sources.control.usrp import _connect_usrp_client
     from .source_windows import show_source_window
     _connect_usrp_client(self)
     self.source_mode = "usrp"
@@ -1285,7 +1285,7 @@ def on_select_source_wav(self):
 
 def on_select_source_sdrangel(self):
     _restore_receiver_context(self, "sdrangel")
-    from ..runtime import _connect_sdrangel_client
+    from ..sources.control.sdrangel import _connect_sdrangel_client
     from .source_windows import show_source_window
     _connect_sdrangel_client(self)
     self.source_mode = "sdrangel"
@@ -1297,7 +1297,7 @@ def on_select_source_sdrangel(self):
 
 def on_select_source_sdrconnect(self):
     _restore_receiver_context(self, "sdrconnect")
-    from ..runtime import _connect_sdrconnect_client
+    from ..sources.control.sdrconnect import _connect_sdrconnect_client
     from .source_windows import show_source_window
     _connect_sdrconnect_client(self)
     self.source_mode = "sdrconnect"
@@ -1309,7 +1309,7 @@ def on_select_source_sdrconnect(self):
 
 def on_select_source_kiwi(self):
     _restore_receiver_context(self, "kiwi")
-    from ..runtime import _connect_kiwi_client
+    from ..sources.control.kiwi import _connect_kiwi_client
     from .source_windows import show_source_window
     _connect_kiwi_client(self)
     self.source_mode = "kiwi"
