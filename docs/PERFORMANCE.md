@@ -18,7 +18,8 @@ repository and name their source. Anything not recorded there is marked
 - **numba kernels:** the channelizer and the MSK144 sync correlator are compiled once and cached. For MSK144 alongside FT8/FT4 they are warmed before the first live block (about 1.5 s per the code comment).
 - **Batching:** the MSK144 slice feeds its engine 4800 samples (0.1 s) at a time, about ten channelizer calls a second. The test.50 release notes say this cut the detector's CPU to about a third; no measurement is kept in the repository.
 - **Queues:** the MSK144 alongside queue holds 20 s of IQ, so a start-up or band-change stall no longer drops audio.
-- **Threads:** jt9 runs as separate programs, up to 4 at once, with a lower depth when more than 8 FT8/FT4 sections are busy; each RSPduo tuner and the MSK144 slice run on their own threads.
+- **Threads:** jt9 runs as separate programs, up to 4 at once, with a lower depth when more than 8 FT8/FT4 sections are busy; each RSPduo tuner and the MSK144 slices run on their own thread.
+- **Second MSK144 slice:** on 6 m, MSK144 alongside FT8/FT4 uses two 48 kHz slices (50.260 and 50.290) so the whole segment up to 50.307 MHz is searched. That is a second slice filter, channelizer and detector, on the same MSK144 thread, so the MSK144 part of the work is roughly double; it has not been measured.
 - **Block pipeline:** a newer MSK144 pipeline is built from blocks joined by bounded queues. It is off by default behind a Diagnostics switch; its recorded CPU was 0.86 of the old decoder's in one test.
 - **Section filtering:** on 40 recorded 40 m periods, jt9 sections per period fell from 11.7 to 4.9 and decodes rose from 1982 to 2129 (test.11 notes).
 

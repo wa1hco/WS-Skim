@@ -55,7 +55,7 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
         if hit is not None:
             fast_graph_marks.open_detection(self, comp, hit)
             return
-        src = comp.engine
+        src = comp.engine_at(y_mhz)         # the slice nearest the click
 
     iq = collect_capture_iq(src, window=window)
     if iq.size == 0:

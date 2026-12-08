@@ -38,8 +38,12 @@ radio thread loop  (runtime.py)  ->  process_iq_data  (processing.py)
   than compressing time.
 - **Rates.** `sources/rates.py` decides the IQ rate per receiver: 48 kHz
   base, 96 kHz for SDRconnect, and for Flex when WS Skim makes its own
-  panadapter. MSK144 alongside FT8/FT4 cuts its own 48 kHz slice from the
-  96 kHz stream (`dsp/msk_subband.py`, `decode/msk_alongside.py`).
+  panadapter. MSK144 alongside FT8/FT4 cuts its own 48 kHz slices from the
+  96 kHz stream (`dsp/msk_subband.py`, `decode/msk_alongside.py`): on 6 m
+  two, centred on 50.260 and 50.290, each with its own bare MSK144 engine
+  and a `launch_channel_window` on the engine that limits where it launches,
+  so the two search adjacent dial ranges (50.239-50.272 and 50.273-50.307)
+  without overlap. 2 m has one slice.
 - **GPU.** Only the time-frequency matched filter for MSK144 can use
   CuPy/CUDA (`gpu_tfmf/`), with a CPU fallback and a parity test. See
   [PERFORMANCE.md](../PERFORMANCE.md).
@@ -109,7 +113,7 @@ main window as `self`, not source objects.
 | `detection`, `msk144_decode`, `msk144_spd` | MSK144 detection helpers and the Python MSK144 frame decoders |
 | `ft8_engine`, `ft8_decode`, `decode_filter` | FT8/FT4 per-period run, jt9 decode per section, false-decode filter |
 | `average_dispatch`, `average_output`, `decoder_router` | Q65/JT65/JT4 averaging hook, its output, routing candidates to jt9 |
-| `msk_alongside` | MSK144 alongside FT8/FT4 on one 96 kHz receiver |
+| `msk_alongside` | MSK144 alongside FT8/FT4 on one 96 kHz receiver; the slice layout and per-slice engines |
 
 ### `wsjtx/` — WSJT-X integration
 

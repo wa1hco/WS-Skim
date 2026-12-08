@@ -22,10 +22,18 @@ MSK144 slice (calling frequency ± :data:`~ws_skim.dsp.msk_subband.SLICE_HALF_KH
 and every enabled FT8/FT4 dial section fit inside the searched part of the
 band (± 0.45 × rate, as FT8/FT4 use).  Inside that range the centre (DC)
 keeps clear of the FT8/FT4 sections first, then sits as far from the MSK144
-calling frequency as possible (out at the slice edge, where the detector
-already skips channels).  6 m: centre about 50.2807 MHz, MSK144 slice
-50.238-50.282, FT8/FT4 at +32/+37 kHz.  2 m: MSK144 144.150 with FT4 144.170
-and FT8 144.174.  1.25 m has no FT8/FT4 frequency.
+calling frequency as possible.  6 m: centre about 50.2807 MHz, FT8/FT4 at
++32/+37 kHz.  2 m: MSK144 144.150 with FT4 144.170 and FT8 144.174.  1.25 m has
+no FT8/FT4 frequency.
+
+One 48 kHz slice only holds about 39 kHz of MSK144 channels (the detector
+skips the 4 channels each side of the slice's Nyquist edge), so on its own a
+slice on 50.260 searches 50.239-50.279 and the rest of the 6 m MSK144
+segment, up to the FT8 dial, would never be searched.  :func:`slice_layout`
+therefore adds a second slice (own decimator and MSK144 engine, same thread)
+centred 30 kHz higher when it fits below the FT8/FT4 sections: 6 m searches
+50.239-50.308 in two non-overlapping halves.  2 m has no room and keeps one
+slice.
 
 When it cannot run (a 48 kHz receiver, a band without MSK144, or the
 frequencies do not fit) FT8/FT4 carry on alone and :func:`note` says why in
@@ -35,6 +43,7 @@ on the main engine, exactly as before.
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -83,7 +92,8 @@ def fit_center_mhz(msk_mhz: float, dials_mhz, rate: int,
     msk = float(msk_mhz)
     sl = msk_subband.SLICE_HALF_KHZ / 1000.0
     ft = [(float(d), float(d) + FT_SUBBAND_KHZ / 1000.0) for d in dials_mhz if d]
-    ivs = [(msk - sl, msk + sl)] + ft
+    ivs = [(sp.centre_mhz - sl, sp.centre_mhz + sl)
+           for sp in slice_layout(msk, dials_mhz)] + ft
     lo = min(a for a, _ in ivs)
     hi = max(b for _, b in ivs)
     if (hi - lo) * 1000.0 > 2.0 * half + 1e-9:
@@ -107,12 +117,69 @@ def fit_center_mhz(msk_mhz: float, dials_mhz, rate: int,
     return round(max(cands, key=key), 6)
 
 
+#: Signed 1 kHz channels (dial = slice centre + k kHz) one slice's detector
+#: can use: the channels outside its Nyquist guard.  The USB energy of the
+#: dial at +k sits at +k+1.5 kHz, so these are IF -19.5 to +19.5 kHz.
+FULL_WINDOW = (-21, 18)
+#: A second slice sits this far above the first (kHz), at most.
+SECOND_STEP_KHZ = 30
+#: ...and must be at least this far for the extra slice to be worth running.
+MIN_SECOND_STEP_KHZ = 20
+#: Its upper edge stays this far (kHz) below the lowest FT8/FT4 dial.
+FT_MARGIN_KHZ = 1.0
+#: Each half of a two-slice layout searches this many channels either side of
+#: its own centre (the middle of the slice, clear of the filter roll-off).
+INNER_KHZ = 17
+
+
+@dataclass(frozen=True)
+class SliceSpec:
+    """One MSK144 slice: where it is centred and which channels it searches."""
+    centre_mhz: float
+    #: (first, last) signed channel searched, inclusive; ``None`` = all of them.
+    window: tuple[int, int] | None = None
+
+    def span_mhz(self) -> tuple[float, float]:
+        """Dial range searched (MHz): from the first to the last channel."""
+        a, b = self.window or FULL_WINDOW
+        return (self.centre_mhz + (a - 0.5) / 1000.0,
+                self.centre_mhz + (b + 0.5) / 1000.0)
+
+
+def slice_layout(msk_mhz: float, dials_mhz) -> list[SliceSpec]:
+    """The MSK144 slices for ``msk_mhz`` beside the FT8/FT4 dials.
+
+    One slice on the calling frequency, plus a second one above it while the
+    second still ends below the lowest FT8/FT4 dial (6 m).  The two search
+    adjacent channels, never the same one twice.
+    """
+    msk = round(float(msk_mhz), 6)
+    one = [SliceSpec(msk)]
+    dials = [float(d) for d in dials_mhz if d]
+    cap = SECOND_STEP_KHZ
+    if dials:
+        cap = min(cap, math.floor((min(dials) - msk) * 1000.0
+                                  - msk_subband.SLICE_HALF_KHZ - FT_MARGIN_KHZ + 1e-6))
+    step = int(cap)
+    if step < MIN_SECOND_STEP_KHZ:
+        return one
+    return [SliceSpec(msk, (FULL_WINDOW[0], step - INNER_KHZ - 1)),
+            SliceSpec(round(msk + step / 1000.0, 6), (-INNER_KHZ, INNER_KHZ))]
+
+
+def coverage_mhz(layout) -> tuple[float, float]:
+    """Dial range (MHz) all the slices together search."""
+    spans = [sp.span_mhz() for sp in layout]
+    return min(a for a, _ in spans), max(b for _, b in spans)
+
+
 @dataclass(frozen=True)
 class Plan:
     active: bool
     msk_mhz: float | None = None
     center_mhz: float | None = None
     note: str = ""
+    layout: tuple = ()
 
 
 def _ft_dials(eng) -> list[float]:
@@ -140,7 +207,7 @@ def plan(eng, rate: int | None = None) -> Plan:
         return Plan(False, float(msk), note=(
             f"MSK144 {msk:.3f} MHz and the FT8/FT4 frequencies do not fit in "
             f"{r // 1000} kHz on this band; FT8/FT4 carry on alone."))
-    return Plan(True, float(msk), c)
+    return Plan(True, float(msk), c, layout=tuple(slice_layout(msk, dials)))
 
 
 def wanted_center_mhz(eng, rate: int) -> float | None:
@@ -160,7 +227,13 @@ def note(eng) -> str:
     if comp is not None and comp.out_of_band:
         return (f"MSK144 {p.msk_mhz:.3f} MHz is waiting for the receiver to "
                 "move its centre.")
-    return f"MSK144 {p.msk_mhz:.3f} MHz alongside FT8/FT4 (its own 48 kHz slice)."
+    # First and last dial channel searched (the edges coverage_mhz draws are half a
+    # channel beyond them).
+    lo = min(sp.centre_mhz + (sp.window or FULL_WINDOW)[0] / 1000.0 for sp in p.layout)
+    hi = max(sp.centre_mhz + (sp.window or FULL_WINDOW)[1] / 1000.0 for sp in p.layout)
+    n = len(p.layout)
+    return (f"MSK144 {p.msk_mhz:.3f} MHz alongside FT8/FT4, searching "
+            f"{lo:.3f} to {hi:.3f} MHz ({n} 48 kHz slice{'s' if n > 1 else ''}).")
 
 
 # ── the MSK144 decoder that runs beside FT8/FT4 ───────────────────────────
@@ -201,6 +274,8 @@ BATCH_OUT = 4800
 GAP_S = 0.5
 #: How often the ``[msk144]`` summary line is logged (seconds).
 STATS_PERIOD_S = 60.0
+#: Marker-log key spacing between slices (each engine counts its own ids).
+KEY_STRIDE = 1_000_000_000
 
 _WARM_LOCK = threading.Lock()
 _WARMED = False
@@ -248,20 +323,23 @@ def warm_up_async() -> None:
     threading.Thread(target=warm_up, name="msk144-warmup", daemon=True).start()
 
 
-class MskCompanion:
-    """A bare MSK144 Engine fed with the 48 kHz slice of a 96 kHz stream."""
+class _Slice:
+    """One 48 kHz MSK144 slice: its decimator, its bare Engine and its pending batch."""
 
-    def __init__(self, main, msk_mhz: float, threaded: bool = True):
+    def __init__(self, main, spec: SliceSpec):
         from ..engine import Engine
-        self.main = main
-        self.msk_mhz = float(msk_mhz)
+        self.spec = spec
+        self.centre_mhz = float(spec.centre_mhz)
         self.dec = msk_subband.SliceDecimator()
-        eng = Engine(center_freq_mhz=self.msk_mhz, calling_freq_mhz=self.msk_mhz,
+        # The slice centre is the engine's calling frequency too, so its channel
+        # NCOs sit on centre + k kHz and every radio_khz / marker is true RF.
+        eng = Engine(center_freq_mhz=self.centre_mhz, calling_freq_mhz=self.centre_mhz,
                      sample_rate=msk_subband.OUT_RATE)
         eng.source_mode = getattr(main, "source_mode", "idle")
         # A bare engine never runs update_displays, so set the centre MSK144
         # decodes are reported against (radio_khz) here.
-        eng.display_center_freq_mhz = self.msk_mhz
+        eng.display_center_freq_mhz = self.centre_mhz
+        eng.launch_channel_window = spec.window
         eng._fast_graph_win = _HIDDEN
         eng._detect_win = _HIDDEN
         eng._sync_detect_win = _Follow(main, "_sync_detect_win")
@@ -273,6 +351,49 @@ class MskCompanion:
             except Exception:
                 log.debug("MSK144 alongside: blanker %r not available", blanker)
         self.engine = eng
+        self.last_center = None
+        # 48 kHz samples waiting to make a full batch: [array, wall of its first sample]
+        self.pend: list[list] = []
+        self.pend_n = 0
+
+    def drop_pending(self) -> None:
+        self.pend.clear()
+        self.pend_n = 0
+
+    def take(self, n: int):
+        """The first ``n`` pending samples and the wall time of the first."""
+        w0 = self.pend[0][1]
+        parts, need = [], n
+        while need:
+            arr, wl = self.pend[0]
+            if arr.shape[0] <= need:
+                parts.append(arr)
+                self.pend.pop(0)
+                need -= arr.shape[0]
+            else:
+                parts.append(arr[:need])
+                self.pend[0] = [arr[need:], wl + need / float(msk_subband.OUT_RATE)]
+                need = 0
+        self.pend_n -= n
+        return (parts[0] if len(parts) == 1 else np.concatenate(parts)), w0
+
+
+class MskCompanion:
+    """Bare MSK144 Engines fed with the 48 kHz slices of a 96 kHz stream.
+
+    One slice per entry of ``layout`` (see :func:`slice_layout`); the first is
+    centred on the MSK144 calling frequency.  ``engine`` is the first slice's:
+    the Tone / Sync Detection windows and captures read it.  Detections and
+    decodes of every slice share one marker log, in RF relative to ``msk_mhz``.
+    """
+
+    def __init__(self, main, msk_mhz: float, threaded: bool = True, layout=None):
+        self.main = main
+        self.msk_mhz = float(msk_mhz)
+        self.layout = tuple(layout) if layout else (SliceSpec(self.msk_mhz),)
+        self.slices = [_Slice(main, sp) for sp in self.layout]
+        self.dec = self.slices[0].dec
+        self.engine = self.slices[0].engine
         self.threaded = bool(threaded)
         self._q: queue.Queue = queue.Queue()
         self._q_samples = 0                 # 96 kHz samples waiting in _q
@@ -282,14 +403,12 @@ class MskCompanion:
         self.dropped = 0
         self.errors = 0
         self.out_of_band = False
-        self._last_center = None
         self.decode_times: deque = deque(maxlen=2000)
-        # 48 kHz samples waiting to make a full batch: [array, wall of its first sample]
-        self._pend: list[list] = []
-        self._pend_n = 0
-        # Detections: every jt9 launch leaves a marker (id -> marker dict).  The
+        # Detections: every jt9 launch leaves a marker (key -> marker dict).  The
         # engine clears its own list every 15 s; this keeps the last two periods
-        # for the Fast Graph and the counts for the status line.
+        # for the Fast Graph and the counts for the status line.  The key is the
+        # engine's marker id for the first slice, ``slice * KEY_STRIDE + id`` for
+        # the others (each engine counts its own ids).
         self.marker_log: dict[int, dict] = {}
         self.detections = 0
         self._det_times: deque = deque(maxlen=5000)
@@ -297,6 +416,19 @@ class MskCompanion:
         self._result_ids: set = set()       # markers a decoder has finished with
         self._stats_t = time.monotonic()
         self._stats_prev = (0, 0, 0, 0)
+
+    # ── geometry ──
+    @property
+    def engines(self) -> list:
+        return [sl.engine for sl in self.slices]
+
+    def span_mhz(self) -> tuple[float, float]:
+        """Dial range (MHz) the slices together search."""
+        return coverage_mhz(self.layout)
+
+    def engine_at(self, mhz: float):
+        """The engine whose slice is nearest ``mhz`` (for a click on the Fast Graph)."""
+        return min(self.slices, key=lambda sl: abs(sl.centre_mhz - float(mhz))).engine
 
     # ── lifecycle ──
     def start(self) -> None:
@@ -313,10 +445,11 @@ class MskCompanion:
         if t is not None and t.is_alive() and t is not threading.current_thread():
             t.join(timeout)
         self._thread = None
-        try:
-            self.engine.stop_background_workers(timeout_s=timeout)
-        except Exception:
-            log.debug("MSK144 alongside: stop error", exc_info=True)
+        for sl in self.slices:
+            try:
+                sl.engine.stop_background_workers(timeout_s=timeout)
+            except Exception:
+                log.debug("MSK144 alongside: stop error", exc_info=True)
 
     @property
     def running(self) -> bool:
@@ -350,95 +483,97 @@ class MskCompanion:
         return self._q_samples / float(msk_subband.IN_RATE)
 
     def feed(self, samples, wall: float, center_mhz: float, rate: int) -> None:
-        """Cut the MSK144 slice out of one block and run the MSK144 engine on it.
+        """Cut every MSK144 slice out of one block and run its MSK144 engine on it.
 
-        The slice is collected until :data:`BATCH_OUT` samples (0.1 s) are ready,
-        then the engine gets them in one call.
+        Each slice is collected until :data:`BATCH_OUT` samples (0.1 s) are
+        ready, then its engine gets them in one call.
         """
-        if int(rate) != self.dec.in_rate:
+        if int(rate) != self.slices[0].dec.in_rate:
             self._drop_pending()
             return                          # not a 96 kHz block: nothing to cut
         x = np.asarray(samples)
         if x.ndim == 2:
             x = x[:, 0]
-        shift = (self.msk_mhz - float(center_mhz)) * 1e6
-        limit = (usable_half_khz(rate) - msk_subband.SLICE_HALF_KHZ) * 1000.0 + 1.0
-        if abs(shift) > limit:
+        reach = (usable_half_khz(rate) - msk_subband.SLICE_HALF_KHZ) * 1000.0 + 1.0
+        shifts = [(sl.centre_mhz - float(center_mhz)) * 1e6 for sl in self.slices]
+        if any(abs(sh) > reach for sh in shifts):
             # The receiver has not reached the alongside centre yet.
             self.out_of_band = True
             self._drop_pending()
             return
         self.out_of_band = False
-        if self._last_center is None or abs(self._last_center - center_mhz) > 1e-9:
-            self._drop_pending()
-            self.dec.set_shift(shift)
-            self._last_center = float(center_mhz)
-        y = self.dec.process(x)
-        if y.shape[0] == 0:
-            return
-        w = float(wall) - self.dec.delay_s
-        if self._pend:
-            last, lw = self._pend[-1][0], self._pend[-1][1]
-            if abs(w - (lw + last.shape[0] / float(msk_subband.OUT_RATE))) > GAP_S:
-                self._drop_pending()        # IQ went missing: do not splice across it
-        self._pend.append([y, w])
-        self._pend_n += int(y.shape[0])
-        while self._pend_n >= BATCH_OUT:
-            chunk, w0 = self._take(BATCH_OUT)
-            self._process(chunk, w0)
+        for sl, shift in zip(self.slices, shifts):
+            if sl.last_center is None or abs(sl.last_center - center_mhz) > 1e-9:
+                sl.drop_pending()
+                sl.dec.set_shift(shift)
+                sl.last_center = float(center_mhz)
+            y = sl.dec.process(x)
+            if y.shape[0] == 0:
+                continue
+            w = float(wall) - sl.dec.delay_s
+            if sl.pend:
+                last, lw = sl.pend[-1][0], sl.pend[-1][1]
+                if abs(w - (lw + last.shape[0] / float(msk_subband.OUT_RATE))) > GAP_S:
+                    sl.drop_pending()       # IQ went missing: do not splice across it
+            sl.pend.append([y, w])
+            sl.pend_n += int(y.shape[0])
+            while sl.pend_n >= BATCH_OUT:
+                chunk, w0 = sl.take(BATCH_OUT)
+                self._process(sl, chunk, w0)
         self._tick()
 
     def _drop_pending(self) -> None:
-        self._pend.clear()
-        self._pend_n = 0
+        for sl in self.slices:
+            sl.drop_pending()
 
-    def _take(self, n: int):
-        """The first ``n`` pending samples and the wall time of the first."""
-        w0 = self._pend[0][1]
-        parts, need = [], n
-        while need:
-            arr, wl = self._pend[0]
-            if arr.shape[0] <= need:
-                parts.append(arr)
-                self._pend.pop(0)
-                need -= arr.shape[0]
-            else:
-                parts.append(arr[:need])
-                self._pend[0] = [arr[need:], wl + need / float(msk_subband.OUT_RATE)]
-                need = 0
-        self._pend_n -= n
-        return (parts[0] if len(parts) == 1 else np.concatenate(parts)), w0
-
-    def _process(self, chunk, wall0: float) -> None:
-        eng = self.engine
+    def _process(self, sl: _Slice, chunk, wall0: float) -> None:
+        eng = sl.engine
         eng._chunk_rx_wall = float(wall0)
         eng.process_iq_data(chunk, 0, 0)
         self.poll_markers()
 
     # ── detections ──
     def poll_markers(self) -> None:
-        """Remember every marker the engine has made (called from the MSK144 thread)."""
-        mk = getattr(self.engine, "_jt9_markers", None)
-        if not mk:
-            return
-        for m in list(mk):
-            if not isinstance(m, dict):
+        """Remember every marker the engines have made (called from the MSK144 thread)."""
+        for i, sl in enumerate(self.slices):
+            mk = getattr(sl.engine, "_jt9_markers", None)
+            if not mk:
                 continue
-            mid = m.get("id")
-            if mid is None or mid in self.marker_log:
-                continue
-            self.marker_log[mid] = m
-            if m.get("outcome") != "suppressed":
-                self.detections += 1
-                self._det_times.append(time.monotonic())
+            for m in list(mk):
+                if not isinstance(m, dict):
+                    continue
+                mid = m.get("id")
+                key = None if mid is None else self._key(i, mid)
+                if key is None or key in self.marker_log:
+                    continue
+                if i:
+                    # Another slice's marker: RF relative to the calling frequency
+                    # like the first slice's, and a copy (its engine owns the dict).
+                    m = dict(m, slice=i, freq_khz=float(m.get("freq_khz", 0.0))
+                             + (sl.centre_mhz - self.msk_mhz) * 1000.0)
+                self.marker_log[key] = m
+                if m.get("outcome") != "suppressed":
+                    self.detections += 1
+                    self._det_times.append(time.monotonic())
         cur = int(getattr(self.engine, "_ch_snr_boundary", 0) or 0)
         for mid in [k for k, m in self.marker_log.items()
                     if int(m.get("boundary", cur) or 0) < cur - 1]:
             del self.marker_log[mid]
 
-    def note_result(self, rec: dict) -> None:
+    @staticmethod
+    def _key(slice_idx: int, marker_id: int) -> int:
+        return int(slice_idx) * KEY_STRIDE + int(marker_id)
+
+    def engine_of(self, marker: dict):
+        """The engine (and so IQ ring) that made ``marker``."""
+        i = int(marker.get("slice", 0) or 0)
+        return self.slices[i if 0 <= i < len(self.slices) else 0].engine
+
+    def note_result(self, rec: dict, slice_idx: int = 0) -> None:
         """A jt9/SPD result for a marker came back (GUI thread)."""
-        m = self.marker_log.get(rec.get("marker_id", -1))
+        mid = rec.get("marker_id", -1)
+        key = self._key(slice_idx, mid) if mid >= 0 else mid
+        m = self.marker_log.get(key)
         outcome = rec.get("outcome", "decoded")
         decoded = outcome == "decoded" or bool(rec.get("decoded"))
         if m is not None:
@@ -451,10 +586,9 @@ class MskCompanion:
                     m["wav_path"] = rec.get("wav_path")   # the saved ping, for the Analysis Window
             else:
                 m["outcome"] = outcome
-        mid = rec.get("marker_id", -1)
-        self._result_ids.add(mid)
+        self._result_ids.add(key)
         if decoded:
-            self._decoded_ids.add(mid)
+            self._decoded_ids.add(key)
 
     @property
     def decodes(self) -> int:
@@ -535,16 +669,20 @@ def reconcile(eng, threaded: bool = True) -> None:
                 comp.stop()
                 log.info("MSK144 alongside stopped")
             return
-        if comp is not None and abs(comp.msk_mhz - p.msk_mhz) < 1e-9:
+        if (comp is not None and abs(comp.msk_mhz - p.msk_mhz) < 1e-9
+                and comp.layout == p.layout):
             return
         if threaded:
             warm_up_async()                 # load the kernels while the engine is built
         if comp is not None:
             comp.stop()
-        comp = MskCompanion(eng, p.msk_mhz, threaded=threaded)
+        comp = MskCompanion(eng, p.msk_mhz, threaded=threaded, layout=p.layout)
         comp.start()
         eng._msk_companion = comp
-        log.info("MSK144 alongside started: %.3f MHz slice", p.msk_mhz)
+        lo, hi = comp.span_mhz()
+        log.info("MSK144 alongside started: %.3f MHz, %d slice(s) at %s MHz, "
+                 "searching %.4f-%.4f MHz", p.msk_mhz, len(comp.slices),
+                 ", ".join(f"{sl.centre_mhz:.3f}" for sl in comp.slices), lo, hi)
 
 
 def tap(eng, iq_samples) -> None:
@@ -582,20 +720,21 @@ def drain_decodes(main, handle) -> int:
     comp = getattr(main, "_msk_companion", None)
     if comp is None:
         return 0
-    q = comp.engine._decode_queue
     n = 0
-    while True:
-        try:
-            rec = q.get_nowait()
-        except queue.Empty:
-            break
-        if not isinstance(rec, dict) or rec.get("clear"):
-            continue
-        comp.note_result(rec)
-        if rec.get("outcome", "decoded") == "decoded" or rec.get("decoded"):
-            comp.decode_times.append(time.monotonic())
-        handle(rec, comp.msk_mhz)
-        n += 1
+    for i, eng in enumerate(comp.engines):
+        q = eng._decode_queue
+        while True:
+            try:
+                rec = q.get_nowait()
+            except queue.Empty:
+                break
+            if not isinstance(rec, dict) or rec.get("clear"):
+                continue
+            comp.note_result(rec, i)
+            if rec.get("outcome", "decoded") == "decoded" or rec.get("decoded"):
+                comp.decode_times.append(time.monotonic())
+            handle(rec, comp.msk_mhz)
+            n += 1
     return n
 
 

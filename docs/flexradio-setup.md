@@ -59,8 +59,11 @@ then:
 - uses a free DAX IQ channel (2, 3 or 4) for it and receives 96 kHz,
   or 48 kHz when you pick MSK144 on its own in the Mode menu. With
   **MSK144 alongside FT8/FT4** (on by default) the pan stays at 96 kHz and
-  MSK144 gets its own 48 kHz slice; on 6 m the pan centre moves to about
-  50.281 MHz so that MSK144 50.260, FT8 50.313 and FT4 50.318 all fit.
+  MSK144 gets its own 48 kHz slices; on 6 m the pan centre moves to about
+  50.281 MHz so that MSK144 50.260, FT8 50.313 and FT4 50.318 all fit. On
+  6 m there are two MSK144 slices, on 50.260 and on 50.290, so MSK144 is
+  searched from 50.239 to 50.307 MHz, just below the FT8 dial; one slice
+  alone only reaches 50.278 MHz.
 
 Your own panadapters, slices, DAX channels and transmit settings are not
 changed. Your other programs on DAX IQ channel 1 keep running.

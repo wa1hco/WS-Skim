@@ -11,8 +11,10 @@ MSK144's channelizer, matched filters and display panes are built for
 * MSK144 alongside FT8/FT4 (Mode menu) keeps the receiver at 96 kHz and
   gives MSK144 its own 48 kHz slice of that stream, centred on its calling
   frequency (``msk_subband``: shift, anti-alias low-pass, decimate by 2),
-  decoded by a separate MSK144 engine (``msk_alongside``).  MSK144 then
-  searches only its ~44 kHz segment, not the whole 96 kHz.
+  decoded by a separate MSK144 engine (``msk_alongside``).  On 6 m a second
+  48 kHz slice, 30 kHz higher, is decoded beside the first, so MSK144 is
+  searched over 50.239-50.307 MHz; a single slice only reaches 39 kHz of
+  dial range (50.239-50.278), not the whole segment.
 * MSK144 on its own still runs the receiver at 48 kHz centred on its
   calling frequency (:func:`needs_base_rate`), exactly as before: the
   other 48 kHz would carry nothing WS Skim decodes, and the MSK144 panes

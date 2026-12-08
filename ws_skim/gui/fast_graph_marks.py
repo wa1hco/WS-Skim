@@ -10,8 +10,8 @@ With MSK144 alongside, the Fast Graph shows the whole 96 kHz receiver (the
 stream MSK144's own 48 kHz slice is cut from), but the detector runs on a
 separate engine (:mod:`ws_skim.decode.msk_alongside`) whose markers the main
 window never drew.  This draws them on both Fast Graph panes, current and
-previous 15 s, at their true RF frequency, with the edges of the slice the
-detector listens to.
+previous 15 s, at their true RF frequency, with the edges of the span the
+detectors search.
 
 Shape, not colour, says what a marker is (the first user is red-green
 colour blind):
@@ -90,15 +90,15 @@ class _Pane:
         for it in self.items:
             it.setVisible(bool(on))
 
-    def draw(self, markers, msk_mhz: float, slice_half_mhz: float,
+    def draw(self, markers, msk_mhz: float, span_lo_mhz: float, span_hi_mhz: float,
              freq_min: float, freq_max: float) -> None:
         dec, nod, run = split_by_state(markers)
         for item, group in ((self.decoded, dec), (self.nodec, nod),
                             (self.running, run)):
             x, y = marker_xy(group, msk_mhz)
             item.setData(x=x, y=y)
-        self.lo.setValue(msk_mhz - slice_half_mhz)
-        self.hi.setValue(msk_mhz + slice_half_mhz)
+        self.lo.setValue(span_lo_mhz)
+        self.hi.setValue(span_hi_mhz)
         if self.legend is not None:
             self.legend.setPos(0.2, freq_max)
 
@@ -118,22 +118,21 @@ class FastGraphMarks:
             self._fp = None
 
     def update(self, comp, freq_min: float, freq_max: float) -> None:
-        from ..dsp import msk_subband
         boundary = comp.current_boundary()
         cur = comp.markers(boundary)
         prev = comp.markers(boundary - 1)
 
         def sig(ms):
             return tuple((m.get("id"), m.get("outcome"), m.get("decoder")) for m in ms)
-        fp = (boundary, comp.msk_mhz, round(freq_min, 6), round(freq_max, 6),
-              sig(cur), sig(prev))
+        lo, hi = comp.span_mhz()
+        fp = (boundary, comp.msk_mhz, round(lo, 6), round(hi, 6),
+              round(freq_min, 6), round(freq_max, 6), sig(cur), sig(prev))
         self.set_visible(True)
         if fp == self._fp:
             return
         self._fp = fp
-        half = msk_subband.SLICE_HALF_KHZ / 1000.0
-        self.cur.draw(cur, comp.msk_mhz, half, freq_min, freq_max)
-        self.prev.draw(prev, comp.msk_mhz, half, freq_min, freq_max)
+        self.cur.draw(cur, comp.msk_mhz, lo, hi, freq_min, freq_max)
+        self.prev.draw(prev, comp.msk_mhz, lo, hi, freq_min, freq_max)
 
 
 #: A click this close (screen pixels) to a marker is a click on that marker.
@@ -180,7 +179,7 @@ def open_detection(eng, comp, marker) -> None:
     if wav and Path(wav).exists():
         _open_analysis_window(eng, wav)
         return
-    e = comp.engine
+    e = comp.engine_of(marker)                      # the slice that made it
     hist = float(getattr(e, "history_secs", 15))
     when = (int(marker.get("boundary", 0)) * hist) + float(marker.get("t", 0.0))
     age = time.time() - when

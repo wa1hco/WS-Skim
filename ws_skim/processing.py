@@ -1887,6 +1887,14 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
             )
             if _dist_to_nyquist <= _EDGE_CH_SKIP:
                 continue
+            # A slice that shares the band with another one (MSK144 alongside
+            # FT8/FT4 runs two) searches only its own stretch of channels:
+            # ``launch_channel_window`` = (first, last) signed channel, inclusive.
+            _win = getattr(self, 'launch_channel_window', None)
+            if _win is not None:
+                _s_win = _ch_int if _ch_int <= N_CHANNELS // 2 else _ch_int - N_CHANNELS
+                if not (_win[0] <= _s_win <= _win[1]):
+                    continue
 
             # Detector attribution: which path put this channel above threshold?
             # Examine BOTH the squared-FFT and sync metrics (max of H/V if dual-pol)

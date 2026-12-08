@@ -142,6 +142,91 @@ def test_flex_centre_uses_layout_and_the_stream_rate():
     assert flex_pan.wanted_center_mhz(e2, FS) != c
 
 
+# ── how much of the MSK144 segment is searched ────────────────────────────
+
+SIX_M_DIALS = [50.313, 50.318]
+
+
+def test_a_single_slice_searches_only_39_channels_of_the_segment():
+    # What one 48 kHz slice on 50.260 can search: dial 50.239-50.278.  That is
+    # the lower half of the 96 kHz pan; above it the old layout saw nothing.
+    one = [msk_alongside.SliceSpec(50.260)]
+    lo, hi = msk_alongside.coverage_mhz(one)
+    assert (lo, hi) == pytest.approx((50.2385, 50.2785))
+
+
+def test_6m_has_two_slices_that_reach_up_to_the_ft8_dial_without_overlap():
+    lay = msk_alongside.slice_layout(50.260, SIX_M_DIALS)
+    assert len(lay) == 2
+    a, b = lay
+    assert a.centre_mhz == pytest.approx(50.260) and b.centre_mhz == pytest.approx(50.290)
+    # Each dial channel (kHz above 50.260) is searched by exactly one slice.
+    chans = {}
+    for sp in lay:
+        w0, w1 = sp.window
+        for k in range(w0, w1 + 1):
+            khz = round((sp.centre_mhz - 50.260) * 1000) + k
+            assert khz not in chans, f"{khz} kHz searched twice"
+            chans[khz] = sp
+    ks = sorted(chans)
+    assert ks == list(range(ks[0], ks[-1] + 1))            # no gap in between
+    assert ks[0] == -21 and ks[-1] == 47                    # 50.239 to 50.307
+    lo, hi = msk_alongside.coverage_mhz(lay)
+    assert lo < 50.240 and hi > 50.300 and hi < 50.313      # clear of FT8 at 50.313
+    # The slices (and so the pan layout) stay below the FT8/FT4 sections.
+    assert b.centre_mhz + msk_subband.SLICE_HALF_KHZ / 1000.0 < 50.313
+
+
+def test_2m_keeps_one_slice_and_a_band_without_ft_dials_gets_two_at_30_khz():
+    assert len(msk_alongside.slice_layout(144.150, [144.174, 144.170])) == 1
+    assert msk_alongside.slice_layout(144.150, [144.174, 144.170])[0].window is None
+    assert len(msk_alongside.slice_layout(50.260, [])) == 2
+
+
+def test_two_slice_layout_keeps_the_same_pan_centre_and_the_plan_carries_it():
+    c = msk_alongside.fit_center_mhz(50.260, SIX_M_DIALS, FS)
+    assert 50.2780 <= c <= 50.2812
+    half = msk_alongside.usable_half_khz(FS) / 1000.0
+    for sp in msk_alongside.slice_layout(50.260, SIX_M_DIALS):
+        assert c - half <= sp.centre_mhz - 0.022 and sp.centre_mhz + 0.022 <= c + half
+    p = msk_alongside.plan(_eng(pm=("FT8", "FT4")))
+    assert p.active and len(p.layout) == 2 and p.center_mhz == c
+    assert "50.239 to 50.307 MHz (2 48 kHz slices)" in msk_alongside.note(
+        SimpleNamespace(**{**vars(_eng(pm=("FT8", "FT4"))), "_msk_companion": None}))
+
+
+def test_each_slice_launches_only_in_its_own_window():
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False,
+                                      layout=msk_alongside.slice_layout(50.260, SIX_M_DIALS))
+    assert [e.launch_channel_window for e in comp.engines] == [(-21, 12), (-17, 17)]
+    assert comp.engines[0] is comp.engine
+    assert comp.engines[1].center_freq_mhz == pytest.approx(50.290)
+    assert comp.engine_at(50.30) is comp.engines[1] and comp.engine_at(50.24) is comp.engines[0]
+    one = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False)
+    assert one.engine.launch_channel_window is None and len(one.engines) == 1
+
+
+def test_second_slice_markers_are_rf_relative_to_the_calling_frequency_with_own_keys():
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False,
+                                      layout=msk_alongside.slice_layout(50.260, SIX_M_DIALS))
+    e0, e1 = comp.engines
+    e0._ch_snr_boundary = e1._ch_snr_boundary = 9
+    e0._jt9_markers.append({"id": 0, "t": 1.0, "freq_khz": -5.0, "boundary": 9,
+                            "outcome": "launched"})
+    e1._jt9_markers.append({"id": 0, "t": 2.0, "freq_khz": -3.0, "boundary": 9,
+                            "outcome": "launched"})
+    comp.poll_markers()
+    comp.poll_markers()                                    # idempotent
+    assert comp.detections == 2 and len(comp.marker_log) == 2
+    ms = sorted(comp.markers(9), key=lambda m: m["t"])
+    assert [m["freq_khz"] for m in ms] == pytest.approx([-5.0, 27.0])   # 50.255, 50.287
+    assert comp.engine_of(ms[0]) is e0 and comp.engine_of(ms[1]) is e1
+    comp.note_result({"marker_id": 0, "outcome": "decoded", "decoded": True,
+                      "message": "CQ K1JT FN20"}, 1)
+    assert ms[1]["decoded"] and not ms[0].get("decoded")
+    assert (comp.decodes, comp.no_decodes) == (1, 0)
+
+
 # ── end to end: MSK144 pings at 6 m in a 96 kHz stream with FT8 ──────────
 
 def test_msk144_decodes_from_96k_stream_with_true_rf(tmp_path, monkeypatch):
@@ -290,6 +375,51 @@ def test_batched_slice_gives_the_same_detections_as_small_batches(tmp_path, monk
     assert np.allclose(sorted(t for t, _f in big), sorted(t for t, _f in small), atol=0.2)
 
 
+def _detections(layout, shift_khz, tmp_path, monkeypatch):
+    """Marker RF (kHz, relative to 50.260) of the fixture pings moved up by ``shift_khz``."""
+    from scipy.signal import resample_poly
+    from ws_skim.sources.control.wav import _load_wav_complex
+    monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("MAP144_OUTPUT_DIR", str(tmp_path))
+    x48, _ = _load_wav_complex(str(FIXTURE), 48_000)
+    x48 = np.asarray(x48, dtype=np.complex64).ravel()
+    x96 = resample_poly(x48, 2, 1).astype(np.complex64)
+    center = msk_alongside.fit_center_mhz(50.260, SIX_M_DIALS, FS)
+    x96 = x96 * _tone((50.260 + shift_khz / 1000.0 - center) * 1e6, len(x96))
+    comp = msk_alongside.MskCompanion(_stub_main(), 50.260, threaded=False, layout=layout)
+    for e in comp.engines:
+        e._analysis_no_decode = True                     # count detections, no jt9
+    for s in range(0, len(x96), 1024):
+        comp.feed(x96[s:s + 1024], 1_780_000_000.0 + s / FS, center, FS)
+    comp.poll_markers()
+    return sorted(round(m["freq_khz"]) for m in comp.marker_log.values())
+
+
+def test_the_old_single_slice_never_detects_above_50_278(tmp_path, monkeypatch):
+    """The bug: pings at +25 kHz and up (50.285...) were not looked for at all."""
+    one = [msk_alongside.SliceSpec(50.260)]
+    f = _detections(one, 25.0, tmp_path, monkeypatch)
+    assert f and max(f) <= 18, f
+
+
+def test_two_slices_detect_up_to_the_ft8_dial_and_never_twice_at_the_seam(tmp_path, monkeypatch):
+    lay = msk_alongside.slice_layout(50.260, SIX_M_DIALS)
+    f = _detections(lay, 25.0, tmp_path, monkeypatch)
+    assert f and max(f) > 40 and max(f) <= 47, f          # 50.300 to 50.307
+    assert min(f) >= -21
+    both = _detections(lay, 15.0, tmp_path, monkeypatch)
+    # every detection is inside the channels one of the slices owns
+    assert all(-21 <= k <= 47 for k in both), both
+
+
+def test_a_slice_window_limits_where_it_launches(tmp_path, monkeypatch):
+    win = [msk_alongside.SliceSpec(50.260, (-3, 3))]
+    f = _detections(win, 0.0, tmp_path, monkeypatch)
+    assert f and all(-3 <= k <= 3 for k in f), f
+    full = _detections([msk_alongside.SliceSpec(50.260)], 0.0, tmp_path, monkeypatch)
+    assert len(full) > len(f) and min(full) < -3 and max(full) > 3
+
+
 def test_channelizer_output_does_not_depend_on_batch_size():
     from ws_skim.dsp import channelizer as ch
     taps = ch.design_channelizer_filter(48_000)
@@ -366,9 +496,10 @@ def test_fast_graph_overlay_draws_markers_and_slice_without_showing(qapp_offscre
     assert len(marks.cur.running.data) == 0
     assert len(marks.prev.running.data) == 1                 # previous 15 s pane
     assert marks.cur.decoded.data["y"][0] == pytest.approx(50.250)
-    half = msk_subband.SLICE_HALF_KHZ / 1000.0
-    assert marks.cur.lo.value() == pytest.approx(50.260 - half)
-    assert marks.cur.hi.value() == pytest.approx(50.260 + half)
+    lo, hi = comp.span_mhz()                       # the span the detector searches
+    assert marks.cur.lo.value() == pytest.approx(lo)
+    assert marks.cur.hi.value() == pytest.approx(hi)
+    assert lo == pytest.approx(50.260 - 0.0215) and hi == pytest.approx(50.260 + 0.0185)
     eng._msk_companion = None
     fgm.update(eng, 50.2327, 50.3287)                        # no companion: overlay hidden
     assert not marks.cur.decoded.isVisible()
@@ -466,3 +597,59 @@ def test_msk144_panels_stay_open_in_period_modes_only_with_alongside_on_an_msk_b
     eng.calling_freq_mhz = 50.313
     eng._msk144_alongside = False
     assert not ft8_window._keeps_msk144_windows(eng)         # operator turned it off
+
+
+def test_pings_across_the_whole_6m_segment_are_decoded_once_each(tmp_path, monkeypatch):
+    """The fixture's ten pings, moved up 15 kHz: dial 50.262 to 50.292, past the
+    old single slice (which ended at 50.278) and across the seam between the
+    two slices (50.272 | 50.273).  Most decode, at their true RF."""
+    from scipy.signal import resample_poly
+    from ws_skim.engine import Engine
+    from ws_skim.sources.control.wav import _load_wav_complex
+    monkeypatch.setenv("WS_SKIM_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("MAP144_OUTPUT_DIR", str(tmp_path))
+    shift_khz = 15.0
+    x48, _ = _load_wav_complex(str(FIXTURE), 48_000)
+    x48 = np.asarray(x48, dtype=np.complex64).ravel()
+    center = msk_alongside.fit_center_mhz(50.260, SIX_M_DIALS, FS)
+    x96 = resample_poly(x48, 2, 1).astype(np.complex64)
+    n = len(x96)
+    x96 = x96 * _tone((50.260 + shift_khz / 1000.0 - center) * 1e6, n)
+
+    e = Engine(center_freq_mhz=center, calling_freq_mhz=50.313, sample_rate=FS)
+    e.source_mode = "radio"
+    e.set_blanker("Bypass")
+    e.set_mode("FT8")
+    e._msk144_alongside = True
+    e._msk_alongside_threaded = False
+    e._analysis_no_decode = False
+    wall0 = 1_780_000_000.0
+    try:
+        for s in range(0, n, 8192):
+            e._chunk_rx_wall = wall0 + s / FS
+            e.process_iq_data(x96[s:s + 8192], 0, 0)
+        comp = e._msk_companion
+        assert comp is not None and not comp.out_of_band and len(comp.slices) == 2
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline and any(
+                t.is_alive() for eng in comp.engines for t in eng._jt9_threads):
+            time.sleep(0.2)
+        got = []
+        msk_alongside.drain_decodes(e, lambda rec, mhz: got.append(rec))
+        dec = [r for r in got if r.get("decoded")]
+        true_rf = {}                                   # message -> its RF (kHz)
+        for rec in dec:
+            msg = rec["message"]                       # A[P/N]ff...: offset in kHz
+            khz = int(msg[2:4]) * (-1 if msg[1] == "N" else 1)
+            true_rf[msg] = 50_260 + shift_khz + khz
+        # A ping is often also read from the neighbouring channel (jt9 tolerates
+        # a few kHz), reported there; what matters is the right RF turns up.
+        right = {m for m in true_rf
+                 if any(r["message"] == m and abs(r["radio_khz"] - true_rf[m]) < 0.3
+                        for r in dec)}
+        assert len(right) >= 6, sorted(right)
+        rfs = [true_rf[m] for m in right]
+        assert max(rfs) > 50_285.0, rfs                   # beyond the old slice
+        assert min(rfs) < 50_272.0 and any(f >= 50_273.0 for f in rfs), rfs   # both sides of the seam
+    finally:
+        e.stop_background_workers(timeout_s=10)

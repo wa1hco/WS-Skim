@@ -64,6 +64,7 @@ from tests.test_block_pipeline_e2e import (  # noqa: E402
     _msk144code_available,
 )
 from tests.test_block_pipeline_replay import (  # noqa: E402
+    _output_dir,
     _read_block_decode_events_jsonl,
     _read_legacy_decodes_jsonl,
     _run_block_pipeline_on_iq,
@@ -77,18 +78,22 @@ def _legacy_replay(wav_path: Path, *, sample_rate: int,
     """Run the legacy headless replay on ``wav_path`` and return the
     decodes belonging to this run (timestamp >= run_start)."""
     from tests.headless_replay import replay_iq_wav  # noqa: PLC0415
-    legacy_decodes_path = (
-        _REPO_ROOT / "MSK144" / "detections" / "decodes.jsonl"
-    )
-    run_start = replay_iq_wav(
-        str(wav_path),
-        center_freq_mhz=center_freq_mhz,
-        calling_freq_mhz=calling_freq_mhz,
-        sample_rate=sample_rate,
-        jt9_join_timeout_s=15.0,
-        verbose=False,
-    )
-    return _read_legacy_decodes_jsonl(legacy_decodes_path, since=run_start)
+    # decodes.jsonl goes to production_output_dir(): redirect it to this run's
+    # own folder (see _output_dir in test_block_pipeline_replay).
+    outdir = Path(tempfile.mkdtemp(prefix="ws_skim_legacy_"))
+    try:
+        with _output_dir(outdir):
+            run_start = replay_iq_wav(
+                str(wav_path),
+                center_freq_mhz=center_freq_mhz,
+                calling_freq_mhz=calling_freq_mhz,
+                sample_rate=sample_rate,
+                jt9_join_timeout_s=15.0,
+                verbose=False,
+            )
+        return _read_legacy_decodes_jsonl(outdir / "decodes.jsonl", since=run_start)
+    finally:
+        shutil.rmtree(outdir, ignore_errors=True)
 
 
 def _count_distinct_callsign_pairs(entries: list[dict],

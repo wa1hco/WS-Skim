@@ -17,6 +17,19 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ### Added
 
+- **MSK144 alongside FT8/FT4 on 6 m now searches the whole MSK144 segment,
+  50.239 to 50.307 MHz.**  Before, one 48 kHz slice on 50.260 only reached
+  50.239 to 50.278 MHz, so the detection squares on the Fast Graph all sat
+  in the lower half of the spectrum and pings above about 50.279 MHz were
+  never looked for.  On 6 m MSK144 now gets a second 48 kHz slice centred
+  30 kHz higher, on 50.290, which carries on from where the first stops and
+  ends just below the FT8 dial.  Each dial channel is searched by one slice
+  only, so a ping is not decoded twice.  The Fast Graph's dashed edges now
+  mark the range actually searched, and the status line says
+  "searching 50.239 to 50.307 MHz (2 48 kHz slices)".  2 m keeps one slice,
+  because there is no room for a second below its FT4 dial.  The second
+  slice adds about as much MSK144 work again for your computer.
+
 - **Audio column in the roster.**  Tick **Audio** in the roster's column list
   to see each station's audio frequency in Hz above the dial, the same number
   as WSJT-X's DF column and the DF that WS Skim reports for the decode.  It
@@ -37,6 +50,11 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 - **A late decode no longer switches a QSO you have started.**  While WS Skim
   waits for a clicked station to be decoded, it now sends nothing if you have
   turned Enable Tx on or WSJT-X is transmitting, and says so.
+- **Two decoder-comparison tests failed only on some computers.**  They read
+  the legacy decoder's results from a folder the program no longer writes
+  to, so they always found nothing, and a test run could add its synthetic
+  decodes to your real decode log.  They now use their own folder.
+
 - **DX Grid is filled in more often.**  Clicking a station whose roster row has
   no grid (it never sent one) now uses a grid WS Skim saw in an earlier decode
   of that call, one from WSJT-X's own decodes, or, failing that, the newest

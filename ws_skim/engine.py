@@ -415,6 +415,9 @@ class Engine:
         self._jt9_threads = []
         self._jt9_markers = []
         self._jt9_marker_next_id = 0
+        # (first, last) signed channel this engine may launch decodes on; None
+        # = every channel outside the Nyquist guard (see msk_alongside slices).
+        self.launch_channel_window: tuple[int, int] | None = None
         self._decode_queue = queue.SimpleQueue()
         self._tfmf_thread: threading.Thread | None = None
         self._background_stopping = False

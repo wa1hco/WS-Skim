@@ -194,8 +194,8 @@ with the detector's markers on it. Marker shapes and clicking a ping are
 in [Chase meteor scatter](#62-detections-and-pings).
 
 - When MSK144 runs alongside FT8/FT4 it shows the whole 96 kHz receiver
-  and the MSK144 markers at their RF frequency, with dashed edges for the
-  slice the detector listens to and one legend per pane. **test**
+  and the MSK144 markers at their RF frequency, with dashed edges around the
+  range MSK144 is searched over and one legend per pane. **test**
 - **Click the graph** (not a marker) to save the last 15 s as a capture.
 
 ### 3.3 Band Map (View → Band Map)
@@ -295,12 +295,17 @@ This path is **experimental** and needs
   WS Skim's own decoder runs first; WSJT-X's decoder is the fallback.
   **stable**
 - **MSK144 alongside FT8/FT4** (on by default) — with FT8 or FT4 on and a
-  96 kHz receiver (Flex with its own panadapter, or SDRplay), MSK144 gets
-  its own 48 kHz slice around its calling frequency and is decoded beside
-  them. On 6 m the receiver centre moves to about 50.281 MHz so MSK144
-  50.260, FT8 50.313 and FT4 50.318 all fit; 2 m also fits. If the
+  96 kHz receiver (Flex with its own panadapter, or SDRplay), MSK144 is
+  decoded beside them from its own 48 kHz slice of the same stream. On 6 m
+  the receiver centre moves to about 50.281 MHz so MSK144, FT8 50.313 and
+  FT4 50.318 all fit; 2 m also fits. If the
   receiver is 48 kHz or the band has no MSK144, FT8/FT4 carry on alone and
   the status line says why. **test**
+- **Where MSK144 is searched alongside FT8/FT4** — on 6 m, from 50.239 to
+  50.307 MHz, just below the FT8 dial, using two 48 kHz slices on 50.260
+  and 50.290. The status line shows the range ("searching 50.239 to
+  50.307 MHz"), and the Fast Graph's dashed edges mark it. On 2 m one slice
+  covers the MSK144 segment. **test**
 - **Dual-polarisation combining** on dual-channel receivers (B210) picks
   the best antenna combination before decoding, as MAP65 does. **stable**
 

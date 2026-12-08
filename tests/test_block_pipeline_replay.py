@@ -52,6 +52,7 @@ Run::
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -337,6 +338,20 @@ def _run_block_pipeline_on_iq(
         _rep.Reporter = real_cls
 
 
+@contextlib.contextmanager
+def _output_dir(path: Path):
+    """Send ``production_output_dir()`` (decodes.jsonl, WAVs) to ``path`` for a block."""
+    prev = os.environ.get("MAP144_OUTPUT_DIR")
+    os.environ["MAP144_OUTPUT_DIR"] = str(path)
+    try:
+        yield path
+    finally:
+        if prev is None:
+            os.environ.pop("MAP144_OUTPUT_DIR", None)
+        else:
+            os.environ["MAP144_OUTPUT_DIR"] = prev
+
+
 # --- Tests -----------------------------------------------------------
 
 
@@ -400,17 +415,23 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
 
         # ── Legacy pipeline (replay_iq_wav) ───────────────────────────
         from tests.headless_replay import replay_iq_wav  # noqa: PLC0415
-        legacy_decodes_path = (
-            _REPO_ROOT / "MSK144" / "detections" / "decodes.jsonl"
-        )
-        legacy_run_start = replay_iq_wav(
-            str(wav_path),
-            center_freq_mhz=center_freq_mhz,
-            calling_freq_mhz=calling_freq_mhz,
-            sample_rate=sample_rate,
-            jt9_join_timeout_s=15.0,
-            verbose=False,
-        )
+        # The legacy path writes decodes.jsonl to production_output_dir(), which
+        # is the operator's recordings folder unless redirected.  Point it at the
+        # test's own folder (reading <repo>/MSK144/detections, where it used to
+        # go, found nothing once the recordings moved, and a run polluted the
+        # operator's real decode log).
+        legacy_outdir = tmpdir / "legacy_output"
+        legacy_outdir.mkdir()
+        legacy_decodes_path = legacy_outdir / "decodes.jsonl"
+        with _output_dir(legacy_outdir):
+            legacy_run_start = replay_iq_wav(
+                str(wav_path),
+                center_freq_mhz=center_freq_mhz,
+                calling_freq_mhz=calling_freq_mhz,
+                sample_rate=sample_rate,
+                jt9_join_timeout_s=15.0,
+                verbose=False,
+            )
         legacy_decodes = _read_legacy_decodes_jsonl(
             legacy_decodes_path, since=legacy_run_start,
         )
