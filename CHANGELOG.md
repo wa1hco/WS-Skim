@@ -13,6 +13,17 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
+## v0.1.4-test.53 — 2026-12-08
+
+### Fixed
+
+- **Old MSK144 calls no longer reappear in the roster at start-up looking a
+  few seconds old.**  At start-up WS Skim reloads the last decodes from its
+  decode log for the history, but those restored decodes were also added to
+  the roster stamped with the launch time, so the same old calls came back
+  after every restart until the receiver restarted (for example on a mode
+  change).  Now only live decodes fill the roster.
+
 ## v0.1.4-test.52 — 2026-12-07
 
 ### Fixed
