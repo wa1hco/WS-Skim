@@ -104,6 +104,19 @@ Published builds are on the
 [Releases](https://github.com/wa1hco/WS-Skim/releases) page; the one
 marked Latest is the current installer.
 
+### Do I need WS Hub?
+
+If you are one operator on one radio, WS Skim alone is enough. It decodes the whole band, shows the stations you need, and tunes that radio when you click one.
+
+Run WS Hub alongside WS Skim when you want one screen for more than that:
+
+- **More than one radio or band** — for example the Flex on 6 m and the IC-9700 on 2 m, or two WS Skims on different bands. Hub puts all of their decodes in one station-wide roster.
+- **WS Skim plus your own WSJT-X copies** — Hub shows both together. The same station can appear twice, once from each; that is expected.
+- **More than one operator or seat**, such as in a contest. Hub coordinates who works which station so nobody duplicates a contact. Clicking a station in Hub sends it to a seat, rather than tuning WS Skim's radio.
+- **A remote WS Skim** whose decodes reach the station. Hub sees it as another WSJT-X instance.
+
+WS Skim never manages other radios or operators, and WS Hub never decodes audio. Running both just means WS Skim's decodes also appear in Hub. There is no extra address to set: the WSJT-X UDP destination is already the one WS Hub listens on. That feed is off until you tick **Enable** under **View → Reporting**.
+
 ### Full feature list
 
 Everything WS Skim does, organised by what you want to do, with the menu or window where

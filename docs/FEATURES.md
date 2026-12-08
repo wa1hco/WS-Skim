@@ -336,7 +336,7 @@ any other mode.
 
 ## 8. Share what I hear
 
-Settings for the next two groups are in **View → Reporting**.
+Reporting settings are in **View → Reporting**.
 
 ### 8.1 WSJT-X UDP, PSKReporter and the DX cluster
 
@@ -370,6 +370,18 @@ Settings for the next two groups are in **View → Reporting**.
   [router-windows.md](router-windows.md).
 - WS Skim **reads**, and never writes, WSJT-X's frequency list, WSJT-X
   ADIF logs, and GridTracker's LoTW file and map.
+
+### 8.3 Do I need WS Hub?
+
+- **One operator, one radio** — WS Skim alone is enough: it decodes the
+  whole band, shows the stations you need, and tunes that radio when you
+  click one.
+- **Add WS Hub** when you want one station-wide view of more than one
+  radio or band, of WS Skim together with your own WSJT-X copies, of
+  several operators or seats, or of a remote WS Skim. The WSJT-X UDP
+  destination is already the address WS Hub listens on; tick **Enable**
+  in **View → Reporting** if that feed is off. See
+  [Do I need WS Hub?](../README.md#do-i-need-ws-hub).
 
 ---
 
