@@ -27,8 +27,8 @@ sys.path.insert(0, str(_ROOT))
 
 from signal_db import open_db, set_tag
 
-# Reuse helpers from long_ping_gallery
-from long_ping_gallery import (
+# Reuse helpers from msk144_long_ping_gallery
+from msk144_long_ping_gallery import (
     grid_from_message,
     calls_from_message,
     maidenhead_to_latlon,
@@ -527,7 +527,7 @@ def _stft_vectorised(audio: np.ndarray, nfft: int, hop: int, fs: float):
 def _compute_and_cache(signal_id: int, wav_path: str, audio_hz: float,
                         dt_s: float | None) -> dict:
     """Compute STFT + squared arrays for one signal; save to .npz; return metrics."""
-    from long_ping_gallery import NFFT, HOP, FS as _FS
+    from msk144_long_ping_gallery import NFFT, HOP, FS as _FS
 
     try:
         audio = load_wav(Path(wav_path))
@@ -547,10 +547,10 @@ def _compute_and_cache(signal_id: int, wav_path: str, audio_hz: float,
 def _run_wav_metrics(wav_path: str, audio_hz: float,
                       dt_s: float | None) -> dict:
     """Run all WAV analysis tools; return dict of DB column names → values."""
-    from measure_ping_length import measure_wav
-    from measure_ping_freq_vs_time import analyse_wav as freq_analyse
-    from measure_burst_freq_track import analyse_wav as track_analyse
-    from long_ping_gallery import to_baseband, FC_JT9, find_min_navg, FS
+    from msk144_measure_ping_length import measure_wav
+    from msk144_measure_ping_freq_vs_time import analyse_wav as freq_analyse
+    from msk144_measure_burst_freq_track import analyse_wav as track_analyse
+    from msk144_long_ping_gallery import to_baseband, FC_JT9, find_min_navg, FS
 
     p = Path(wav_path)
     result: dict = {}

@@ -1792,7 +1792,7 @@ def _run_ramp_mode(args) -> None:
     print(f"  audio (WSJT-X / jt9): {audio_path}")
     print(f"  IQ    (MAP144):       {iq_path}  (offset {args.iq_offset_hz:+.0f} Hz)")
     print(f"  manifest (MAP144):    {iq_manifest_path}")
-    print(f"  truth (score_ramp):   {truth_path}")
+    print(f"  truth (score_msk144_ramp):   {truth_path}")
 
 
 def main() -> None:

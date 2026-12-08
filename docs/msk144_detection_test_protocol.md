@@ -125,7 +125,7 @@ operating FA rate".
 
 ## 11. Where the code lives
 
-`tools/dev/experiments/detection_compare/` — protocol implementation.
+`tools/dev/experiments/msk144_detection_compare/` — protocol implementation.
 
 - `measure_detection_curves.py` — top-level driver: calibrates FA-matched
   thresholds on noise-only IQ, then sweeps SNR with N trials per bucket.
@@ -135,7 +135,7 @@ operating FA rate".
 
 Companion infrastructure (existing, reused):
 
-- `tools/dev/experiments/gpu_tfmf/synthetic.py` — synthetic IQ generator
+- `tools/dev/experiments/msk144_gpu_tfmf/synthetic.py` — synthetic IQ generator
   (`single_ping`, `noise_only`) using WSJT-X 2500 Hz SNR convention.
 - `ws_skim/gpu_tfmf/tfmf.py` — TFMF detector + surface helpers.
 - `ws_skim/dsp/sq_det.py` — WSJT-X-faithful sq_det implementation.

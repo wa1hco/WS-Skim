@@ -4,7 +4,7 @@
 TODO #6 (`Block` base class) and the Phase 3 refactors (#7–#9).
 
 **Scope:** the runtime DSP pipeline only — Source → Channelizer → Detector →
-Decoder → (Display, Reporter). Offline analysis tools (`compare_decoders.py`,
+Decoder → (Display, Reporter). Offline analysis tools (`compare_msk144_vs_wsjtx.py`,
 `gap*_diagnose.py`, etc.) are out of scope; they keep their current shape.
 
 **Non-goals:**
@@ -841,7 +841,7 @@ Before considering Phase 3 done, the following must hold:
     ±0.01 dB; `sync_metric_db` within ±0.01 dB.
   - Decode events: identical set. Per event: callsign string-equal; `snr_db`
     within ±0.1; SPD/jt9 source field exact; `navg` exact.
-- **Multi-seed ramp regression.** `run_ramp_tests.py` (TODO #23 lives here)
+- **Multi-seed ramp regression.** `run_msk144_ramp_tests.py` (TODO #23 lives here)
   on the new pipeline, compared to the same seeds on the old pipeline.
   ≥ 1000 trials per SNR point. 50 % decode-rate threshold within ±0.2 dB
   of the old-pipeline curve. (At 1000 trials a 50 % point has ~1.6 %

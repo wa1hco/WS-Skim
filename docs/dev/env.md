@@ -37,7 +37,7 @@ warning stay in one place.
 | `SHADOW_SQDET` | `ws_skim/processing.py`, `ws_skim/blocks/detector_block.py` | Set to `0` to disable the shadow sq_det comparison log |
 | `TFMF_COHERENCE` | `ws_skim/processing.py` | Set to `0` to skip the TFMF coherence path |
 | `TEST_CLOCK_DRIFT_PPM` | `ws_skim/blocks/source.py` | Inject clock drift in tests (parts per million) |
-| `WSJTX_ALL` | `tools/dev/compare_decoders.py` | Pin the path to WSJT-X `ALL.TXT` for decoder comparison |
+| `WSJTX_ALL` | `tools/dev/compare_msk144_vs_wsjtx.py` | Pin the path to WSJT-X `ALL.TXT` for decoder comparison |
 
 That is 19 names: the 17 rows above, with `WSJTX_DEVICE_RF0` and
 `WSJTX_DEVICE_RF1` counted separately.

@@ -97,7 +97,7 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   QMAP IQ export. MAP65 I/Q export is also available in the GUI
   (**View → MAP65 Export**); see [CHANGELOG.md](CHANGELOG.md)
   (Unreleased).
-- Analysis and comparison tools, including `tools/dev/compare_decoders.py` and
+- Analysis and comparison tools, including `tools/dev/compare_msk144_vs_wsjtx.py` and
   other scripts under `tools/dev/`.
 
 Published builds are on the
@@ -162,7 +162,7 @@ Install and launch files live under `scripts/` (Linux) and
 - `vendor/` — vendored third-party code (including WDSP)
 
 Developer and analysis scripts live under `tools/dev/`
-(`analyze_*.py`, `compare_decoders.py`, `generate_msk144.py`, the
+(`analyze_*.py`, `compare_msk144_vs_wsjtx.py`, `generate_msk144.py`, the
 WSJT-X-derived Fortran test harnesses in `fortran_bp_test/`, and
 others). B210/UHD install helpers live under `scripts/windows/`.
 

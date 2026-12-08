@@ -53,7 +53,7 @@ In order of usefulness:
   decodes and dropped audio while MSK144 runs alongside FT8/FT4.
 
 ## Comparing against WSJT-X
-`tools/dev/compare_decoders.py` (a developer tool, see
+`tools/dev/compare_msk144_vs_wsjtx.py` (a developer tool, see
 [dev/linux.md](dev/linux.md)) lines up WS Skim's decodes with WSJT-X's
 `ALL.TXT` for the same period. Attaching `decodes.jsonl`, the matching log and
 the WSJT-X `ALL.TXT` for that window is enough to reproduce most "WSJT-X heard

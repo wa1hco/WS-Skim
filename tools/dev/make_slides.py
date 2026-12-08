@@ -2098,12 +2098,12 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
 
     content_slide(prs, "The Test Framework", [
         (0, "Required: reproducible sensitivity measurements at known SNR"),
-        (0, "decode_sensitivity.py — single-frame SNR sweep"),
+        (0, "msk144_decode_sensitivity.py — single-frame SNR sweep"),
         (1, "Generates synthetic MSK144 at 12 kHz complex baseband"),
         (1, "Adds AWGN at calibrated SNR levels (2500 Hz BW reference)"),
         (1, "Calls msk144decodeframe directly — no pipeline, no jt9 subprocess"),
         (1, "Measures 50% decode threshold across N trials per SNR level"),
-        (0, "gap3_diagnose.py — full SPD pipeline diagnostic"),
+        (0, "msk144_gap3_diagnose.py — full SPD pipeline diagnostic"),
         (1, "Runs the complete SPD path (detect → sync → frame avg → decode)"),
         (1, "Oracle modes: bypass detection, bypass sync to isolate each stage"),
         (1, "Reports det_miss / sync_miss / oracle_decode_miss per SNR level"),
@@ -2373,7 +2373,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
         subtitle="Real-world overnight comparison",
         audience="Technical / operators",
         notes="Run MAP144 and WSJT-X simultaneously overnight on the same band. "
-              "compare_decoders.py reads both logs in the morning and produces "
+              "compare_msk144_vs_wsjtx.py reads both logs in the morning and produces "
               "the comparison tables and plots.")
 
     content_slide(prs, "The Comparison Method", [
@@ -2385,13 +2385,13 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
         (1, "One JSON line per decode: message, SNR, frequency, timestamp, decoder used"),
         (0, "WSJT-X logs every decode to ALL.TXT"),
         (1, "Standard WSJT-X format: date/time, freq, SNR, dt, audio-Hz, message"),
-        (0, "compare_decoders.py reads both logs, matches on message + time (±1 s)"),
+        (0, "compare_msk144_vs_wsjtx.py reads both logs, matches on message + time (±1 s)"),
         (1, "Three categories: Both decoded  |  WSJT-X only  |  MAP144 only"),
         (0, "Deal with different multiple decodes per 15 second period"),
     ], notes="The independent radio paths are important — if they shared audio, "
              "any correlated noise would make the comparison misleading.")
 
-    content_slide(prs, "compare_decoders.py — Output", [
+    content_slide(prs, "compare_msk144_vs_wsjtx.py — Output", [
         (0, "Per-ping classification table"),
         (1, "Both decoded / WSJT-X only / MAP144 only — with timestamp and frequency"),
         (1, "WSJT-X-only misses tagged: NOT_DETECTED / NO_DECODE / PERIOD_SLIP"),
@@ -2417,7 +2417,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
 
     content_slide(prs, "Running the Morning Report", [
         (0, "After an overnight session:"),
-        (1, "python compare_decoders.py --date YYYYMMDD --plot detect.png"),
+        (1, "python compare_msk144_vs_wsjtx.py --date YYYYMMDD --plot detect.png"),
         (0, "Produces:"),
         (1, "Console table: Both / WSJT-X only / MAP144 only"),
         (1, "detect.png — detection-rate curve by WSJT-X SNR bin"),
@@ -2447,7 +2447,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
     content_slide(prs, "Measuring Frequency vs Time", [
         (0, "Standard MS decoders (WSJT-X, jt9) report one frequency per decode"),
         (1, "No information about how the frequency changes during the burst"),
-        (0, "MAP144 tool:  tools/dev/measure_ping_freq_vs_time.py"),
+        (0, "MAP144 tool:  tools/dev/msk144_measure_ping_freq_vs_time.py"),
         (1, "For each WSJT-X-saved WAV in a session corpus:"),
         (2, "Bandpass 600-2400 Hz — covers both MSK144 tones at 1000 and 2000 Hz"),
         (2, "Square the signal — tone pair becomes CW lines at 2000 Hz and 4000 Hz"),

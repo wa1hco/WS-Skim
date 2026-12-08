@@ -243,7 +243,7 @@ TAGS: list[Tag] = [
 
     Tag('fluttery',
         'Per-burst sigma_f >= 1.7 Hz (58% of corpus per 2026-05-11 finding).  '
-        'Predicate requires running measure_burst_freq_coherent over the '
+        'Predicate requires running msk144_measure_burst_freq_coherent over the '
         'corpus and persisting sigma_f — to be added in M2.',
         pass_when='decoded',
         predicate=None),

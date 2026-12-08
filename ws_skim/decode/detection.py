@@ -655,7 +655,7 @@ def extract_and_decode(
     # received at 09:40:12 is in the period 09:40:00–09:40:15; both
     # WSJT-X and MAP144 log it as 09:40:00.  This matches WSJT-X's
     # ALL.TXT trigger-time-plus-dt convention floored to the 15-second
-    # boundary, and the way compare_decoders.parse_wsjtx() canonicalises
+    # boundary, and the way compare_msk144_vs_wsjtx.parse_wsjtx() canonicalises
     # WSJT-X timestamps — so periods line up at ±0 tolerance.
     #
     # (Prior convention was period END / start-of-next-window;
@@ -693,7 +693,7 @@ def extract_and_decode(
             "theta_deg": round(theta_deg, 1) if dual_pol else None,
         }
         # DSP-state snapshot at the moment of launch — used by offline analysis
-        # (analyze_launches.py / compare_decoders.py) to separate real-signal
+        # (msk144_analyze_launches.py / compare_msk144_vs_wsjtx.py) to separate real-signal
         # launches from threshold-edge noise spikes without re-running the
         # detector.  Absent when older runs predate the metric capture.
         if launch_metrics:

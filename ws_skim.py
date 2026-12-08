@@ -46,7 +46,7 @@ map144 reports two SNR estimates for each decoded ping:
     falls back to ``est_snr_db`` when jt9 reports no value.
 
 Both estimates read approximately **3–4 dB lower than WSJT-X** for the same
-ping.  Calibration (``snr_calibrate.py``) confirmed this is expected and
+ping.  Calibration (``msk144_snr_calibrate.py``) confirmed this is expected and
 correct: WSJT-X uses a coherent matched filter tuned to the exact MSK144
 symbol structure, which has an inherent ~3–4 dB processing gain over
 map144's non-coherent energy detector.  The IQ mix→decimate chain

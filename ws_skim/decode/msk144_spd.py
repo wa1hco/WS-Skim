@@ -881,4 +881,4 @@ def msk144_spd_decode(
     return None, None, 0, fc, 0.0
 
 
-# ── Convenience wrapper for decode_sensitivity.py ────────────────────────────
+# ── Convenience wrapper for msk144_decode_sensitivity.py ────────────────────────────

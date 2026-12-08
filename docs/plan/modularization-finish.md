@@ -9,10 +9,10 @@ changes, each stage is its own commit, and each commit keeps the full
 test suite and `ruff` green. The only tests allowed to fail are the ones
 already failing on `main`:
 
-- Fail only on the build box: `test_block_pipeline_replay.py::TestLegacyVsBlockReplay::test_positive_half_channel`
-  and `test_block_pipeline_stage3.py::TestSensitivitySmokeGate::test_block_matches_legacy_at_moderate_snr`.
+- Fail only on the build box: `test_msk144_block_pipeline_replay.py::TestLegacyVsBlockReplay::test_positive_half_channel`
+  and `test_msk144_block_pipeline_stage3.py::TestSensitivitySmokeGate::test_block_matches_legacy_at_moderate_snr`.
 - Flaky (pass on a rerun): `test_parity_on_strong_multi_ping_sim` and
-  `test_block_pipeline_e2e.py::TestBlockPipelineEndToEnd::test_synthetic_msk144_decodes_through_pipeline`
+  `test_msk144_block_pipeline_e2e.py::TestBlockPipelineEndToEnd::test_synthetic_msk144_decodes_through_pipeline`
   (seen failing once on unchanged code, 7 Dec 2026).
 
 ## Where things stood (survey, 7 Dec 2026)
@@ -42,7 +42,7 @@ already failing on `main`:
 - **Dead code.** About 40 functions and methods that nothing calls,
   including tests and tools (from vulture, each one checked by hand).
 - **Top level.** `fortran_bp_test/` (Fortran test harnesses) shipped in
-  releases. `tools/dev/gap2_diagnose.py` looked for it under `tools/dev/`
+  releases. `tools/dev/msk144_gap2_diagnose.py` looked for it under `tools/dev/`
   and could not find it.
 
 ## Stages

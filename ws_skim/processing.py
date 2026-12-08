@@ -1957,7 +1957,7 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
             #
             # n_chans_300ms — distinct channels with launches in the last 300 ms
             #   (excluding this one).  ≥ 8 ⇒ this launch is *inside* a wideband
-            #   burst (analyze_launches WIDEBAND_BURST rule).
+            #   burst (msk144_analyze_launches WIDEBAND_BURST rule).
             # n_chans_2s — distinct channels in the last 2 s.  Captures the
             #   post-burst tail and noisy-episode envelope without explicit
             #   transition tracking.  High n_chans_2s with low n_chans_300ms

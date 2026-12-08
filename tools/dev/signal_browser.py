@@ -53,7 +53,7 @@ from signal_db import (
     open_db, get_signal, search, search_summary,
     column_values, set_tag, set_reviewed,
 )
-from long_ping_gallery import (
+from msk144_long_ping_gallery import (
     load_wav, stft_power,
     FC_JT9, FS, SAVE_DIR,
     maidenhead_to_latlon, great_circle_km,
@@ -200,7 +200,7 @@ class SpectrogramTab(QWidget):
 
         # S shape: stft_power returns (n_times, n_freqs)
         # pcolormesh(t, f, Z) expects Z.shape == (len(f), len(t))
-        # Convert to dB; use median-anchored range matching long_ping_gallery
+        # Convert to dB; use median-anchored range matching msk144_long_ping_gallery
         S_crop = 10.0 * np.log10(S[np.ix_(t_mask, f_mask)].T + 1e-12)
         med  = float(np.median(S_crop))
         vmin = med - 8.0    # NOISE_HEADROOM
@@ -250,7 +250,7 @@ class IntegrationWorker(QThread):
             _freq_search_avg, _sync_phase_features,
             NSPM, FS as SPD_FS, SYNC_THRESHOLD,
         )
-        from long_ping_gallery import to_baseband as _to_bb
+        from msk144_long_ping_gallery import to_baseband as _to_bb
         sig      = self._sig
         wav_path = sig.get("wav_path")
         audio_hz = sig.get("audio_hz") or FC_JT9
