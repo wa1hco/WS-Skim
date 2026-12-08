@@ -240,5 +240,5 @@ When the radio accepts the client bind but rejects a control command,
 it usually means the radio's ownership or policy rules do not allow
 that operation in the current firmware or context.
 
-Technical background on the Flex API is in
-[flex-daxiq-interface.md](flex-daxiq-interface.md).
+Technical background on the Flex API is in FlexRadio's
+[SmartSDR API wiki](https://github.com/flexradio/smartsdr-api-docs/wiki).

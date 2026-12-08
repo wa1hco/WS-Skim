@@ -15,9 +15,7 @@ receive-only spot source. WIMS never auto-transmits from a skimmer spot;
 clicking a spot retunes the radio over CAT, then Configure/Reply uses the
 instance's own decode.
 
-Related: this repo's copy of [docs/flex-daxiq-interface.md](../flex-daxiq-interface.md)
-(imported from [wa1hco/ws-skimmer-placeholder#1](https://github.com/wa1hco/ws-skimmer-placeholder/pull/1));
-WIMS-side design in [WIMS PR #39](https://github.com/wa1hco/WIMS/blob/docs/wideband-skimmer/docs/plan/wims_wideband_skimmer.md).
+Related: WIMS-side design in [WIMS PR #39](https://github.com/wa1hco/WIMS/blob/docs/wideband-skimmer/docs/plan/wims_wideband_skimmer.md).
 Installer and release plan: [docs/plan/installer-and-release.md](installer-and-release.md).
 Bidirectional decode stream: [docs/plan/decode-stream.md](decode-stream.md).
 
@@ -277,11 +275,6 @@ at the first remaining line**, which is not sufficient for FT8/FT4.
 - Primary decoder for v1: jt9, `decode_ft8`, or jt9 with `decode_ft8`
   as a comparison only.
 - Instance-id scheme (`SKIM-B210-2m` / `SKIM-FLEX-2m` / other).
-- Whether the Flex path stays WS Skim `flexclient/` or later adopts the
-  ka9q-radio `flex.c` approach described in
-  [docs/flex-daxiq-interface.md](../flex-daxiq-interface.md) (that note
-  is copied as-is from the placeholder; it predates the rename-and-generalize
-  decision and still talks about a new `flex.c`).
 - Whether to pin the skimmer to the installed 3.3.0-beta4 jt9 or move
   to the already-checked-out 3.3.0-beta5 tree before feature work.
 - Whether the first FT8 cut should use `-M` (multithread FT8).
