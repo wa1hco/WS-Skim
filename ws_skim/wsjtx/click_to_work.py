@@ -484,9 +484,29 @@ def _request(app, body: dict, call: str) -> dict:
     rc = getattr(app, "radio_client", None)
     owned = getattr(rc, "owned", None) if rc is not None else None
     grid = "" if body.get("grid_assumed") else str(body.get("grid") or "")
+    if not grid:
+        grid = _known_grid(app, call)
     if owned is not None and getattr(rc, "own_pan", False):
         return _request_own_pan(app, call, family, freq_hz, grid)
     return _request_operator(app, call, family, submode, period, freq_hz, grid)
+
+
+def _known_grid(app, call: str) -> str:
+    """A grid for ``call`` when the clicked row has none (the station never sent
+    its own, as when a DX operator only answers callers): an earlier roster row
+    or decode, or the log.  Empty when nothing has it; no grid is ever guessed."""
+    sess = getattr(app, "_roster_session", None)
+    finder = getattr(sess, "known_grid", None)
+    if finder is None:
+        return ""
+    try:
+        grid, where = finder(call)
+    except Exception:
+        log.debug("known_grid failed for %s", call, exc_info=True)
+        return ""
+    if grid:
+        log.info("Click-to-work %s: the row has no grid; using %s from %s", call, grid, where)
+    return grid
 
 
 def _request_own_pan(app, call: str, mode: str, freq_hz: int, grid: str = "") -> dict:

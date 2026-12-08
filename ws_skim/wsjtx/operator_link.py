@@ -33,8 +33,8 @@ import time
 from collections import deque
 
 from . import wsjtx_udp as wu
-from .skim_link import (ALIVE_S, FRESH_S, PENDING_S, _base, decode_sender, is_reply_target,
-                        reply_rank, valid_grid)
+from .skim_link import (ALIVE_S, FRESH_S, PENDING_S, grid_from_decodes, pick_reply_decode,
+                        reply_note, valid_grid)
 from .skim_wsjtx import APP_ID as SKIM_APP_ID
 
 log = logging.getLogger("ws_skim.wsjtx.operator_link")
@@ -275,7 +275,7 @@ class OperatorLink:
             want_sub = (submode or "").upper()
             need_mode = bool(want and cur_mode and want != cur_mode)
             need_sub = bool(want_sub and want_sub != cur_sub)
-            dx_grid = valid_grid(grid)
+            dx_grid = valid_grid(grid) or grid_from_decodes(inst.decodes, call)
             sent = self._send(inst, wu.build_configure(
                 app_id, mode=want if need_mode else None,
                 submode=want_sub if need_sub else None,
@@ -292,8 +292,8 @@ class OperatorLink:
                             "until": self._clock() + PENDING_S, "ignored": set()}
             if self._try_pending():
                 return self.last_event
-            self.last_event = f"DX Call set to {call}; selecting it when WSJT-X hears its CQ."
-            log.info("Click-to-work %s: waiting for %s to decode a CQ from it (up to %d s)",
+            self.last_event = f"DX Call set to {call}; selecting it as soon as WSJT-X hears it."
+            log.info("Click-to-work %s: waiting for %s to decode it (up to %d s)",
                      call, app_id, int(PENDING_S))
             return self.last_event
 
@@ -305,9 +305,9 @@ class OperatorLink:
         with self._lock:
             p = self.pending
             if p and self._clock() > p["until"]:
-                self.last_event = (f"WSJT-X did not decode a CQ from {p['call']}; stopped waiting. "
+                self.last_event = (f"WSJT-X did not decode {p['call']}; stopped waiting. "
                                    f"DX Call is still {p['call']}.")
-                log.info("Click-to-work %s: no CQ decoded within %d s; gave up (DX Call left set)",
+                log.info("Click-to-work %s: not decoded within %d s; gave up (DX Call left set)",
                          p["call"], int(PENDING_S))
                 self.pending = None
 
@@ -322,33 +322,23 @@ class OperatorLink:
         inst = self.instances.get(p["id"])
         if inst is None:
             return False
-        best = None
-        ignored = p.setdefault("ignored", set())
-        for d in reversed(inst.decodes):
-            if now - d.get("_at", now) > FRESH_S:
-                break
-            msg = d.get("message", "")
-            if _base(decode_sender(msg)) != _base(p["call"]):
-                continue
-            if not is_reply_target(msg):
-                # WSJT-X ignores a Reply to anything but a CQ / QRZ: keep waiting.
-                if msg not in ignored:
-                    ignored.add(msg)
-                    log.info("Click-to-work %s: %s decoded %r, which is not a CQ; "
-                             "still waiting for its CQ", p["call"], p["id"], msg)
-                continue
-            rank = reply_rank(msg)
-            if best is None or rank > best[0]:
-                best = (rank, d)
+        best = pick_reply_decode(inst.decodes, p["call"], now, FRESH_S)
         if best is None:
+            return False
+        busy = self.busy_reason(inst)
+        if busy:
+            # The operator started transmitting since the click: a Reply could
+            # switch the QSO under them.  Leave WSJT-X alone.
+            self.pending = None
+            self.last_event = f"{p['call']} was decoded, but not selected. {busy}"
+            log.info("Click-to-work %s: not sending the Reply to %s, %s", p["call"], p["id"], busy)
             return False
         d = best[1]
         if self._send(inst, wu.build_reply(d, p["id"])):
             self.pending = None
-            self.last_event = (f"DX Call set to {p['call']}; WSJT-X has selected it. "
-                               "Enable Tx when you are ready.")
-            log.info("Click-to-work %s: sent Reply to %s for its decode %r",
-                     p["call"], p["id"], d.get("message", ""))
+            self.last_event = reply_note(p["call"], d.get("message", ""))
+            log.info("Click-to-work %s: sent Reply to %s for its decode %r (rank %d)",
+                     p["call"], p["id"], d.get("message", ""), best[0])
             return True
         return False
 

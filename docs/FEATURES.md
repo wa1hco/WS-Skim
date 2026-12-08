@@ -232,6 +232,9 @@ restart and never opens a second window.
   zones, continent, call, unconfirmed, and "us" when they call you.
   Upper case means never worked, lower case means worked but unconfirmed
   (so colour is not needed). Hover a badge for the sentence.
+- **Columns** — the column chooser can also show **Audio**, the station's
+  audio frequency in Hz above the dial (WSJT-X's DF), as a plain number
+  you can sort on.
 - **Worked-before** comes from WSJT-X's log, found automatically
   (including separate WSJT-X instance folders) or one you choose with
   "Choose log…". LoTW confirmations come from GridTracker's file when
@@ -251,7 +254,11 @@ any radio your own WSJT-X already controls.
 
 - WS Skim retunes the radio through the hamlib server that WSJT-X already
   uses, switches SSB/CW to your digital mode if needed, puts the call in
-  WSJT-X's DX Call, and calls once that WSJT-X decodes its CQ.
+  WSJT-X's DX Call (and DX Grid when WS Skim knows the station's grid, from
+  the roster, an earlier decode or your log), and selects the station as
+  soon as that WSJT-X decodes it. For a CQ, QRZ or 73 WSJT-X then turns on
+  Enable Tx itself if its own setting says so; a station that only answers
+  other callers is selected too, but Enable Tx is left to you.
 - Afterwards (the contact is logged, you cancel, or there is no transmit
   for a set time) the radio's earlier mode, filter and frequency come
   back. **View → Transceiver and WSJT-X** holds the settings, including
@@ -266,7 +273,9 @@ This path is **experimental** and needs
 [WS Skim's own panadapter and WSJT-X for WS Skim](#14-flexradio-follow-your-pan-or-let-ws-skim-make-its-own).
 
 - Double-click a roster station: WS Skim tunes its slice, fills DX Call,
-  and calls when that WSJT-X decodes the CQ. After each transmission,
+  and selects the station when that WSJT-X decodes it (a CQ is called as
+  above; a station that only answers others is selected and Enable Tx is
+  left to you). After each transmission,
   transmit goes back to your slice. WS Skim never keys the radio.
 - **Pref home dial and slice keeper** — the slice sits on the Pref line
   (FT8/FT4 only) of WSJT-X for WS Skim's frequency list, and is put back

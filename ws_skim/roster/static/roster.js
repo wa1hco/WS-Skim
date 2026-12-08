@@ -44,6 +44,9 @@ const ROS_COLS = [
   {key:"grid",        label:"Grid",    cls:"",          cell:rosGrid},
   {key:"snr",         label:"dB",      cls:"num", num:1, cell:c => c.snr == null ? "-" : sgn(c.snr)},
   {key:"freq_hz",     label:"Freq",    cls:"num", num:1, cell:c => c.freq_hz ? (c.freq_hz / 1e6).toFixed(4) : "-"},
+  {key:"audio_hz",    label:"Audio",   cls:"num", num:1,
+   hint:"Audio frequency in Hz above the dial frequency, the same number as WSJT-X's DF column and the DF WS Skim reports for this decode.",
+   cell:rosAudio},
   {key:"az",          label:"Az DX",   cls:"num", num:1, cell:rosAzDx},
   {key:"distance_km", label:"km",      cls:"num", num:1, cell:c => c.distance_km == null ? "-" : c.distance_km},
   {key:"age",         label:"Age",     cls:"num", num:1, cell:c => age(c.age)},
@@ -119,6 +122,11 @@ function rosMessage(c) {
   const tail = String(c.msg || c.message_tail || "");
   const short = tail.length > ROS_MSG_SHOW ? tail.slice(0, ROS_MSG_SHOW - 1) + "…" : tail;
   return `<span title="${escAttr(full)}">${esc(short || "-")}</span>`;
+}
+function rosAudio(c) {
+  if (c.audio_hz == null) return "-";
+  const tip = c.audio_hz + " Hz above the dial frequency (WSJT-X's DF)";
+  return `<span title="${escAttr(tip)}">${c.audio_hz}</span>`;
 }
 function rosAzDx(c) {
   if (c.az == null) return "-";

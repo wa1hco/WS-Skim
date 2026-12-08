@@ -303,6 +303,32 @@ class RosterSession:
             return
         self._entries[(call, "")] = StationEntry(rec=rec, last_seen=now, grid="")
 
+    def known_grid(self, call: str) -> tuple[str, str]:
+        """``(grid, where)`` for ``call`` from anything WS Skim knows, or ``("", "")``.
+
+        Looked up in order: a roster row for the call, WS Skim's recent decode
+        history (older than the roster keeps rows), then the QSO log (the
+        newest contact with that call that has a grid).  A station that only
+        answers other callers never sends its own grid, so the roster row can
+        be empty while an earlier decode or log entry has it.
+        """
+        want = (call or "").strip().upper()
+        if not want:
+            return "", ""
+        with self._lock:
+            rows = [e for (c, _g), e in self._entries.items() if c == want and e.grid]
+            if rows:
+                return max(rows, key=lambda e: e.last_seen).grid, "the roster"
+            for rec in reversed(self.decodes.records()):
+                g = _grid4(rec.grid)
+                if g and (rec.call or "").strip().upper() == want:
+                    return g, "an earlier decode"
+        for row in reversed(self.log.cached_rows()):
+            g = _grid4(row.get("grid"))
+            if g and str(row.get("call") or "").strip().upper() == want:
+                return g, "the log"
+        return "", ""
+
     def _prune(self, now: float) -> None:
         with self._lock:
             drop = [k for k, e in self._entries.items() if now - e.last_seen > self.ttl]
@@ -405,6 +431,7 @@ class RosterSession:
                 "instance": "SKIM",
                 "snr": rec.snr,
                 "freq_hz": freq_hz,
+                "audio_hz": int(rec.df_hz) if rec.df_hz is not None else None,
                 "az": az,
                 "az_ant": None,
                 "delta_az": None,

@@ -58,11 +58,14 @@ def decode_sender(message: str) -> str:
 
 
 def is_reply_target(message: str) -> bool:
-    """True for a CQ or QRZ message: the only decodes WSJT-X lets a Reply answer.
+    """True for a CQ or QRZ message.
 
-    WSJT-X acts on a Reply only when it matches one of its own decodes AND that
-    decode is a CQ or QRZ call (NetworkMessage.hpp, "Reply In").  A Reply for any
-    other message (a report, RR73 ...) is ignored, so it is never sent.
+    WSJT-X accepts a Reply for ANY of its own decodes and selects the station
+    (DX Call, Tx period, Tx message), but only treats a CQ / QRZ (or a "73")
+    as a call to answer and turns Enable Tx on for it (``replyToCQ`` in
+    mainwindow.cpp sets its double-clicked flag only for those).  A station
+    that never sends CQ, such as a DX operator answering a pile-up, can
+    therefore still be selected, but Enable Tx stays off.
     """
     toks = (message or "").split()
     return bool(toks) and toks[0].upper() in ("CQ", "QRZ")
@@ -77,7 +80,8 @@ def valid_grid(grid: str | None) -> str | None:
 
 
 def reply_rank(message: str) -> int:
-    """Higher is better to answer: CQ / 73 / RR73 (WSJT-X then enables Tx)."""
+    """Higher is better to answer: 3 for a CQ / QRZ, 2 for a 73 / RR73 (WSJT-X
+    turns Enable Tx on for both), 1 for anything else (it only selects the station)."""
     is_cq, _dx, to, _grid, tail = interpret(message or "")
     toks = {t.upper() for t in (tail or "").split()}
     if is_cq or (to or "").upper() == "QRZ":
@@ -85,6 +89,53 @@ def reply_rank(message: str) -> int:
     if toks & {"73", "RR73"}:
         return 2
     return 1
+
+
+def grid_from_decodes(decodes, call: str) -> str | None:
+    """The newest grid ``call`` itself sent in any of WSJT-X's decodes (a CQ or
+    its first call to someone), or None."""
+    want = _base(call)
+    for d in reversed(list(decodes)):
+        msg = d.get("message", "")
+        if _base(decode_sender(msg)) != want:
+            continue
+        g = valid_grid(interpret(msg)[3])
+        if g:
+            return g
+    return None
+
+
+def pick_reply_decode(decodes, call: str, now: float, fresh_s: float):
+    """``(rank, decode)`` of the best recent decode sent BY ``call``, or None.
+
+    Any message from the station will do (WSJT-X selects it); a CQ / QRZ
+    ranks above a 73 / RR73, which ranks above a report to someone else.
+    Among equals the newest wins.
+    """
+    best = None
+    for d in reversed(list(decodes)):
+        if now - d.get("_at", now) > fresh_s:
+            break
+        msg = d.get("message", "")
+        if _base(decode_sender(msg)) != _base(call):
+            continue
+        rank = reply_rank(msg)
+        if best is None or rank > best[0]:
+            best = (rank, d)
+    return best
+
+
+def reply_note(call: str, message: str, own_pan: bool = False) -> str:
+    """What to tell the operator after a Reply for ``message`` from ``call``."""
+    if reply_rank(message) >= 2:
+        if own_pan:
+            return f"DX Call set to {call}; WSJT-X for WS Skim is calling {call}."
+        return f"DX Call set to {call}; WSJT-X has selected it. Enable Tx when you are ready."
+    _is_cq, _dx, to, _grid, _tail = interpret(message or "")
+    heard = f" answering {to}" if to and to.upper() not in ("CQ", "QRZ", "DE") else ""
+    return (f"DX Call set to {call}; WSJT-X has selected it from a message{heard}. "
+            f"{call} has not sent CQ, so WSJT-X does not turn Enable Tx on. "
+            "Turn it on when you are ready.")
 
 
 class SkimLink:
@@ -300,7 +351,7 @@ class SkimLink:
             cur_mode = (self.status.get("mode") or "").upper()
             want = (mode or "").upper()
             set_mode = want if want in ("FT8", "FT4") and cur_mode and want != cur_mode else None
-            dx_grid = valid_grid(grid)
+            dx_grid = valid_grid(grid) or grid_from_decodes(self.decodes, call)
             sent = self._send(wu.build_configure(
                 self.app_id, mode=set_mode, rx_df=int(df_hz) if df_hz else None,
                 dx_call=call, dx_grid=dx_grid, generate_messages=True))
@@ -312,8 +363,8 @@ class SkimLink:
                             "ignored": set()}
             if self._try_pending():
                 return self.last_event
-            self.last_event = (f"DX Call set to {call}; calling it when WSJT-X hears its CQ.")
-            log.info("Click-to-work %s: waiting for WSJT-X for WS Skim to decode a CQ from it "
+            self.last_event = (f"DX Call set to {call}; selecting it as soon as WSJT-X hears it.")
+            log.info("Click-to-work %s: waiting for WSJT-X for WS Skim to decode it "
                      "(up to %d s)", call, int(PENDING_S))
             return self.last_event
 
@@ -346,9 +397,9 @@ class SkimLink:
         with self._lock:
             p = self.pending
             if p and self._clock() > p["until"]:
-                self.last_event = (f"WSJT-X did not decode a CQ from {p['call']}; stopped waiting. "
+                self.last_event = (f"WSJT-X did not decode {p['call']}; stopped waiting. "
                                    f"DX Call is still {p['call']}.")
-                log.info("Click-to-work %s: no CQ decoded within %d s; gave up (DX Call left set)",
+                log.info("Click-to-work %s: not decoded within %d s; gave up (DX Call left set)",
                          p["call"], int(PENDING_S))
                 self.pending = None
 
@@ -360,32 +411,23 @@ class SkimLink:
         if now > p["until"]:
             self.pending = None
             return False
-        best = None
-        ignored = p.setdefault("ignored", set())
-        for d in reversed(self.decodes):
-            if now - d.get("_at", now) > FRESH_S:
-                break
-            msg = d.get("message", "")
-            if _base(decode_sender(msg)) != _base(p["call"]):
-                continue
-            if not is_reply_target(msg):
-                # WSJT-X ignores a Reply to anything but a CQ / QRZ: keep waiting.
-                if msg not in ignored:
-                    ignored.add(msg)
-                    log.info("Click-to-work %s: WSJT-X decoded %r, which is not a CQ; "
-                             "still waiting for its CQ", p["call"], msg)
-                continue
-            rank = reply_rank(msg)
-            if best is None or rank > best[0]:
-                best = (rank, d)
+        best = pick_reply_decode(self.decodes, p["call"], now, FRESH_S)
         if best is None:
+            return False
+        busy = self.busy_reason()
+        if busy:
+            # The operator started transmitting since the click: a Reply could
+            # switch the QSO under them.  Leave WSJT-X alone.
+            self.pending = None
+            self.last_event = f"{p['call']} was decoded, but not selected. {busy}"
+            log.info("Click-to-work %s: not sending the Reply, %s", p["call"], busy)
             return False
         d = best[1]
         if self._send(wu.build_reply(d, self.app_id)):
             self.pending = None
-            self.last_event = f"DX Call set to {p['call']}; WSJT-X for WS Skim is calling {p['call']}."
-            log.info("Click-to-work %s: sent Reply to WSJT-X for WS Skim for its decode %r",
-                     p["call"], d.get("message", ""))
+            self.last_event = reply_note(p["call"], d.get("message", ""), own_pan=True)
+            log.info("Click-to-work %s: sent Reply to WSJT-X for WS Skim for its decode %r "
+                     "(rank %d)", p["call"], d.get("message", ""), best[0])
             return True
         return False
 

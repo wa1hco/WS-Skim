@@ -261,7 +261,7 @@ def test_work_waits_for_wsjtx_decode_then_replies_to_its_port():
     lk, clk, sock = _link()
     lk.feed(_status(), WSJTX)
     msg = lk.work("K1ABC", "FT8", 1234)
-    assert msg == "DX Call set to K1ABC; calling it when WSJT-X hears its CQ."
+    assert msg == "DX Call set to K1ABC; selecting it as soon as WSJT-X hears it."
     configure = [wu.parse(d) for d, _a in sock.sent]
     assert all(m["type"] == wu.MSG_CONFIGURE and not m["mode"] for m in configure)
     sock.sent.clear()

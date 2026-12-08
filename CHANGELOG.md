@@ -13,6 +13,36 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
+## Unreleased
+
+### Added
+
+- **Audio column in the roster.**  Tick **Audio** in the roster's column list
+  to see each station's audio frequency in Hz above the dial, the same number
+  as WSJT-X's DF column and the DF that WS Skim reports for the decode.  It
+  is off until you tick it, it sorts as a number, and hovering a cell or the
+  heading explains it.
+
+### Fixed
+
+- **Double-clicking a DX station that never calls CQ now selects it.**  A DX
+  operator working a pile-up (VP2MAA on Dec 8) only answers callers, so WS
+  Skim waited 150 s for a CQ that never came and then gave up without
+  telling WSJT-X anything: no Tx period, no Tx message, and Enable Tx stayed
+  off.  WS Skim now sends WSJT-X the best recent decode from the station
+  (a CQ first, then a 73 or RR73, then any other message), so WSJT-X selects
+  it and sets the transmit period opposite.  WSJT-X turns Enable Tx on by
+  itself only for a CQ, QRZ or 73, so for a station that has not sent one the
+  roster says so and leaves Enable Tx to you.
+- **A late decode no longer switches a QSO you have started.**  While WS Skim
+  waits for a clicked station to be decoded, it now sends nothing if you have
+  turned Enable Tx on or WSJT-X is transmitting, and says so.
+- **DX Grid is filled in more often.**  Clicking a station whose roster row has
+  no grid (it never sent one) now uses a grid WS Skim saw in an earlier decode
+  of that call, one from WSJT-X's own decodes, or, failing that, the newest
+  contact with that call in your log.  If none has it, DX Grid is left for
+  you to type; WS Skim never guesses a grid.
+
 ## v0.1.4-test.53 — 2026-12-08
 
 ### Fixed
