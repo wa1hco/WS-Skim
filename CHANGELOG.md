@@ -13,7 +13,7 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
-## Unreleased
+## v0.1.4-test.54 — 2026-12-08
 
 ### Added
 
