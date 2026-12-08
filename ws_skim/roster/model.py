@@ -119,7 +119,14 @@ class DecodeList:
     def add_decode(self, *, epoch: float, utc_time: str, mode: str, radio_khz: float,
                    df_hz: int | None = None, message: str, snr: int | None = None,
                    theta_deg: float | None = None, wav_path: str | None = None,
-                   now: float | None = None) -> DecodeRecord:
+                   now: float | None = None, observe: bool = True) -> DecodeRecord:
+        """Add one decode to the history; ``observe`` also feeds the live roster.
+
+        History restored from ``decodes.jsonl`` at start-up passes
+        ``observe=False``: it is not something heard now, so it must not become a
+        roster row stamped with this launch's clock (it would show an age of a few
+        seconds, and reappear after every restart).
+        """
         rec = DecodeRecord(
             epoch=float(epoch), utc_time=str(utc_time or ""), mode=str(mode or ""),
             radio_khz=float(radio_khz or 0.0), df_hz=df_hz, message=str(message or ""),
@@ -130,7 +137,7 @@ class DecodeList:
         overflow = len(self._rows) - self.max_rows
         if overflow > 0:
             del self._rows[:overflow]
-        if self._on_decode is not None:
+        if observe and self._on_decode is not None:
             self._on_decode(rec, now=now)
         return rec
 

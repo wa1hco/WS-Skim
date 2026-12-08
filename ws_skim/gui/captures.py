@@ -110,12 +110,13 @@ def _restore_decode_history(self, n: int = 200) -> None:
     on the item so the context-menu lookup works for restored entries
     too.
 
-    The age timestamp is the decode's own launch time so the existing
-    Roster's age colouring treats restored items correctly.
+    Restored rows keep the decode's own time (status counts and right-click
+    use it) but are NOT fed to the live roster: they were heard in an earlier
+    session, and stamping them with this launch's clock made old, often false,
+    calls show up as a few seconds old after every restart.
     """
     import json
     import re
-    import time as _time
     from datetime import datetime, timezone
     from ..decode.detection import production_output_dir
 
@@ -186,7 +187,7 @@ def _restore_decode_history(self, n: int = 200) -> None:
         self.decode_panel.add_decode(
             epoch=epoch, utc_time=utc_time, mode=mode, radio_khz=float(radio_khz),
             df_hz=df_hz, message=msg, snr=int(snr) if snr is not None else None,
-            theta_deg=theta_deg, wav_path=wav, now=_time.time())
+            theta_deg=theta_deg, wav_path=wav, observe=False)
 
 
 def _open_analysis_window(self, wav_path):
