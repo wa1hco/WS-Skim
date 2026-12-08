@@ -124,8 +124,14 @@ check created was ever changed or removed.
    the operator's A exists), so a restarted WS Skim gets B again and nCAT /
    nDAX (bound by index at their start) keep working; WS Skim re-applies
    `dax=` on its slice.  If the letter changes (operator opened another
-   slice first), Set up WSJT-X must be pressed again and the helpers
-   started for the new letter; click-to-work refuses and says so.
+   slice first, or the radio had no slices at all after a restart, so
+   WS Skim's slice is A), WS Skim moves WSJT-X for WS Skim's settings
+   itself (Dec 7, 2026; it used to say "press Set up WSJT-X again" and
+   never started WSJT-X): rig-control port and audio go to the nCAT /
+   nDAX running for the new letter, only while WSJT-X for WS Skim is not
+   running, and only if its settings file exists.  If those helpers are
+   not running, or WSJT-X for WS Skim is running on the old letter,
+   nothing is changed and click-to-work refuses and says why.
    New: **a third panadapter is closed at once by the front panel.**  With
    the operator's pan and WS Skim's pan open, `display pan c` returned
    0x40000002 with slice C, and within 70 ms client 0x6BBA9569
@@ -199,7 +205,8 @@ when contact mode"; Skim's WSJT-X is "less important".
 
 - `ws_skim/wsjtx/skim_session.py`: the Flex window's 2 s timer calls
   `click_to_work.session_tick` → `SkimSession.tick`.  Once per session,
-  when the own pan is up on the slice letter Set up WSJT-X recorded and
+  when the own pan is up (on the slice letter Set up WSJT-X recorded, or
+  after its settings were moved to the slice's new letter) and
   the new setting **Start WSJT-X for WS Skim with WS Skim** (default on)
   is ticked, it runs the launcher's command (`wsjtx --rig-name Skim`) —
   unless the UDP id `WSJT-X - Skim` is heard or a `wsjtx --rig-name Skim`

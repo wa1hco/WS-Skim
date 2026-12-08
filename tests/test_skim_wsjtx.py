@@ -459,7 +459,9 @@ def test_request_explains_what_is_missing(tmp_path, monkeypatch):
     assert not res["ok"] and "not running" in res["message"] and app.radio_client.held == []
     app, lk, sock = _app(tmp_path, monkeypatch)
     app.radio_client.own_slice_letter = "C"
-    assert "Press Set up WSJT-X again" in click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})["message"]
+    msg = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})["message"]
+    assert "WS Skim's slice is C" in msg and "nCAT for slice C" in msg   # no helpers for C
+    assert app.radio_client.held == []
     app, lk, sock = _app(tmp_path, monkeypatch)
     assert "MSK144" in click_to_work.request(app, {"call": "K1ABC", "mode": "MSK144", "freq_hz": 50_260_000})["message"]
     app.radio_client.own_pan = False

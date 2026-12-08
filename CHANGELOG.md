@@ -15,7 +15,22 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ## Unreleased
 
-Documentation changes only so far.
+### Fixed
+
+- **WSJT-X for WS Skim now starts when WS Skim's slice is A.**  After a Flex
+  restart with no slices open, WS Skim's own panadapter gets slice A instead
+  of the usual B, and WSJT-X for WS Skim never started.  WS Skim now points
+  WSJT-X for WS Skim at whatever slice its panadapter got (A on port 4532,
+  B on port 4533) and starts it, and moves it back when the letter changes
+  again.  If the helpers for that slice are not running, or WSJT-X for WS
+  Skim is still open on the old slice, the Flex window says what to do.
+- **Clearer transmit note when WS Skim's slice is the only slice.**  It now
+  says there is no other slice to give transmit back to, instead of "the
+  slice that had it before is gone".
+
+### Changed
+
+- Documentation updates for the reorganised source tree.
 
 ## v0.1.4-test.51 — 2026-12-07
 

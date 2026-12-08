@@ -99,3 +99,23 @@ def _no_real_wsjtx_frequency_list(monkeypatch, tmp_path_factory):
     nowhere = tmp_path_factory.getbasetemp() / "no-wsjtx-ini" / "WSJT-X - Skim.ini"
     monkeypatch.setattr(flex_pan, "pref_ini_path", lambda: nowhere)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _isolate_skim_wsjtx_files(monkeypatch, tmp_path_factory):
+    """WSJT-X for WS Skim's settings and setup record go to a temp folder, so no
+    test can read or rewrite the developer's real ones."""
+    try:
+        from ws_skim.wsjtx import skim_wsjtx
+    except Exception:
+        yield
+        return
+    d = tmp_path_factory.mktemp("skim-wsjtx")
+    real_ini = skim_wsjtx.ini_path
+    monkeypatch.setattr(skim_wsjtx, "ini_path",
+                        lambda rig=skim_wsjtx.RIG_NAME, home=None:
+                        d / "config" / f"WSJT-X - {rig}.ini" if home is None else real_ini(rig, home))
+    monkeypatch.setattr(skim_wsjtx, "record_path", lambda: d / "state" / skim_wsjtx.RECORD_FILE)
+    # No nCAT / nDAX / WSJT-X processes unless a test lists them.
+    monkeypatch.setattr(skim_wsjtx, "_proc_cmdlines", lambda *a, **k: iter(()))
+    yield

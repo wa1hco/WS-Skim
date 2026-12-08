@@ -357,6 +357,110 @@ def save_record(plan: SetupPlan, path: Path | None = None) -> None:
     os.replace(tmp, p)
 
 
+# ── follow the slice letter WS Skim's own pan got ──────────────────────────
+
+@dataclass
+class FollowResult:
+    """Outcome of :func:`follow_slice_letter`.
+
+    ``ok``: WSJT-X for WS Skim's settings point at slice ``letter`` (they
+    already did, or they were just moved there).  ``changed``: they were moved.
+    ``running``: the settings are for another letter and that WSJT-X is
+    running, so nothing was changed.
+    """
+    ok: bool
+    letter: str
+    changed: bool = False
+    running: bool = False
+    previous: str = ""
+    note: str = ""
+
+
+def save_record_dict(rec: dict, path: Path | None = None) -> None:
+    p = Path(path or record_path())
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def follow_slice_letter(letter: str | None, *, cmdlines=None, record: Path | None = None,
+                        ini: Path | None = None, running: bool | None = None,
+                        rec: dict | None = None, save_record=None) -> FollowResult:
+    """Point WSJT-X for WS Skim at slice ``letter``, the letter of the slice WS
+    Skim's own panadapter got.
+
+    The radio gives a new slice the lowest free letter, so after a Flex
+    restart with no slices WS Skim's slice is A, not the B it usually gets
+    while the operator's A exists.  The nCAT rig-control port and the nDAX
+    audio go by letter, so the saved setup (record + ``WSJT-X - Skim.ini``)
+    is moved to the helpers running for ``letter``.  Settings are written only
+    while WSJT-X for WS Skim is not running; nothing on the radio is touched.
+    """
+    letter = (letter or "").upper()
+    if rec is None:
+        rec = load_record(record)
+    if not rec:
+        return FollowResult(False, letter, note="Press Set up WSJT-X in View → Flex Radio first.")
+    was = str(rec.get("letter") or "").upper()
+    if not letter:
+        return FollowResult(False, letter)
+    if was == letter:
+        return FollowResult(True, letter, previous=was)
+    h = find_helpers(letter, cmdlines)
+    missing = []
+    if h.cat_port is None:
+        missing.append(f"nCAT for slice {letter}")
+    if not h.rx_source:
+        missing.append(f"nDAX for slice {letter}")
+    if not h.tx_sink:
+        missing.append("an nDAX with transmit audio")
+    if missing:
+        return FollowResult(False, letter, previous=was, note=(
+            f"WS Skim's slice is {letter} (WSJT-X for WS Skim is set up for "
+            f"{was or '?'}), but these Flex helpers are not running: "
+            + ", ".join(missing) + ".  Start them for slice " + letter + " (the same way "
+            "you start them for your other slices)."))
+    is_running = wsjtx_running(RIG_NAME, cmdlines) if running is None else bool(running)
+    if is_running:
+        return FollowResult(False, letter, previous=was, running=True, note=(
+            f"WS Skim's slice is {letter}, but the running WSJT-X for WS Skim is set up "
+            f"for slice {was or '?'}.  Close WSJT-X for WS Skim; WS Skim then moves its "
+            f"settings to slice {letter} and starts it again."))
+    p = ini_path(RIG_NAME) if ini is None else Path(ini)
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = None
+    if text is None or not text.strip():
+        # Never write a stub settings file: without the real one there is
+        # nothing of the operator's to keep (call, grid, colours, log folder).
+        return FollowResult(False, letter, previous=was, note=(
+            f"WS Skim's slice is {letter}, but the settings of WSJT-X for WS Skim "
+            "are missing.  Press Set up WSJT-X in View → Flex Radio."))
+    values = {"CATNetworkPort": f"localhost:{int(h.cat_port)}", "SoundInName": h.rx_source}
+    if h.tx_sink:
+        values["SoundOutName"] = h.tx_sink
+    text = ini_set(text, "Configuration", values)
+    tmp = p.with_suffix(".ini.tmp")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, p)
+    new = dict(rec)
+    new.update(letter=letter, cat_port=int(h.cat_port), dax_channel=h.dax_channel,
+               rx_source=h.rx_source, tx_sink=h.tx_sink)
+    if save_record is not None:
+        save_record(new)
+    else:
+        save_record_dict(new, record)
+    log.info("WS Skim's slice is %s, not %s as WSJT-X for WS Skim was set up for: moved its "
+             "settings to slice %s (nCAT port %s, audio %s, DAX channel %s)",
+             letter, was or "?", letter, h.cat_port, h.rx_source, h.dax_channel)
+    return FollowResult(True, letter, changed=True, previous=was, note=(
+        f"WSJT-X for WS Skim now uses slice {letter} (rig control on port "
+        f"{int(h.cat_port)}), the slice of WS Skim's own panadapter."))
+
+
 # ── launcher ────────────────────────────────────────────────────────────────
 
 def launcher_text(program: str, icon: str | None = None) -> str:

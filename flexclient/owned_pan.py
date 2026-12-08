@@ -638,10 +638,18 @@ class OwnedPan:
                 and self.state.slices[target].get("in_use", "1") != "0"
             self.state.keyed.discard(ours)
         if not exists:
-            self.handback_note = ("Transmit is on WS Skim's slice and the slice that had it "
-                                  "before is gone; click TX on your own slice.")
-            log.warning("Not handing transmit back: the slice that had it before (%s) is gone",
-                        target)
+            if target is None or target == ours:
+                # No other slice ever held transmit (WS Skim's slice was the
+                # only one, e.g. after a Flex restart): nothing to give back.
+                self.handback_note = ("Transmit is on WS Skim's slice, and there is no other "
+                                      "slice to give it back to.")
+                log.info("Not handing transmit back: no other slice held transmit before "
+                         "WS Skim's slice %s", ours)
+            else:
+                self.handback_note = ("Transmit is on WS Skim's slice and the slice that had it "
+                                      "before is gone; click TX on your own slice.")
+                log.warning("Not handing transmit back: the slice that had it before (%s) "
+                            "is gone", target)
             return None
         try:
             self._send(f"slice set {target} tx=1", retry=True)

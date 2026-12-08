@@ -241,12 +241,60 @@ def _on_skim_event(app, kind: str, **kw) -> None:
             lk.set_mode(home_mode(app))
 
 
-def apply_dax_audio(app) -> None:
-    """Put the set-up DAX audio channel on WS Skim's slice (same letter only)."""
+def follow_slice(app, *, cmdlines=None):
+    """Move WSJT-X for WS Skim's settings to the letter of WS Skim's own slice.
+
+    The radio gives a new slice the lowest free letter: B while the operator's
+    A exists, A when the radio has no slices (after a Flex restart).  Returns
+    the :class:`skim_wsjtx.FollowResult`, or None when WS Skim has no own pan
+    or no slice letter yet.  A note for the operator goes to the session.
+    """
+    from . import skim_wsjtx as sw
     rc = getattr(app, "radio_client", None)
+    if rc is None or not getattr(rc, "own_pan", False) or getattr(rc, "owned", None) is None:
+        return None
+    letter = getattr(rc, "own_slice_letter", None)
+    if not letter:
+        return None
     rec = load_record()
-    if rc is None or not rec or not hasattr(rc, "set_dax_audio"):
+
+    def _store(new_rec: dict) -> None:
+        sw.save_record_dict(new_rec)
+        if rec is not None:
+            # Callers holding this record (tests hand in a shared dict) see the
+            # new letter too.
+            rec.clear()
+            rec.update(new_rec)
+
+    res = sw.follow_slice_letter(letter, cmdlines=cmdlines, rec=rec, save_record=_store)
+    sess = skim_session.get(app)
+    if res.changed or not res.ok:
+        if res.note:
+            sess.note = res.note
+    elif res.ok and sess.note and sess.note == getattr(app, "_follow_problem", ""):
+        sess.note = ""                # an earlier "cannot move" note no longer applies
+    app._follow_problem = sess.note if not res.ok else ""
+    return res
+
+
+def apply_dax_audio(app) -> None:
+    """Put the DAX audio channel of WS Skim's slice letter on WS Skim's slice."""
+    rc = getattr(app, "radio_client", None)
+    if rc is None or not hasattr(rc, "set_dax_audio"):
         return
+    rec = load_record()
+    if not rec:
+        return
+    letter = getattr(rc, "own_slice_letter", None)
+    if letter and rec.get("letter") and str(letter).upper() != str(rec.get("letter")).upper():
+        res = follow_slice(app)
+        if res is None or not res.ok:
+            # Not moved to this letter (helpers missing, or WSJT-X for WS Skim
+            # running): the saved channel belongs to the other letter's nDAX.
+            return
+        rec = load_record()
+        if not rec:
+            return
     rc.set_dax_audio(rec.get("dax_channel"), rec.get("letter"))
 
 
@@ -452,9 +500,12 @@ def _request_own_pan(app, call: str, mode: str, freq_hz: int, grid: str = "") ->
         return _result(call, False, "Press Set up WSJT-X in View → Flex Radio first.")
     letter = rc.own_slice_letter
     if letter and rec.get("letter") and letter != rec.get("letter"):
-        return _result(call, False,
-                       f"WS Skim's slice is now {letter} but WSJT-X for WS Skim "
-                       f"is set up for {rec.get('letter')}.  Press Set up WSJT-X again.")
+        res = follow_slice(app)
+        if res is None or not res.ok:
+            return _result(call, False, (res.note if res is not None and res.note else
+                                         f"WS Skim's slice is now {letter} but WSJT-X for WS Skim "
+                                         f"is set up for {rec.get('letter')}."))
+        rec = load_record() or rec
     lk = link(app)
     if lk is None:
         return _result(call, False, "WS Skim could not listen for WSJT-X for WS Skim.")
@@ -577,13 +628,19 @@ def autostart_enabled(app) -> bool:
 
 
 def _ready(app) -> bool:
-    """WS Skim's own pan is up on the slice WSJT-X for WS Skim was set up for."""
+    """WS Skim's own pan and slice are up, and WSJT-X for WS Skim's settings
+    point at that slice's letter (moved there if the letter changed)."""
     rc = getattr(app, "radio_client", None)
     if rc is None or not getattr(rc, "own_pan", False) or getattr(rc, "owned", None) is None:
         return False
     rec = load_record()
     letter = getattr(rc, "own_slice_letter", None)
-    return bool(rec and letter and letter == rec.get("letter"))
+    if not (rec and letter):
+        return False
+    if letter == rec.get("letter"):
+        return True
+    res = follow_slice(app)
+    return bool(res is not None and res.ok)
 
 
 def session_tick(app) -> None:

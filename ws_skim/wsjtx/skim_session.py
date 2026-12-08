@@ -44,6 +44,10 @@ log = logging.getLogger("ws_skim.wsjtx.skim_session")
 #: QSettings key for "Start WSJT-X for WS Skim with WS Skim" (default on).
 SETTING_KEY = "skim_wsjtx_autostart"
 
+#: Start of the note click_to_work.follow_slice sets when WSJT-X for WS Skim's
+#: settings were moved to another slice letter; a start keeps that note.
+SLICE_MOVED_PREFIX = "WSJT-X for WS Skim now uses slice "
+
 
 def session_type(env=None) -> str:
     env = os.environ if env is None else env
@@ -136,7 +140,8 @@ class SkimSession:
                 log.warning(self.note)
                 return False
             self.seen = True
-            self.note = ""
+            if not self.note.startswith(SLICE_MOVED_PREFIX):
+                self.note = ""
             log.info("Started WSJT-X for WS Skim (%s --rig-name %s)", prog, sw.RIG_NAME)
             return True
 

@@ -65,7 +65,7 @@ def test_request_logs_arrival_and_success(monkeypatch, caplog):
 @pytest.mark.parametrize("name, kw, row, text", [
     ("not FT8/FT4", {}, {**ROW, "mode": "MSK144"}, "Click-to-work is for FT8 and FT4"),
     ("no WSJT-X set up", {"rec": None}, ROW, "Set up WSJT-X"),
-    ("wrong slice letter", {"letter": "C"}, ROW, "Press Set up WSJT-X again"),
+    ("wrong slice letter, no helpers for it", {"letter": "C"}, ROW, "nCAT for slice C"),
     ("outside the panadapter", {"centre": 14.2}, ROW, "outside WS Skim's panadapter"),
     ("WSJT-X for WS Skim not running", {"running": False, "with_link": True}, ROW, "not running"),
 ])

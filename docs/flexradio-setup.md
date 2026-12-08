@@ -94,6 +94,15 @@ now. It needs:
 - the nCAT and nDAX helpers running for WS Skim's slice letter (usually
   B), the same way you run them for your own slices.
 
+WS Skim's slice letter: the radio gives a new slice the first free letter.
+With your slice A open, WS Skim's slice is B. If no slice is open (for
+example right after the radio restarts), WS Skim's slice is A. WS Skim
+points WSJT-X for WS Skim at whichever slice it got, so you don't need to
+press Set up WSJT-X again. Keep the helpers running for both A and B so
+either case works. If the helpers for WS Skim's slice are not running, or
+WSJT-X for WS Skim is still open on the old slice, the line in View →
+Flex Radio says what to start or close.
+
 Then:
 
 1. In **View → Flex Radio**, press **Set up WSJT-X**. WS Skim finds the
@@ -142,9 +151,9 @@ slice. As soon as that transmission ends, WS Skim gives transmit back to
 the slice that had it before (normally your slice A), so your microphone,
 key and your own WSJT-X work as usual between WS Skim's periods. That is
 the only time WS Skim moves transmit, and WS Skim itself never keys the
-radio. If the slice that had transmit is gone by then, transmit stays on
-WS Skim's slice and the roster shows a warning: click TX on your own
-slice before you talk or send CW.
+radio. If the slice that had transmit is gone by then, or WS Skim's slice
+was the only slice, transmit stays on WS Skim's slice and the roster shows
+a warning: click TX on your own slice before you talk or send CW.
 
 Do not key your own radio while WSJT-X for WS Skim is sending: it does
 not stop by itself. Untick Enable Tx (or press Halt Tx) in WSJT-X for WS
