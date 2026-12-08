@@ -16,6 +16,14 @@ from ws_skim.decode import msk_alongside
 from ws_skim.dsp import msk_subband
 
 FS = 96_000
+
+
+def _jt9_found():
+    """The jt9 the MSK144 decoder will run, or None (same discovery it uses)."""
+    from ws_skim.decode.msk144_detection import find_jt9
+    return find_jt9()
+
+
 FIXTURE = Path(__file__).parent / "fixtures" / "parity_strong10.wav"
 
 
@@ -599,6 +607,8 @@ def test_msk144_panels_stay_open_in_period_modes_only_with_alongside_on_an_msk_b
     assert not ft8_window._keeps_msk144_windows(eng)         # operator turned it off
 
 
+@pytest.mark.skipif(_jt9_found() is None,
+                    reason="jt9 not installed (CI runners have no jt9)")
 def test_pings_across_the_whole_6m_segment_are_decoded_once_each(tmp_path, monkeypatch):
     """The fixture's ten pings, moved up 15 kHz: dial 50.262 to 50.292, past the
     old single slice (which ended at 50.278) and across the seam between the
