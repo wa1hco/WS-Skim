@@ -32,7 +32,7 @@ on Windows needs the separate kit in
 In order of usefulness:
 1. **Missed MSK144 pings.** A station WSJT-X decoded from the same audio that
    WS Skim did not. Give the time (UTC), the callsign and, if you have it,
-   WSJT-X's SNR and DT. Save the Fast Graph capture (click the Fast Graph; the
+   WSJT-X's SNR and DT. Save the MSK144 Fast Graph capture (click the MSK144 Fast Graph; the
    status bar says "Capture saved"), or note the marker's time.
 2. **False decodes.** Anything in the Roster or Band Activity that looks like
    garbage. FT8 and FT4 false decodes are filtered and counted in the status

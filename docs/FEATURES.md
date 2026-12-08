@@ -187,7 +187,7 @@ The operating view for every mode. It opens on start.
   each with its band and status line under it.
 - Costs nothing while the window is hidden or Waterfall is off.
 
-### 3.2 Fast Graph (View → Fast Graph)
+### 3.2 MSK144 Fast Graph (View → MSK144 Fast Graph)
 
 The live spectrogram for meteor scatter: the current and previous 15 s,
 with the detector's markers on it. Marker shapes and clicking a ping are
@@ -207,8 +207,8 @@ My decodes, In range.
 
 ### 3.4 Detector windows
 
-- **View → Tone Detection SNR**, **Sync Detection**, **Sync Candidate Map**
-  — the MSK144 detector views; they follow MSK144 alongside FT8/FT4 as
+- **View → MSK144 Tone Detection SNR**, **MSK144 Sync Detection**,
+  **MSK144 Sync Candidate Map** — the MSK144 detector views; they follow MSK144 alongside FT8/FT4 as
   well. See [Chase meteor scatter](#62-detections-and-pings). **test**
 - **Diagnostics → FT8 Sync Map** — the FT8/FT4 search view described in
   [section 2](#2-decode-ft8-and-ft4-across-the-band).
@@ -306,17 +306,17 @@ This path is **experimental** and needs
 
 ### 6.2 Detections and pings
 
-- **View → Fast Graph** shows the pings as they arrive. Markers use shape,
+- **View → MSK144 Fast Graph** shows the pings as they arrive. Markers use shape,
   not colour: translucent disc = decoded, open ring = no decode, open
   square = jt9 still running. When MSK144 runs alongside, the markers sit
   at RF frequency on the 96 kHz graph; see
-  [Fast Graph](#32-fast-graph-view--fast-graph). **test**
-- **Click a marker** to open it in the Analysis Window (a decoded ping
+  [MSK144 Fast Graph](#32-msk144-fast-graph-view--msk144-fast-graph). **test**
+- **Click a marker** to open it in the MSK144 Analysis Window (a decoded ping
   opens its saved recording; any other detection opens the 15 s around
   it). **test**
-- **View → Tone Detection SNR**, **Sync Detection** and **Sync Candidate
-  Map** are the detector's own views; they follow MSK144 alongside as
-  well. Each has detection-threshold and colour-scale sliders. The sync
+- **View → MSK144 Tone Detection SNR**, **MSK144 Sync Detection** and
+  **MSK144 Sync Candidate Map** are the detector's own views; they follow
+  MSK144 alongside as well. Each has detection-threshold and colour-scale sliders. The sync
   surface is calculated only while one of those windows is open. **test**
 - A **one-minute summary** in the log counts detections, decoder launches,
   decodes and dropped audio.
@@ -407,13 +407,13 @@ Reporting settings are in **View → Reporting**.
 - **File → Screenshots** — saves chosen windows as PNG.
 - Recordings stay outside the program folder, so updating keeps them.
 
-### 9.2 Analysis Window and replay
+### 9.2 MSK144 Analysis Window and replay
 
-- **View → Open Analysis Window…** — opens a capture or a decode
+- **View → MSK144 Analysis Window…** — opens a capture or a decode
   recording: spectrogram, per-channel heatmap, noise-blanker re-run,
   decoder settings you can change, and **Re-run**, **Clear Circles**,
   **Report All Decodes**. Several can be open at once. **stable**
-- **Click a Fast Graph marker** to open that ping here (see
+- **Click a marker on the MSK144 Fast Graph** to open that ping here (see
   [Detections and pings](#62-detections-and-pings)).
 - **File → WAV File** replays any capture through the live decoders.
   Those decodes are not reported outward.

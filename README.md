@@ -70,8 +70,8 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
   can be resized, and long lines wrap.
   Every decode is listed in **View → Roster**, newest first; click a column
-  title to sort. On the Fast Graph, click an MSK144 detection marker to open
-  it in the Analysis Window.
+  title to sort. On the MSK144 Fast Graph, click a detection marker to open
+  it in the MSK144 Analysis Window.
   False FT8/FT4 decodes (a priori guesses, impossible callsigns, grids on
   the wrong continent, duplicates) are filtered out before they are shown
   or sent; the status bar counts them and they are kept in

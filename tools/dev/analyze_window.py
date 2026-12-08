@@ -4,7 +4,7 @@
 """Standalone launcher for the improved Qt AnalysisWindow.
 
 The AnalysisWindow lives in ``ws_skim.gui.analysis.window`` and is normally
-opened from inside the main map144 app (View → Open Analysis Window…), or
+opened from inside the main map144 app (View → MSK144 Analysis Window…), or
 from a right-click in the main-window decode list.  This launcher lets you
 open it directly on a WAV without booting the full app — useful for
 iterating on UI changes or replaying a single capture.

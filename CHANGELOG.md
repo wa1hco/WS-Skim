@@ -43,6 +43,18 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
   contact with that call in your log.  If none has it, DX Grid is left for
   you to type; WS Skim never guesses a grid.
 
+### Changed
+
+- **The meteor-scatter windows now say MSK144.**  In the View menu,
+  **Fast Graph**, **Tone Detection SNR**, **Sync Detection**, **Sync
+  Candidate Map** and **Open Analysis Window…** are now **MSK144 Fast
+  Graph**, **MSK144 Tone Detection SNR**, **MSK144 Sync Detection**,
+  **MSK144 Sync Candidate Map** and **MSK144 Analysis Window…**, and their
+  window titles read "WS Skim — MSK144 …" instead of "MapMSK144 — …".  The
+  windows work as before and keep their positions and settings.  The
+  diagnostic switch for the detection heatmap is now **Show raw MSK144
+  detection power**.
+
 ## v0.1.4-test.53 — 2026-12-08
 
 ### Fixed
