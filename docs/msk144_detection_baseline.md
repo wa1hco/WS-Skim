@@ -1,4 +1,4 @@
-# Detection baseline — vocabulary and reference
+# MSK144 detection baseline — vocabulary and reference
 
 **Status:** outline only — review for framing/structure before filling in.
 
@@ -17,7 +17,7 @@ mean.  It does not propose new architecture.
 ## 1. Scope
 
 What this doc covers, what it doesn't.  Pointer to companion docs
-(`detection_test_protocol.md`, `detection_results.md`).
+(`msk144_detection_test_protocol.md`, `msk144_detection_results.md`).
 
 ## 2. Conventions (the rules that keep changing)
 
@@ -469,7 +469,7 @@ sections of this doc rather than carrying their own claims.
 
 ## Companion docs
 
-- `docs/detection_test_protocol.md` — how to run the empirical TFMF
+- `docs/msk144_detection_test_protocol.md` — how to run the empirical TFMF
   vs sq_det comparison.  (To be written.)
-- `docs/detection_results.md` — append-only log of test runs.  (To be
+- `docs/msk144_detection_results.md` — append-only log of test runs.  (To be
   written.)

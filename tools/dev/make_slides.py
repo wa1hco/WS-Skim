@@ -51,7 +51,7 @@ _DOCS_DIR    = Path(__file__).resolve().parents[2] / "docs"
 _FIGURES_DIR = _DOCS_DIR / "figures"          # all PNG assets live here
 _FIGURES_DIR.mkdir(exist_ok=True)
 
-_PIPELINE_PNG = _FIGURES_DIR / "map144_pipeline.png"
+_PIPELINE_PNG = _FIGURES_DIR / "msk144_pipeline.png"
 
 _PIPELINE_DOT = """\
 digraph pipeline {
@@ -129,7 +129,7 @@ digraph pipeline {
 }
 """
 
-_SPD_DETAIL_PNG = _FIGURES_DIR / "map144_spd_detail.png"
+_SPD_DETAIL_PNG = _FIGURES_DIR / "msk144_spd_detail.png"
 
 _SPD_DETAIL_DOT = """\
 digraph spd_detail {
@@ -163,7 +163,7 @@ digraph spd_detail {
 
 def _make_pipeline_png():
     """Render _PIPELINE_DOT to _PIPELINE_PNG via the graphviz dot CLI."""
-    dot_path = _DOCS_DIR / "map144_pipeline.dot"
+    dot_path = _DOCS_DIR / "msk144_pipeline.dot"
     dot_path.write_text(_PIPELINE_DOT)
     result = subprocess.run(
         ["dot", "-Tpng", "-Gdpi=150", str(dot_path), "-o", str(_PIPELINE_PNG)],
@@ -177,7 +177,7 @@ def _make_pipeline_png():
 
 def _make_spd_detail_png():
     """Render _SPD_DETAIL_DOT to _SPD_DETAIL_PNG via the graphviz dot CLI."""
-    dot_path = _DOCS_DIR / "map144_spd_detail.dot"
+    dot_path = _DOCS_DIR / "msk144_spd_detail.dot"
     dot_path.write_text(_SPD_DETAIL_DOT)
     result = subprocess.run(
         ["dot", "-Tpng", "-Gdpi=150", str(dot_path), "-o", str(_SPD_DETAIL_PNG)],
@@ -1100,7 +1100,7 @@ def build():
              "failure mode — impulse noise → blanker; wideband → channelizer; "
              "false triggers → cluster gate; BPF eliminates detection failures; "
              "SPD decodes short pings at near-optimal sensitivity.",
-       png="map144_pipeline.png")
+       png="msk144_pipeline.png")
 
     stacked_image_slide(prs, "Real-Time Fast Graph (like WSJT-X)", [
         (0, "48 kHz IQ stream displayed as a scrolling waterfall"),
@@ -1467,7 +1467,7 @@ def build():
         "Block diagram: ADC → noise blanker → channelizer → detector → SPD/jt9",
         caption="IQ stream at 48 kHz → 48-channel polyphase filter bank → "
                 "per-channel squared-FFT detector → SPD decoder (jt9 fallback)",
-        png="map144_pipeline.png",
+        png="msk144_pipeline.png",
         notes="Key insight: the channelizer converts a wideband IQ stream into "
               "48 narrow-band channels, one per 1 kHz slot. "
               "After the coincidence gate, complex IQ is BPF-filtered and fed to "
@@ -1571,7 +1571,7 @@ def build():
         "SPD decoder block diagram",
         caption="Complex IQ → Audio BPF → Squared-spectrum detection → "
                 "Freq search → Sync correlation → Frame averaging → BP+LDPC decode",
-        png="map144_spd_detail.png",
+        png="msk144_spd_detail.png",
         notes="Each stage narrows the candidate set. "
               "The audio BPF (±1200 Hz) is the critical addition from the sensitivity investigation: "
               "it eliminates all detection failures at threshold SNR. "

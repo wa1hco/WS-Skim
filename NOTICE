@@ -48,7 +48,7 @@ authors, with a pointer to LICENSE and NOTICE.
 Those three Python ports are the decoder files this notice treats as
 verified WSJT-X ports.
 
-`docs/notes/2026-05-15_wsjtx_sq_det_port.md` says three `msk144spd.f90`
+`docs/notes/2026-05-15_wsjtx_msk144_sq_det_port.md` says three `msk144spd.f90`
 detection choices (rectangular window, max of the two tones, and the
 threshold) were brought into `ws_skim/processing.py` and
 `ws_skim/blocks/detector_block.py`. That note is a design write-up.
@@ -159,7 +159,7 @@ CS6. Page 1 is the running header "QEX September/October 2017", byline
 "Steven J. Franke, K9AN" and "Joseph H. Taylor, K1JT", title "The MSK144
 Protocol for Meteor-Scatter Communication". The extracted text has no
 copyright line, no license, and no redistribution grant.
-`docs/detection_baseline.md` cites the same article as "QEX 2017, Franke &
+`docs/msk144_detection_baseline.md` cites the same article as "QEX 2017, Franke &
 Taylor, *The MSK144 Protocol for Meteor-Scatter Communication*".
 
 Redistribution rights for this PDF are **unverified**. Nothing in the

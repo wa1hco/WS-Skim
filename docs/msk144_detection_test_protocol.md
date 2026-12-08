@@ -1,10 +1,10 @@
-# Detection test protocol — TFMF vs sq_det
+# MSK144 detection test protocol — TFMF vs sq_det
 
 **Status:** outline only — review for structure before filling in.
 
 This document specifies the empirical procedure for comparing
 detection performance across WS Skim's detectors.  Companion to
-`detection_baseline.md` (vocabulary) and `detection_results.md`
+`msk144_detection_baseline.md` (vocabulary) and `msk144_detection_results.md`
 (run log).
 
 The protocol's goal is to produce **apples-to-apples numbers** that
@@ -151,7 +151,7 @@ Companion infrastructure (existing, reused):
   the batch comparison is settled; the streaming variant is allowed
   to perform slightly worse than its batch counterpart, but must
   stay close (e.g., within 1 dB on detection floor).  See
-  `detection_baseline.md` §6.5.
+  `msk144_detection_baseline.md` §6.5.
 - **2D local-max suppression for TFMF.**  Currently the matched-filter
   surface produces multiple candidates per real signal (mainlobe
   spilling across multiple cells in time and freq).  Zero-padding
@@ -172,4 +172,4 @@ Companion infrastructure (existing, reused):
 
 This doc is updated when the test methodology changes (new metric,
 changed tolerance, new detector under test).  Historical results in
-`detection_results.md` cite the protocol version that produced them.
+`msk144_detection_results.md` cite the protocol version that produced them.

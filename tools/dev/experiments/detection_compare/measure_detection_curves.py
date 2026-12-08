@@ -8,7 +8,7 @@ Detectors:
     tfmf_1block         — TFMF matched filter, single 8-sym sync sub-block
     tfmf_2block         — TFMF matched filter, two sub-blocks coherently summed
 
-Methodology (per docs/detection_test_protocol.md §4-§6):
+Methodology (per docs/msk144_detection_test_protocol.md §4-§6):
     1. Calibrate each detector's threshold on pure-noise IQ for a target FA rate
        (10 false alarms per 15-s period).
     2. For each SNR in the grid, generate N independent trials: one ping at the

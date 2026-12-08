@@ -58,5 +58,5 @@ In order of usefulness:
 `ALL.TXT` for the same period. Attaching `decodes.jsonl`, the matching log and
 the WSJT-X `ALL.TXT` for that window is enough to reproduce most "WSJT-X heard
 it, WS Skim did not" reports. The words used for detection performance
-(what dB and SNR mean here) are in [detection_baseline.md](detection_baseline.md), which is still an outline,
-and the test protocol is in [detection_test_protocol.md](detection_test_protocol.md).
+(what dB and SNR mean here) are in [msk144_detection_baseline.md](msk144_detection_baseline.md), which is still an outline,
+and the test protocol is in [msk144_detection_test_protocol.md](msk144_detection_test_protocol.md).
