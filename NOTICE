@@ -37,21 +37,21 @@ port of WSJT-X MSK144 routines:
   `chkcrc13a.f90`, `crc13.cpp`, and `packjt77.f90`. Its LDPC matrix comment
   says the table was "Translated directly from
   ldpc_128_90_reordered_parity.f90".
-- `ws_skim/sq_det.py` opens with "WSJT-X sq_det formula for MSK144,
+- `ws_skim/dsp/msk144_sq_det.py` opens with "WSJT-X sq_det formula for MSK144,
   ported from msk144spd.f90 lines 23-138."
 
 `msk144_decode.py` and `msk144_spd.py` now carry a derivation header
 crediting Jeff Millar, WA1HCO, and the WSJT Development Team / original
 authors, with a pointer to LICENSE and NOTICE.
-`sq_det.py` already carried "Copyright (C) 2026 Jeff Millar, WA1HCO" and
+`msk144_sq_det.py` already carried "Copyright (C) 2026 Jeff Millar, WA1HCO" and
 `SPDX-License-Identifier: GPL-3.0-or-later` together with the port statement.
 Those three Python ports are the decoder files this notice treats as
 verified WSJT-X ports.
 
-`docs/notes/2026-05-15_wsjtx_sq_det_port.md` says three `msk144spd.f90`
+`docs/notes/2026-05-15_wsjtx_msk144_sq_det_port.md` says three `msk144spd.f90`
 detection choices (rectangular window, max of the two tones, and the
 threshold) were brought into `ws_skim/processing.py` and
-`ws_skim/blocks/detector_block.py`. That note is a design write-up.
+`ws_skim/blocks/msk144_detector_block.py`. That note is a design write-up.
 Those Python files were not diffed against the Fortran for this notice.
 
 **Verified against upstream** WSJT-X `master` on 2026-11-10:
@@ -159,7 +159,7 @@ CS6. Page 1 is the running header "QEX September/October 2017", byline
 "Steven J. Franke, K9AN" and "Joseph H. Taylor, K1JT", title "The MSK144
 Protocol for Meteor-Scatter Communication". The extracted text has no
 copyright line, no license, and no redistribution grant.
-`docs/detection_baseline.md` cites the same article as "QEX 2017, Franke &
+`docs/msk144_detection_baseline.md` cites the same article as "QEX 2017, Franke &
 Taylor, *The MSK144 Protocol for Meteor-Scatter Communication*".
 
 Redistribution rights for this PDF are **unverified**. Nothing in the
@@ -253,7 +253,7 @@ GPL-3.0-or-later` (24 files), or a "Licensed under GPL-3.0-or-later" line
 The repository [LICENSE](LICENSE) is GPL-3.0, the version-3 text, with no
 project-level "or any later version" grant. Whether the per-file grants
 should stay "or later" is unresolved. That question is sharper for a file
-that is also a WSJT-X port (`sq_det.py`), because the WSJT-X README and
+that is also a WSJT-X port (`msk144_sq_det.py`), because the WSJT-X README and
 About dialog checked above name version 3 and do not say "or any later
 version".
 

@@ -50,7 +50,7 @@ Out of scope for v1
   consume a :class:`CoherentPair` and emit cleaned H + V.  v1 is mono (H only).
 - Exposing the blanker's display state (env / floor / blanked-sample log) to a
   DisplayBlock.  v1 surfaces only ``blanked_fraction`` in the output record's
-  metadata — enough for the #41c pct25-freeze gate the DetectorBlock will read.
+  metadata — enough for the #41c pct25-freeze gate the MSK144DetectorBlock will read.
 """
 
 from __future__ import annotations

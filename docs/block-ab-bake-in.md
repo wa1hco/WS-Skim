@@ -14,8 +14,8 @@ pipeline live for a few sessions to show it behaves in day-to-day use.
 
 1. Run WS Skim on 6 m MSK144 the way you normally do, during a session with
    pings (a shower or a good evening of random meteors).
-2. Each time the Fast Graph shows pings, or noise bursts, click the Fast
-   Graph waterfall. That saves the last 15 seconds as a capture (the status
+2. Each time the MSK144 Fast Graph shows pings, or noise bursts, click the
+   MSK144 Fast Graph waterfall. That saves the last 15 seconds as a capture (the status
    bar says "Capture saved"). Collect at least 20, including some with
    impulse noise and some with weak pings.
 3. Open **Diagnostics → Compare decoder pipelines on recordings…** and click

@@ -237,7 +237,7 @@ class Jt9Runner:
 
     def __init__(self, jt9_path: str | None = None, timeout_s: float = JT9_TIMEOUT_S):
         if jt9_path is None:
-            from .detection import find_jt9
+            from .msk144_detection import find_jt9
             jt9_path = find_jt9() or "jt9"
         self.jt9_path = jt9_path
         self.timeout_s = timeout_s

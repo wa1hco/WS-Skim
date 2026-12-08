@@ -243,7 +243,7 @@ def test_runner_handles_missing_binary(tmp_path):
 # ── real jt9 (skipped when the fork's jt9 and its tone tools are absent) ─
 
 def _find_fork_jt9() -> str | None:
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "q65code").is_file() \
                 and (Path(p).parent / "jt65code").is_file() and (Path(p).parent / "jt4code").is_file():

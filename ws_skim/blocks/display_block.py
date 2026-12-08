@@ -17,7 +17,7 @@
 See ``docs/block-stream-design.md`` §6 (Display row) and §9 #6 (display
 tick rate).  This is the v1 / "#10a" scope: the channel-metric heatmap
 plus the detection-marker overlay, fed by the new
-:class:`ChannelMetricRecord` stream from :class:`DetectorBlock` and the
+:class:`ChannelMetricRecord` stream from :class:`MSK144DetectorBlock` and the
 existing :class:`Event`-based ``DetectionEventStream``.
 
 Out of scope for v1 (deferred to follow-on tasks):

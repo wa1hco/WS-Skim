@@ -146,7 +146,7 @@ def setup_usrp_window(self, view_action):
 
 def on_usrp_gain_changed(self, value):
     from ..visualizer import _SETTINGS
-    from ...processing  import reset_detection_baseline
+    from ...processing  import reset_msk144_detection_baseline
     self._usrp_gain_db = float(value)
     if hasattr(self, '_usrp_gain_label'):
         self._usrp_gain_label.setText(f"{value:.0f} dB")
@@ -159,12 +159,12 @@ def on_usrp_gain_changed(self, value):
             log.warning('failed to set USRP RX gain on channel 0', exc_info=True)
     # A gain change shifts every channel's power; the percentile baseline
     # lags ~7 s and would false-trigger the sustained-signal lockout.
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def on_usrp_antenna_changed(self, text):
     from ..visualizer import _SETTINGS
-    from ...processing  import reset_detection_baseline
+    from ...processing  import reset_msk144_detection_baseline
     _SETTINGS.setValue('usrp_antenna', text)
     uc = getattr(self, 'usrp_client', None)
     if uc is not None and getattr(uc, '_usrp', None) is not None:
@@ -173,12 +173,12 @@ def on_usrp_antenna_changed(self, text):
             uc.antenna = text
         except Exception:
             log.warning('failed to set USRP RX antenna on channel 0', exc_info=True)
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def on_usrp_antenna_ch1_changed(self, text):
     from ..visualizer import _SETTINGS
-    from ...processing  import reset_detection_baseline
+    from ...processing  import reset_msk144_detection_baseline
     _SETTINGS.setValue('usrp_antenna_ch1', text)
     uc = getattr(self, 'usrp_client', None)
     if uc is not None and getattr(uc, '_usrp', None) is not None and getattr(uc, 'dual_channel', False):
@@ -186,12 +186,12 @@ def on_usrp_antenna_ch1_changed(self, text):
             uc._usrp.set_rx_antenna(text, 1)
         except Exception:
             log.warning('failed to set USRP RX antenna on channel 1', exc_info=True)
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def on_usrp_gain_ch1_changed(self, value):
     from ..visualizer import _SETTINGS
-    from ...processing  import reset_detection_baseline
+    from ...processing  import reset_msk144_detection_baseline
     self._usrp_gain_db_ch1 = float(value)
     if hasattr(self, '_usrp_gain_label_ch1'):
         self._usrp_gain_label_ch1.setText(f"{value:.0f} dB")
@@ -202,7 +202,7 @@ def on_usrp_gain_ch1_changed(self, value):
             uc._usrp.set_rx_gain(float(value), 1)
         except Exception:
             log.warning('failed to set USRP RX gain on channel 1', exc_info=True)
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def _update_usrp_window(self, sig_str, noise_str, rate_str, drops_str):

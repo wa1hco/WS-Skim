@@ -5,7 +5,7 @@ repository and name their source. Anything not recorded there is marked
 **unmeasured**.
 
 ## GPU acceleration
-- **What runs on it:** only the time-frequency matched-filter (TFMF) surface and its peak picking, which feed **View → Sync Detection** and **View → Sync Candidate Map**. Detection and decoding do not need the GPU.
+- **What runs on it:** only the time-frequency matched-filter (TFMF) surface and its peak picking, which feed **View → MSK144 Sync Detection** and **View → MSK144 Sync Candidate Map**. Detection and decoding do not need the GPU.
 - **Backend:** CuPy with CUDA (NVIDIA). The CuPy wheel bundles its own CUDA runtime.
 - **Detection and fallback:** at start-up WS Skim probes the GPU; if CuPy is missing or the GPU or driver is unusable, it logs the reason and uses the CPU (NumPy/SciPy) path. Nothing for you to set.
 - **Memory:** the GPU memory pool is capped at the smaller of half the card's memory and 4 GiB.
@@ -24,7 +24,7 @@ repository and name their source. Anything not recorded there is marked
 - **Section filtering:** on 40 recorded 40 m periods, jt9 sections per period fell from 11.7 to 4.9 and decodes rose from 1982 to 2129 (test.11 notes).
 
 ## Only when needed
-- Sync Detection and Sync Candidate Map compute only while one of those windows is visible. Before this, about 85% of CPU in a profile was spent there (commit db5131c).
+- MSK144 Sync Detection and MSK144 Sync Candidate Map compute only while one of those windows is visible. Before this, about 85% of CPU in a profile was spent there (commit db5131c).
 - Band Activity costs nothing while hidden or with Waterfall unticked.
 - The MSK144 channelizer does not run when MSK144 is off.
 - The Q65/JT65/JT4 history (11 minutes of IQ) exists only while one is ticked: 127 MB at 48 kHz, 253 MB at 96 kHz.

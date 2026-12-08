@@ -46,7 +46,7 @@ map144 reports two SNR estimates for each decoded ping:
     falls back to ``est_snr_db`` when jt9 reports no value.
 
 Both estimates read approximately **3–4 dB lower than WSJT-X** for the same
-ping.  Calibration (``snr_calibrate.py``) confirmed this is expected and
+ping.  Calibration (``msk144_snr_calibrate.py``) confirmed this is expected and
 correct: WSJT-X uses a coherent matched filter tuned to the exact MSK144
 symbol structure, which has an inherent ~3–4 dB processing gain over
 map144's non-coherent energy detector.  The IQ mix→decimate chain
@@ -154,7 +154,7 @@ def _configure_logging(level_name: str):
     logging.getLogger('flexclient').setLevel(level)
 
     # Redirect stdout (print statements) to the log file as well.
-    # Most diagnostic output in detection.py / processing.py uses print().
+    # Most diagnostic output in msk144_detection.py / processing.py uses print().
     sys.stdout = _TeeStream(sys.stdout, log_path)
 
     # Version banner first so every log file carries the version that
@@ -199,7 +199,7 @@ def main():
 
     _configure_logging(args.log_level)
 
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     jt9_path = find_jt9()
 
     from PyQt5 import QtCore, QtWidgets

@@ -51,7 +51,7 @@ _DOCS_DIR    = Path(__file__).resolve().parents[2] / "docs"
 _FIGURES_DIR = _DOCS_DIR / "figures"          # all PNG assets live here
 _FIGURES_DIR.mkdir(exist_ok=True)
 
-_PIPELINE_PNG = _FIGURES_DIR / "map144_pipeline.png"
+_PIPELINE_PNG = _FIGURES_DIR / "msk144_pipeline.png"
 
 _PIPELINE_DOT = """\
 digraph pipeline {
@@ -129,7 +129,7 @@ digraph pipeline {
 }
 """
 
-_SPD_DETAIL_PNG = _FIGURES_DIR / "map144_spd_detail.png"
+_SPD_DETAIL_PNG = _FIGURES_DIR / "msk144_spd_detail.png"
 
 _SPD_DETAIL_DOT = """\
 digraph spd_detail {
@@ -163,7 +163,7 @@ digraph spd_detail {
 
 def _make_pipeline_png():
     """Render _PIPELINE_DOT to _PIPELINE_PNG via the graphviz dot CLI."""
-    dot_path = _DOCS_DIR / "map144_pipeline.dot"
+    dot_path = _DOCS_DIR / "msk144_pipeline.dot"
     dot_path.write_text(_PIPELINE_DOT)
     result = subprocess.run(
         ["dot", "-Tpng", "-Gdpi=150", str(dot_path), "-o", str(_PIPELINE_PNG)],
@@ -177,7 +177,7 @@ def _make_pipeline_png():
 
 def _make_spd_detail_png():
     """Render _SPD_DETAIL_DOT to _SPD_DETAIL_PNG via the graphviz dot CLI."""
-    dot_path = _DOCS_DIR / "map144_spd_detail.dot"
+    dot_path = _DOCS_DIR / "msk144_spd_detail.dot"
     dot_path.write_text(_SPD_DETAIL_DOT)
     result = subprocess.run(
         ["dot", "-Tpng", "-Gdpi=150", str(dot_path), "-o", str(_SPD_DETAIL_PNG)],
@@ -1100,7 +1100,7 @@ def build():
              "failure mode — impulse noise → blanker; wideband → channelizer; "
              "false triggers → cluster gate; BPF eliminates detection failures; "
              "SPD decodes short pings at near-optimal sensitivity.",
-       png="map144_pipeline.png")
+       png="msk144_pipeline.png")
 
     stacked_image_slide(prs, "Real-Time Fast Graph (like WSJT-X)", [
         (0, "48 kHz IQ stream displayed as a scrolling waterfall"),
@@ -1467,7 +1467,7 @@ def build():
         "Block diagram: ADC → noise blanker → channelizer → detector → SPD/jt9",
         caption="IQ stream at 48 kHz → 48-channel polyphase filter bank → "
                 "per-channel squared-FFT detector → SPD decoder (jt9 fallback)",
-        png="map144_pipeline.png",
+        png="msk144_pipeline.png",
         notes="Key insight: the channelizer converts a wideband IQ stream into "
               "48 narrow-band channels, one per 1 kHz slot. "
               "After the coincidence gate, complex IQ is BPF-filtered and fed to "
@@ -1531,7 +1531,7 @@ def build():
         (1, "Hop:    216 samples = 18 ms  (quarter-frame)"),
         (1, "Purpose: find exact burst start after channelizer fires"),
         (1, "Quarter-frame step ensures burst onset is captured within ±9 ms"),
-        (0, "Layer 3 — Pre-burst SNR estimator  (detection.py)"),
+        (0, "Layer 3 — Pre-burst SNR estimator  (msk144_detection.py)"),
         (1, "Window: 1024 samples = 85 ms  (wider for frequency resolution)"),
         (1, "Hop:    512 samples = 42.7 ms  (50 % overlap)"),
         (1, "Purpose: noise floor estimate over 500–1500 ms pre-burst segment"),
@@ -1571,7 +1571,7 @@ def build():
         "SPD decoder block diagram",
         caption="Complex IQ → Audio BPF → Squared-spectrum detection → "
                 "Freq search → Sync correlation → Frame averaging → BP+LDPC decode",
-        png="map144_spd_detail.png",
+        png="msk144_spd_detail.png",
         notes="Each stage narrows the candidate set. "
               "The audio BPF (±1200 Hz) is the critical addition from the sensitivity investigation: "
               "it eliminates all detection failures at threshold SNR. "
@@ -2098,12 +2098,12 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
 
     content_slide(prs, "The Test Framework", [
         (0, "Required: reproducible sensitivity measurements at known SNR"),
-        (0, "decode_sensitivity.py — single-frame SNR sweep"),
+        (0, "msk144_decode_sensitivity.py — single-frame SNR sweep"),
         (1, "Generates synthetic MSK144 at 12 kHz complex baseband"),
         (1, "Adds AWGN at calibrated SNR levels (2500 Hz BW reference)"),
         (1, "Calls msk144decodeframe directly — no pipeline, no jt9 subprocess"),
         (1, "Measures 50% decode threshold across N trials per SNR level"),
-        (0, "gap3_diagnose.py — full SPD pipeline diagnostic"),
+        (0, "msk144_gap3_diagnose.py — full SPD pipeline diagnostic"),
         (1, "Runs the complete SPD path (detect → sync → frame avg → decode)"),
         (1, "Oracle modes: bypass detection, bypass sync to isolate each stage"),
         (1, "Reports det_miss / sync_miss / oracle_decode_miss per SNR level"),
@@ -2373,7 +2373,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
         subtitle="Real-world overnight comparison",
         audience="Technical / operators",
         notes="Run MAP144 and WSJT-X simultaneously overnight on the same band. "
-              "compare_decoders.py reads both logs in the morning and produces "
+              "compare_msk144_vs_wsjtx.py reads both logs in the morning and produces "
               "the comparison tables and plots.")
 
     content_slide(prs, "The Comparison Method", [
@@ -2385,13 +2385,13 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
         (1, "One JSON line per decode: message, SNR, frequency, timestamp, decoder used"),
         (0, "WSJT-X logs every decode to ALL.TXT"),
         (1, "Standard WSJT-X format: date/time, freq, SNR, dt, audio-Hz, message"),
-        (0, "compare_decoders.py reads both logs, matches on message + time (±1 s)"),
+        (0, "compare_msk144_vs_wsjtx.py reads both logs, matches on message + time (±1 s)"),
         (1, "Three categories: Both decoded  |  WSJT-X only  |  MAP144 only"),
         (0, "Deal with different multiple decodes per 15 second period"),
     ], notes="The independent radio paths are important — if they shared audio, "
              "any correlated noise would make the comparison misleading.")
 
-    content_slide(prs, "compare_decoders.py — Output", [
+    content_slide(prs, "compare_msk144_vs_wsjtx.py — Output", [
         (0, "Per-ping classification table"),
         (1, "Both decoded / WSJT-X only / MAP144 only — with timestamp and frequency"),
         (1, "WSJT-X-only misses tagged: NOT_DETECTED / NO_DECODE / PERIOD_SLIP"),
@@ -2417,7 +2417,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
 
     content_slide(prs, "Running the Morning Report", [
         (0, "After an overnight session:"),
-        (1, "python compare_decoders.py --date YYYYMMDD --plot detect.png"),
+        (1, "python compare_msk144_vs_wsjtx.py --date YYYYMMDD --plot detect.png"),
         (0, "Produces:"),
         (1, "Console table: Both / WSJT-X only / MAP144 only"),
         (1, "detect.png — detection-rate curve by WSJT-X SNR bin"),
@@ -2447,7 +2447,7 @@ def _nb_mix_fir_sp(b_rev, raw, mix_phase, mix_step, zi, y, new_zi, new_mix_phase
     content_slide(prs, "Measuring Frequency vs Time", [
         (0, "Standard MS decoders (WSJT-X, jt9) report one frequency per decode"),
         (1, "No information about how the frequency changes during the burst"),
-        (0, "MAP144 tool:  tools/dev/measure_ping_freq_vs_time.py"),
+        (0, "MAP144 tool:  tools/dev/msk144_measure_ping_freq_vs_time.py"),
         (1, "For each WSJT-X-saved WAV in a session corpus:"),
         (2, "Bandpass 600-2400 Hz — covers both MSK144 tones at 1000 and 2000 Hz"),
         (2, "Square the signal — tone pair becomes CW lines at 2000 Hz and 4000 Hz"),

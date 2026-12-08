@@ -315,7 +315,7 @@ def _run_wav_comparison(wav_path: str, run_start: datetime | None,
     placements = manifest.get("placements", [])
 
     # Read decode log and launch log, filtered to entries since run_start
-    from ...decode.detection import production_output_dir
+    from ...decode.msk144_detection import production_output_dir
     detections_dir = production_output_dir()
 
     def _read_jsonl(path):

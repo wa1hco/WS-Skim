@@ -45,7 +45,7 @@ the polarization measurement.
 Detection events
 ----------------
 The Combiner does **not** consume DetectionEventStreams.  Each
-polarization's :class:`DetectorBlock` emits to its own event stream;
+polarization's :class:`MSK144DetectorBlock` emits to its own event stream;
 the downstream :class:`DecoderBlock` reads both and de-duplicates.
 This keeps the Combiner's job to one thing — combine IQ — and lets
 each Detector run independently per §6.1 ("a signal that is strong

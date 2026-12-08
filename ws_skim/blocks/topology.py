@@ -11,7 +11,7 @@ One place decides *which* Block graph runs and wires it:
     run since the Option 2 cut-over, bit-for-bit the same wiring.
 
 ``gpu_tfmf`` (opt-in, needs a GPU)
-    ``cpu_parity`` **plus** a ``TFMFDetectorBlock`` on the cleaned IQ whose
+    ``cpu_parity`` **plus** a ``MSK144TFMFDetectorBlock`` on the cleaned IQ whose
     per-period ``tfmf_candidate`` events go to a shadow JSONL log.  The
     CPU chain still drives decodes: dropping the channelizer + sq_det in
     favour of TFMF-driven decodes waits for the R4.4 GPU-vs-CPU parity
@@ -93,7 +93,7 @@ def build_graph(rt, spec: GraphSpec):
     from . import (
         ChannelizerBlock, ChannelizerBlockConfig,
         DecoderBlock, DecoderBlockConfig,
-        DetectorBlock, DetectorBlockConfig,
+        MSK144DetectorBlock, MSK144DetectorBlockConfig,
         JsonlSink, JsonlSinkConfig,
         NoiseBlankerBlock, NoiseBlankerBlockConfig,
         Stream, TeeBlock, TeeBlockConfig,
@@ -119,7 +119,7 @@ def build_graph(rt, spec: GraphSpec):
         sample_rate_in_hz=sr, channel_offset_hz=spec.channel_offset_hz,
         get_timeout_s=0.05,
     ))
-    det = rt.add(DetectorBlock("det"), DetectorBlockConfig(
+    det = rt.add(MSK144DetectorBlock("det"), MSK144DetectorBlockConfig(
         input_port_name="channels", detection_port_name="detections",
         channel_offset_hz=spec.channel_offset_hz, get_timeout_s=0.05,
     ))
@@ -167,8 +167,8 @@ def build_graph(rt, spec: GraphSpec):
         rt.connect(iq_tee, "to_hist", hist, "iq", **iq_kw)
 
     if gpu:
-        from .tfmf_detector_block import TFMFDetectorBlock, TFMFDetectorBlockConfig
-        tfmf = rt.add(TFMFDetectorBlock("tfmf"), TFMFDetectorBlockConfig(
+        from .msk144_tfmf_detector_block import MSK144TFMFDetectorBlock, MSK144TFMFDetectorBlockConfig
+        tfmf = rt.add(MSK144TFMFDetectorBlock("tfmf"), MSK144TFMFDetectorBlockConfig(
             input_port_name="iq", candidate_port_name="candidates",
             period_secs=15.0, get_timeout_s=0.05,
         ))

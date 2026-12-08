@@ -37,10 +37,10 @@
             ]
         },
         {
-            "name": "Python Debugger: decode_sensitivity SPD",
+            "name": "Python Debugger: msk144_decode_sensitivity SPD",
             "type": "debugpy",
             "request": "launch",
-            "program": "${workspaceFolder}/decode_sensitivity.py",
+            "program": "${workspaceFolder}/msk144_decode_sensitivity.py",
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "python": "${workspaceFolder}/.venv/bin/python",

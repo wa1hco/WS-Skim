@@ -254,7 +254,7 @@ def _gui() -> int:
     ask.addButton(QtWidgets.QMessageBox.Cancel)
     ask.exec_()
     if ask.clickedButton() is live_btn:
-        from ws_skim.decode.detection import production_output_dir
+        from ws_skim.decode.msk144_detection import production_output_dir
         text = format_live(summarise_live(production_output_dir() / "launches.jsonl"))
         box = QtWidgets.QMessageBox()
         box.setWindowTitle("WS Skim A/B test — live sessions")
@@ -298,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.live:
             path = Path(args.live)
         else:
-            from ws_skim.decode.detection import production_output_dir
+            from ws_skim.decode.msk144_detection import production_output_dir
             path = production_output_dir() / "launches.jsonl"
         print(format_live(summarise_live(path)))
         return 0

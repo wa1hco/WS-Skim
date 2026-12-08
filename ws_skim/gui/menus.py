@@ -103,10 +103,10 @@ def build_menus(self):
     from .update_ui import setup_update_check
     setup_update_check(self, help_menu)
 
-    fg_action          = QtWidgets.QAction("Fast Graph",          self)
-    det_action         = QtWidgets.QAction("Tone Detection SNR",   self)
-    sync_det_action    = QtWidgets.QAction("Sync Detection",       self)
-    cand_map_action    = QtWidgets.QAction("Sync Candidate Map",   self)
+    fg_action          = QtWidgets.QAction("MSK144 Fast Graph",          self)
+    det_action         = QtWidgets.QAction("MSK144 Tone Detection SNR",   self)
+    sync_det_action    = QtWidgets.QAction("MSK144 Sync Detection",       self)
+    cand_map_action    = QtWidgets.QAction("MSK144 Sync Candidate Map",   self)
     iq_nb_action       = QtWidgets.QAction("Noise Blanker",  self)
     reporting_action   = QtWidgets.QAction("Reporting",            self)
     trx_action         = QtWidgets.QAction("Transceiver and WSJT-X", self)
@@ -135,7 +135,7 @@ def build_menus(self):
     # once).  Making it checkable would mean "checked = window open"
     # but with N windows that semantic doesn't fit; non-checkable keeps
     # the menu honest.
-    analysis_action    = QtWidgets.QAction("Open Analysis Window…", self)
+    analysis_action    = QtWidgets.QAction("MSK144 Analysis Window…", self)
     view_menu.addAction(analysis_action)
 
     # ── Diagnostics menu ──────────────────────────────────────────────────────
@@ -144,7 +144,7 @@ def build_menus(self):
     # diagnostic mode on between sessions would confuse the live operator.
     diagnostics_menu = menu_bar.addMenu("&Diagnostics")
     self.show_raw_power_action = QtWidgets.QAction(
-        "Show raw power (bypass pct25 normalisation)", self)
+        "Show raw MSK144 detection power (bypass pct25 normalisation)", self)
     self.show_raw_power_action.setCheckable(True)
     self.show_raw_power_action.setChecked(False)
     self.show_raw_power_action.setToolTip(

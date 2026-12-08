@@ -118,7 +118,7 @@ def _restore_decode_history(self, n: int = 200) -> None:
     import json
     import re
     from datetime import datetime, timezone
-    from ..decode.detection import production_output_dir
+    from ..decode.msk144_detection import production_output_dir
 
     log_path = production_output_dir() / 'decodes.jsonl'
     if not log_path.exists():
@@ -172,7 +172,7 @@ def _restore_decode_history(self, n: int = 200) -> None:
         epoch = ts_dt.timestamp()
 
         # Reconstruct the saved-burst WAV path so the right-click menu
-        # works on restored entries.  Path template matches detection.py:
+        # works on restored entries.  Path template matches msk144_detection.py:
         #   YYYYMMDD_HHMMSSZ_<rf_int>kHz_<msg_safe>.wav
         wav = None
         if mode == 'MSK144':

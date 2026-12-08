@@ -98,7 +98,7 @@ def test_hook_dispatches_a_due_period_and_records_candidates():
 
 def _find_fork_jt9():
     from pathlib import Path
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "q65code").is_file():
             return p

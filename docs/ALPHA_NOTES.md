@@ -32,7 +32,7 @@ on Windows needs the separate kit in
 In order of usefulness:
 1. **Missed MSK144 pings.** A station WSJT-X decoded from the same audio that
    WS Skim did not. Give the time (UTC), the callsign and, if you have it,
-   WSJT-X's SNR and DT. Save the Fast Graph capture (click the Fast Graph; the
+   WSJT-X's SNR and DT. Save the MSK144 Fast Graph capture (click the MSK144 Fast Graph; the
    status bar says "Capture saved"), or note the marker's time.
 2. **False decodes.** Anything in the Roster or Band Activity that looks like
    garbage. FT8 and FT4 false decodes are filtered and counted in the status
@@ -53,10 +53,10 @@ In order of usefulness:
   decodes and dropped audio while MSK144 runs alongside FT8/FT4.
 
 ## Comparing against WSJT-X
-`tools/dev/compare_decoders.py` (a developer tool, see
+`tools/dev/compare_msk144_vs_wsjtx.py` (a developer tool, see
 [dev/linux.md](dev/linux.md)) lines up WS Skim's decodes with WSJT-X's
 `ALL.TXT` for the same period. Attaching `decodes.jsonl`, the matching log and
 the WSJT-X `ALL.TXT` for that window is enough to reproduce most "WSJT-X heard
 it, WS Skim did not" reports. The words used for detection performance
-(what dB and SNR mean here) are in [detection_baseline.md](detection_baseline.md), which is still an outline,
-and the test protocol is in [detection_test_protocol.md](detection_test_protocol.md).
+(what dB and SNR mean here) are in [msk144_detection_baseline.md](msk144_detection_baseline.md), which is still an outline,
+and the test protocol is in [msk144_detection_test_protocol.md](msk144_detection_test_protocol.md).

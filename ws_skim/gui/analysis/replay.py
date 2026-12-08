@@ -351,7 +351,7 @@ class AnalysisEngine(Engine):
                                  if _AUDIO_F_MIN_HZ <= c.freq_hz <= _AUDIO_F_MAX_HZ]
 
         # ── sq_det squared-signal spectrogram (canonical msk144spd view) ──
-        # For audio-burst sources (12 kHz mono saved by detection.py), feed
+        # For audio-burst sources (12 kHz mono saved by msk144_detection.py), feed
         # the NATIVE 12 kHz real audio — that's the exact input contract
         # msk144spd.f90 was written for (analytic-at-audio-carrier, 12 kHz
         # sample rate, fc=1500 Hz audio carrier so squared lines fall at
@@ -452,7 +452,7 @@ class AnalysisEngine(Engine):
             t_s       : as passed
             radio_khz : USB dial frequency in kHz
         """
-        from ...decode.detection import extract_and_decode
+        from ...decode.msk144_detection import extract_and_decode
         from datetime import datetime, timezone
         import queue as _queue
 

@@ -47,8 +47,8 @@ ML / clustering / classifier items added as #29–#39).
    `JsonlSink` (commit `59478d5`); `FlexSource` wrapping
    `flexclient.FlexDAXIQ` (commit `4198a41`)
 8. ✅ `ChannelizerBlock` wrapping `apply_channelizer` (commit `21ebca1`)
-9. **DetectorBlock + Combiner**
-   - 9a. ✅ DetectorBlock — sync correlator + squared-FFT detector + cluster
+9. **MSK144DetectorBlock + Combiner**
+   - 9a. ✅ MSK144DetectorBlock — sync correlator + squared-FFT detector + cluster
      gate; all four CLAUDE.md detection invariants tested (commit `c4db7cd`)
    - 9b. ✅ CombinerBlock — dual-pol merge at `ChannelStream` granularity
      (`H·cosθ + V·exp(jΔφ)·sinθ` per §6.1; static θ/Δφ from config; per-
@@ -60,7 +60,7 @@ ML / clustering / classifier items added as #29–#39).
     - 10a. ✅ v1 scope: heatmap + marker overlay. `ChannelMetricRecord`
       stream landed in [types.py](../ws_skim/blocks/types.py); new
       `metrics` output port on
-      [detector_block.py](../ws_skim/blocks/detector_block.py);
+      [msk144_detector_block.py](../ws_skim/blocks/msk144_detector_block.py);
       [display_block.py](../ws_skim/blocks/display_block.py) owns
       `_ch_snr_history` + markers + scrolling state. Boundary detection
       mirrors legacy bit-for-bit (UTC-grid period via wall clock,
@@ -68,7 +68,7 @@ ML / clustering / classifier items added as #29–#39).
     - 10b. ✅ IQ waterfall — `_sbuf` accumulator + Hanning FFT writes
       `spec_staging` / `spectrogram_data` matching legacy semantics;
       commit `5eb4775`.  Squared-domain spectrogram remains for follow-up
-      (needs DetectorBlock to expose squared-FFT power as a separate
+      (needs MSK144DetectorBlock to expose squared-FFT power as a separate
       stream).
     - 10c. ✅ Decode panel — DecodeEventStream → rolling
       `decode_panel_entries` list with same fields the legacy
@@ -88,14 +88,14 @@ ML / clustering / classifier items added as #29–#39).
     cut-over commit lands.  All green as of 2026-05-09.
 
     - **Stage 1** (`commit 4a1b698`,
-      [tests/test_block_pipeline_e2e.py](../tests/test_block_pipeline_e2e.py)):
+      [tests/test_msk144_block_pipeline_e2e.py](../tests/test_msk144_block_pipeline_e2e.py)):
       synthetic MSK144 IQ → full Block graph (Source ▶ Tee ▶ Channelizer
       ▶ Detector ▶ Decoder ▶ Reporter+JsonlSink) → decoded "CQ K1JT FN20"
       via SPD.  Introduces TeeBlock (1-to-N fan-out primitive); fixes
       sample-rate-conversion bug in DecoderBlock (events at 12 kHz →
       IQ ring at 48 kHz; production-blocking).
     - **Stage 2** (`commit a5c23eb`,
-      [tests/test_block_pipeline_replay.py](../tests/test_block_pipeline_replay.py)):
+      [tests/test_msk144_block_pipeline_replay.py](../tests/test_msk144_block_pipeline_replay.py)):
       same IQ → both pipelines decode the same (msg-token, freq ±1 kHz)
       pair.  Result: shared = ['CQ', 'FN20', 'K1JT'] @ 50265 kHz.
     - **Stage 3a** sensitivity smoke (2 seeds × 1 SNR): Block ≥ legacy.
@@ -105,7 +105,7 @@ ML / clustering / classifier items added as #29–#39).
     - **Stage 3c** drift injection: pipeline decodes under 1000 ppm
       injected drift.  Confirms sample-counter ring is drift-immune.
     - All Stage 3 in `commit a7d5a21`,
-      [tests/test_block_pipeline_stage3.py](../tests/test_block_pipeline_stage3.py).
+      [tests/test_msk144_block_pipeline_stage3.py](../tests/test_msk144_block_pipeline_stage3.py).
 
 ## ✅/⬜ Cut-over commits
 
@@ -120,15 +120,15 @@ ML / clustering / classifier items added as #29–#39).
        shadow JSONL to `MSK144/detections/blocks/decode_events.jsonl` for
        offline A/B.  Default off = zero behaviour change.  Lands in
        commit `294169f`; 6 new tests in
-       [tests/test_engine_block_shadow.py](../tests/test_engine_block_shadow.py).
+       [tests/test_msk144_engine_block_shadow.py](../tests/test_msk144_engine_block_shadow.py).
        **Live bake-in pending** before option 2 lands.
     2. ✅ **Replace detect+decode only** — LANDED (`28b6ed0`). With the flag
        on, the legacy hop loop computes the GUI sq/sync displays but SKIPS
        detect+decode ([processing.py:1600-1610](../ws_skim/processing.py#L1600-L1610));
-       the Block runtime's DetectorBlock + DecoderBlock own those, and
+       the Block runtime's MSK144DetectorBlock + DecoderBlock own those, and
        `_EngineBridgeSink` ([engine.py:86](../ws_skim/engine.py#L86)) forwards
        block decodes into `engine._decode_queue` in the legacy shape so the GUI /
-       reporter are unchanged. e2e gate: `tests/test_engine_block_primary.py`.
+       reporter are unchanged. e2e gate: `tests/test_msk144_engine_block_primary.py`.
        **Still default-off + live-bake-in pending** before flipping the default
        (operator-gated; needs an A/B block-vs-legacy decode-count run). Legacy
        noise blanker + spectrogram still run inline under the flag.
@@ -150,7 +150,7 @@ ML / clustering / classifier items added as #29–#39).
          block graph had no blanker, so block-primary was detecting/decoding on
          un-blanked IQ (sensitivity / false-trigger regression vs legacy in
          impulsive noise). Now cleaned IQ drives both detection and the decode
-         ring, matching legacy. `test_engine_block_primary` still decodes through.
+         ring, matching legacy. `test_msk144_engine_block_primary` still decodes through.
        - ✅ **SpectrogramBlock** (2026-11-24) — no new block: `DisplayBlock` is
          the spectrogram block. Legacy display stage + `DisplayBlock` share one
          kernel (`ws_skim/dsp/waterfall.py`); fixed DisplayBlock's mean-vs-RMS window
@@ -183,9 +183,9 @@ Paths/names after the rename: `ws_skim/` → `ws_skim/`; the flag is
 | IQ ring + time-domain traces | legacy | legacy (ring still feeds TFMF + FT8) |
 | Channelizer | legacy | legacy (sq/sync GUI heatmaps) **and** `ChannelizerBlock` |
 | sq/sync metrics + heatmap history | legacy hop loop | legacy hop loop (display only; skip gate at the cluster/launch step) |
-| Detect + cluster gate + decode launch | legacy hop loop | `DetectorBlock` → `DecoderBlock` → `_EngineBridgeSink` |
+| Detect + cluster gate + decode launch | legacy hop loop | `MSK144DetectorBlock` → `DecoderBlock` → `_EngineBridgeSink` |
 | Waterfall / spectrogram / realtime / Band Activity tap | legacy section 4 | legacy section 4 (`DisplayBlock` #10b exists but is not wired) |
-| TFMF display surface | legacy period worker | legacy period worker (`TFMFDetectorBlock` R4.1 exists, not wired) |
+| TFMF display surface | legacy period worker | legacy period worker (`MSK144TFMFDetectorBlock` R4.1 exists, not wired) |
 | FT8 / FT4 | `ft8_engine.maybe_dispatch_period` off the IQ ring | same — **but the block runtime still runs an MSK144 graph in FT8/FT4 mode** (waste; fixed by R4.2 topology `none`) |
 | Sources | every source (Flex, USRP, SDRplay/SDRconnect, RTL, Airspy, SDRangel, WAV) calls `Engine.process_iq_data` | same; the block graph is fed by `_block_pump_iq` (no Source block in production; `FlexSource`/`WavSource` blocks are test-only) |
 | Dual-pol / two-tuner (N,2) | legacy H+V throughout | block graph is **mono (H only)**; V is legacy-only |
@@ -274,7 +274,7 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
    - Blank stage: `blanker`, `_nb_*`, `_skip_pct25_update_*`.
    - Ring stage: `_iq_ring`, `_iq_ring_pos`, `_iq_abs_sample`, `_td_mag_*`.
    - Channelize stage: `_ch_state*`, `_ch_taps`, `_ch_buf*`, `_sync_buf*`, `_wsjtx_exports` tap.
-   - Detect stage (→ `DetectorBlock` after default flip): `_ch_snr_*`, `_pct25*`,
+   - Detect stage (→ `MSK144DetectorBlock` after default flip): `_ch_snr_*`, `_pct25*`,
      `_detect_cooldowns`, `_recent_launch_log`, `_jt9_*`, `_sq_det_*`.
    - Display stage (→ `DisplayBlock`): `_sbuf*`, `spec_staging*`,
      `spectrogram_data*`, `realtime_data*`, `_prev_*_idx`, `spec_boundary`, `_realtime_*`.
@@ -398,25 +398,25 @@ stage state are unchanged and still wait for the block-pipeline default flip.
   (`tests/test_process_iq_parity.py`). Stages still keep their state on the
   Engine; moving each into its block is the Engine split plan.
 - R4. 🔄 **TFMF as a block — block-only, never on the legacy path.**
-  - R4.1 ✅ **`TFMFDetectorBlock`** (commit `3459194`): consumes wideband IQ
+  - R4.1 ✅ **`MSK144TFMFDetectorBlock`** (commit `3459194`): consumes wideband IQ
     Records, accumulates one period, runs `_build_tfmf_display_surface`
     (GPU/CPU), emits `tfmf_candidate` Events with §3.5 period-anchored
     dual-clock stamps. 4 unit tests (compute stubbed). Not yet wired into a
     graph.
   - R4.2 ✅ (2026-11-24) `ws_skim/blocks/topology.py`: `cpu_parity` default;
-    `gpu_tfmf` = CPU decode chain + TFMFDetectorBlock shadow candidates
+    `gpu_tfmf` = CPU decode chain + MSK144TFMFDetectorBlock shadow candidates
     (`blocks/tfmf_candidates.jsonl`), opt-in only; `none` for FT8/FT4. Dropping
     the channelizer for TFMF-driven decodes waits for R4.4 numbers on a GPU
     box + live A/B. Original spec: **Graph-builder `(mode, gpu)` topology switch.** Capability probe →
     topology: CPU-parity graph = `Channelizer → Detector(sq+sync)`; GPU-beat
-    graph = `TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
-    linear, no intermod, per `tools/dev/experiments/gpu_tfmf/README.md`). Wire R4.1's
+    graph = `MSK144TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
+    linear, no intermod, per `tools/dev/experiments/msk144_gpu_tfmf/README.md`). Wire R4.1's
     block into the graph here.
   - R4.3 ⬜ **Device-residency.** Keep IQ on the GPU across GPU blocks;
     host↔device transfer only at ingress (upload IQ) / egress (download the
     small candidate set).
   - R4.4 ✅ (2026-11-24) **GPU-vs-CPU parity gate** — first-class shadow test
-    (`tests/test_tfmf_gpu_cpu_parity.py`; skipped without CuPy, comparator
+    (`tests/test_msk144_tfmf_gpu_cpu_parity.py`; skipped without CuPy, comparator
     proven CPU-vs-CPU). Run it on the GPU desktop before using `gpu_tfmf`.
   - **Forward intent (beat-WSJTX phase):** TFMF/GPU eventually owns *frame
     selection* — finding the frames worth coherent integration, and finding
@@ -464,7 +464,7 @@ stage state are unchanged and still wait for the block-pipeline default flip.
     array), click-to-inspect on any trigger
 22. ⬜ Display Plot **C** — coherent-gain ladder (multi-frame integration
     heatmap rows); after `#20` lands
-23. ⬜ Extend `run_ramp_tests.py` to pool decode rates across many noise
+23. ⬜ Extend `run_msk144_ramp_tests.py` to pool decode rates across many noise
     seeds in one invocation (statistically meaningful S-curves)
 
 ## ⬜ Infrastructure
@@ -475,11 +475,11 @@ stage state are unchanged and still wait for the block-pipeline default flip.
 
 ## 🔄 Offline analysis & metadata enrichment
 
-25. 🔄 Signal-category classifier in `compare_decoders.py` (TRUE_PING /
+25. 🔄 Signal-category classifier in `compare_msk144_vs_wsjtx.py` (TRUE_PING /
     WEAK_FADING / STRONG_LOCAL / MIXED). Groundwork landed via
-    `analyze_launches.py` (commit `44ccc25`):
+    `msk144_analyze_launches.py` (commit `44ccc25`):
     `WIDEBAND_BURST / STATIONARY_SPUR / SUSTAINED / ISOLATED` rules
-    characterise the 99 % no-decode population. `compare_decoders`
+    characterise the 99 % no-decode population. `compare_msk144_vs_wsjtx`
     integration still pending. See `project_signal_categories` and
     `project_launch_pattern_findings` memories.
 
@@ -629,7 +629,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
       (replaces today's per-channel `pct25`).
     - Decode — `background_db(ch)` for the WSJT-style SNR reported in
       decode events. Replaces
-      [`_estimate_snr_db`](../ws_skim/decode/detection.py)'s private
+      [`_estimate_snr_db`](../ws_skim/decode/msk144_detection.py)'s private
       median-of-out-of-band-bins computation.
     - DisplayBlock (`#10`) — heatmap normalisation
       (SNR-above-background instead of raw squared-FFT power).
@@ -689,7 +689,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
                 another launch
     ```
 
-    Requires `compare_decoders.py` linkage to mark each launch with its
+    Requires `compare_msk144_vs_wsjtx.py` linkage to mark each launch with its
     QSO outcome.
 
 40. ⬜ **Polyphase channelizer prototype FIR stopband ripple** —
@@ -754,7 +754,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
       history so detection thresholding stays current; only the
       *update* is gated).  Same gate plumbed through
       `_compute_sync_metric_db` for the sync-correlator path.  4
-      regression tests in `tests/test_pct25_blanker_gate.py` cover:
+      regression tests in `tests/test_msk144_pct25_blanker_gate.py` cover:
       clean chunks grow history, blanker-firing chunks freeze it,
       LinradBlanker on quiet noise doesn't false-trigger the gate,
       and the same flag propagates to the sync-correlator history.

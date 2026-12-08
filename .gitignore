@@ -127,8 +127,8 @@ fortran_bp_test/mf_test
 !docs/figures/map144_flex_radio.png
 !docs/figures/map144_iq_noise_blanker.png
 !docs/figures/map144_main.png
-!docs/figures/map144_pipeline.png
-!docs/figures/map144_spd_detail.png
+!docs/figures/msk144_pipeline.png
+!docs/figures/msk144_spd_detail.png
 !docs/figures/map144_usrp_b210.png
 !docs/figures/rise_time_compare.png
 

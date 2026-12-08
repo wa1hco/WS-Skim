@@ -74,7 +74,7 @@ class AnalysisWindow(_LayoutMixin, _RenderMixin, _DecodeMixin, QtWidgets.QWidget
         self._drain_timer   = None   # polls _engine._decode_queue after replay
         self._n_pending     = 0      # jt9 threads still outstanding
 
-        self.setWindowTitle(f"Analysis — {self._wav_path.name}")
+        self.setWindowTitle(f"MSK144 Analysis — {self._wav_path.name}")
         self.setMinimumSize(900, 800)
 
         self._build_ui()

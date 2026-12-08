@@ -70,13 +70,13 @@ CREATE TABLE IF NOT EXISTS signals (
     det_source              TEXT,
     theta_deg               REAL,
 
-    -- Ping duration (from measure_ping_length.py)
+    -- Ping duration (from msk144_measure_ping_length.py)
     bb_longest_ms           REAL,
     ab_longest_ms           REAL,
     bb_total_ms             REAL,
     ab_total_ms             REAL,
 
-    -- Carrier frequency & drift (from measure_burst_freq_track.py)
+    -- Carrier frequency & drift (from msk144_measure_burst_freq_track.py)
     f0_hz                   REAL,
     peak_to_noise           REAL,
     peak_width_hz           REAL,
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS signals (
     drift_resid_hz          REAL,
     n_frames_used           INTEGER,
 
-    -- Frequency stability (from measure_ping_freq_vs_time.py)
+    -- Frequency stability (from msk144_measure_ping_freq_vs_time.py)
     f_std_hz                REAL,
     f_range_hz              REAL,
     af_corr                 REAL,

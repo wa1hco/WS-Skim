@@ -317,7 +317,7 @@ if (-not $SkipUhd) {
 
 # -- 6. Verify jt9 discovery --------------------------------------------
 Write-Host "Verifying jt9 discovery ..." -ForegroundColor Cyan
-$jt9Path = & $VenvPython -c "from ws_skim.decode.detection import find_jt9; p = find_jt9(); print(p if p else '')"
+$jt9Path = & $VenvPython -c "from ws_skim.decode.msk144_detection import find_jt9; p = find_jt9(); print(p if p else '')"
 if (-not $jt9Path) {
     Write-Host "WARNING: jt9 not found." -ForegroundColor Yellow
     Write-Host "  Install WSJT-X from https://wsjt.sourceforge.io/ (provides jt9.exe)," -ForegroundColor Yellow

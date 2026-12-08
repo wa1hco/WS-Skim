@@ -53,7 +53,7 @@ from signal_db import (
     open_db, get_signal, search, search_summary,
     column_values, set_tag, set_reviewed,
 )
-from long_ping_gallery import (
+from msk144_long_ping_gallery import (
     load_wav, stft_power,
     FC_JT9, FS, SAVE_DIR,
     maidenhead_to_latlon, great_circle_km,
@@ -200,7 +200,7 @@ class SpectrogramTab(QWidget):
 
         # S shape: stft_power returns (n_times, n_freqs)
         # pcolormesh(t, f, Z) expects Z.shape == (len(f), len(t))
-        # Convert to dB; use median-anchored range matching long_ping_gallery
+        # Convert to dB; use median-anchored range matching msk144_long_ping_gallery
         S_crop = 10.0 * np.log10(S[np.ix_(t_mask, f_mask)].T + 1e-12)
         med  = float(np.median(S_crop))
         vmin = med - 8.0    # NOISE_HEADROOM
@@ -250,7 +250,7 @@ class IntegrationWorker(QThread):
             _freq_search_avg, _sync_phase_features,
             NSPM, FS as SPD_FS, SYNC_THRESHOLD,
         )
-        from long_ping_gallery import to_baseband as _to_bb
+        from msk144_long_ping_gallery import to_baseband as _to_bb
         sig      = self._sig
         wav_path = sig.get("wav_path")
         audio_hz = sig.get("audio_hz") or FC_JT9
@@ -372,7 +372,7 @@ class IntegrationTab(QWidget):
 
 class _SqDetWorker(QThread):
     """Compute WSJT-X squared-spectrum + normalised metric using the exact
-    sq_det.py algorithm: complex analytic squaring, NFFT=864, rectangular
+    msk144_sq_det.py algorithm: complex analytic squaring, NFFT=864, rectangular
     window, 18 ms stride, p25 noise normalisation.  One batched FFT pass."""
     done   = pyqtSignal(dict)
     failed = pyqtSignal(str)
@@ -383,7 +383,7 @@ class _SqDetWorker(QThread):
 
     def run(self):
         from scipy.signal import hilbert as _hilbert
-        from ws_skim.dsp.sq_det import (
+        from ws_skim.dsp.msk144_sq_det import (
             NSPM, FS, DF, PCT_FOR_XMED, DETECT_THRESHOLD_NORM_LIN,
             DETECT_THRESHOLD_DETMET2_LIN,
         )
@@ -413,7 +413,7 @@ class _SqDetWorker(QThread):
             fq         = freqs_full[:NSPM // 2 + 1].astype(np.float32)  # 0 … ~6 kHz
             t_centers  = ((np.arange(n_steps) * STRIDE + NSPM / 2.0) / FS).astype(np.float32)
 
-            # ── detection metrics (matches sq_det.py exactly) ─────────────────
+            # ── detection metrics (matches msk144_sq_det.py exactly) ─────────────────
             nfhi = 2.0 * (audio_hz + 500.0)
             nflo = 2.0 * (audio_hz - 500.0)
             i_hi = int(np.argmin(np.abs(freqs_full - nfhi)))
@@ -504,7 +504,7 @@ class SqDetTab(QWidget):
         self._render(data, sig)
 
     def _render(self, data: dict, sig: dict) -> None:
-        from ws_skim.dsp.sq_det import DETECT_THRESHOLD_NORM_LIN, DETECT_THRESHOLD_DETMET2_LIN
+        from ws_skim.dsp.msk144_sq_det import DETECT_THRESHOLD_NORM_LIN, DETECT_THRESHOLD_DETMET2_LIN
 
         fig = self._canvas.figure
         fig.clear()

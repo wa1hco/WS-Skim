@@ -50,7 +50,7 @@
       "Bash(python -m pytest:*)",
       "Bash(python3 -m pytest:*)",
       "Bash(pytest:*)",
-      "Bash(python tests/headless_replay.py:*)",
+      "Bash(python tests/msk144_headless_replay.py:*)",
       "Bash(python tools/:*)",
       "Bash(python3 tools/:*)",
       "Bash(python tests/:*)",

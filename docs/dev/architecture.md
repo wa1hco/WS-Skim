@@ -45,7 +45,7 @@ radio thread loop  (runtime.py)  ->  process_iq_data  (processing.py)
   so the two search adjacent dial ranges (50.239-50.272 and 50.273-50.307)
   without overlap. 2 m has one slice.
 - **GPU.** Only the time-frequency matched filter for MSK144 can use
-  CuPy/CUDA (`gpu_tfmf/`), with a CPU fallback and a parity test. See
+  CuPy/CUDA (`msk144_tfmf/`), with a CPU fallback and a parity test. See
   [PERFORMANCE.md](../PERFORMANCE.md).
 - **Engine and window.** `engine.py` is the Qt-free DSP base class.
   `gui/visualizer.py` defines the main window as a subclass of the Engine
@@ -58,12 +58,12 @@ radio thread loop  (runtime.py)  ->  process_iq_data  (processing.py)
 `ws_skim/` is grouped by responsibility. App infrastructure and the
 pipeline core stay at the top. The six groups from the plan are
 `sources/`, `dsp/`, `decode/`, `wsjtx/`, `output/` and `gui/`. Packages that
-were already separate stayed where they were: `blocks/`, `gpu_tfmf/`,
+were already separate stayed where they were: `blocks/`, `msk144_tfmf/`,
 `roster/`, `needed/` and `router/`.
 
 The installers and launchers still use `ws_skim.py`, `router_app.py`,
 `ws_skim.buildinfo`, `ws_skim.app_identity`, and `find_jt9` in
-`ws_skim.decode.detection` (called from `scripts/install.sh`).
+`ws_skim.decode.msk144_detection` (called from `scripts/install.sh`).
 
 Whole files moved, so `git log --follow` still tracks them. A few large
 files were also split by responsibility; those splits are listed under
@@ -102,7 +102,7 @@ main window as `self`, not source objects.
 | `channelizer`, `channel_plan` | 48-channel polyphase channelizer and the IF channel grid |
 | `noise_blanker`, `nb_nr0v_wideband` | Blanker backends (Bypass, Linrad, NR0V-Wideband) |
 | `spectrogram`, `waterfall` | Shared spectrogram and waterfall kernels |
-| `sq_det`, `sync_tone`, `costas_search` | MSK144 sync-quality formula, Q65/JT65/JT4 sync detectors, wideband FT8/FT4 Costas search |
+| `msk144_sq_det`, `sync_tone`, `costas_search` | MSK144 sync-quality formula, Q65/JT65/JT4 sync detectors, wideband FT8/FT4 Costas search |
 | `history_ring`, `msk_subband` | Stored wideband IQ for the short average, MSK144's 48 kHz slice of a 96 kHz stream |
 
 ### `decode/` — modes and decoders
@@ -110,7 +110,7 @@ main window as `self`, not source objects.
 | Module | Role |
 | --- | --- |
 | `modes` | The one mode table (timing, tones, bandwidth, jt9 flags) |
-| `detection`, `msk144_decode`, `msk144_spd` | MSK144 detection helpers and the Python MSK144 frame decoders |
+| `msk144_detection`, `msk144_decode`, `msk144_spd` | MSK144 detection helpers and the Python MSK144 frame decoders |
 | `ft8_engine`, `ft8_decode`, `decode_filter` | FT8/FT4 per-period run, jt9 decode per section, false-decode filter |
 | `average_dispatch`, `average_output`, `decoder_router` | Q65/JT65/JT4 averaging hook, its output, routing candidates to jt9 |
 | `msk_alongside` | MSK144 alongside FT8/FT4 on one 96 kHz receiver; the slice layout and per-slice engines |
@@ -155,8 +155,8 @@ and `analysis_engine.py`: `window`, `layout`, `render`, `decoding`,
 
 | Package | Role |
 | --- | --- |
-| `blocks/` | Block / Stream pipeline, off by default: `block`, `stream`, `types`, `graph`, `topology`, and one block per stage (`noise_blanker_block`, `channelizer_block`, `combiner_block`, `detector_block`, `tfmf_detector_block`, `decoder_block`, `display_block`, `history_block`, `reporter_block`), plus `tee`, `jsonl_sink`, and the block sources `flex_source`, `wav_source`, `synthetic_source` |
-| `gpu_tfmf/` | GPU/CPU time-frequency matched filter (`tfmf`, `sync_template`) |
+| `blocks/` | Block / Stream pipeline, off by default: `block`, `stream`, `types`, `graph`, `topology`, and one block per stage (`noise_blanker_block`, `channelizer_block`, `combiner_block`, `msk144_detector_block`, `msk144_tfmf_detector_block`, `decoder_block`, `display_block`, `history_block`, `reporter_block`), plus `tee`, `jsonl_sink`, and the block sources `flex_source`, `wav_source`, `synthetic_source` |
+| `msk144_tfmf/` | GPU/CPU time-frequency matched filter (`tfmf`, `sync_template`) |
 | `roster/` | Browser roster: session, local HTTP and server-sent events, window opener |
 | `needed/` | Needed-station logic for the roster (ADIF, cty, LoTW, zones), adapted from WS Hub |
 | `router/` | The separate B210 audio/IQ router (`engine`, `gui`, `lo_planner`, `band_plan`, `dial_audio`, `wideband_iq`). See [router.md](../router.md) |
@@ -185,4 +185,4 @@ These wait for Jeff's live A/B bake-in, as recorded in the plan:
   [releasing.md](releasing.md) for platform and release work.
 - [TODO.md](../TODO.md) for the open work list and the Engine split plan.
 - `tests/` for the contracts: `test_process_iq_parity.py` (golden test for
-  the six stages), `test_tfmf_gpu_cpu_parity.py`, `test_user_facing_docs.py`.
+  the six stages), `test_msk144_tfmf_gpu_cpu_parity.py`, `test_user_facing_docs.py`.

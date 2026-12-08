@@ -22,32 +22,32 @@ WSJT-X; results are logged to launches.jsonl and saved as WAV files.
 
 Package structure
 -----------------
-engine.py       ``Engine`` — Qt-free base class holding DSP state and
-                ``process_iq_data``; subclassed by ``WSSkimVisualizer``.
+engine.py            ``Engine`` — Qt-free base class holding DSP state and
+                     ``process_iq_data``; subclassed by ``WSSkimVisualizer``.
 
-visualizer.py   ``WSSkimVisualizer`` — PyQt5 QMainWindow that inherits Engine
-                and adds the diagnostic GUI panels.
+visualizer.py        ``WSSkimVisualizer`` — PyQt5 QMainWindow that inherits Engine
+                     and adds the diagnostic GUI panels.
 
-processing.py   ``process_iq_data`` — per-chunk DSP: wideband FFT blanker,
-                channeliser, MSK144 detection, spectrogram / heatmap buffers.
+processing.py        ``process_iq_data`` — per-chunk DSP: wideband FFT blanker,
+                     channeliser, MSK144 detection, spectrogram / heatmap buffers.
 
-detection.py    ``extract_and_decode`` — ring-buffer readout, carrier
-                recovery, decimation, jt9 invocation, result parsing, WAV
-                and JSONL logging.
+msk144_detection.py  ``extract_and_decode`` — ring-buffer readout, carrier
+                     recovery, decimation, jt9 invocation, result parsing, WAV
+                     and JSONL logging.
 
-runtime.py      Source lifecycle: FlexRadio DAX IQ client startup/shutdown,
-                WAV file replay, sample ingress, and tuned-frequency query.
+runtime.py           Source lifecycle: FlexRadio DAX IQ client startup/shutdown,
+                     WAV file replay, sample ingress, and tuned-frequency query.
 
-displays.py     Qt rendering: live spectrogram, detection heatmap, SNR
-                history, decode log, and status labels updated on a 100 ms
-                timer tick.
+displays.py          Qt rendering: live spectrogram, detection heatmap, SNR
+                     history, decode log, and status labels updated on a 100 ms
+                     timer tick.
 
-ui.py           Widget construction: panel layout, pyqtgraph plots, colour
-                map, sliders, menu bar, and control wiring.
+ui.py                Widget construction: panel layout, pyqtgraph plots, colour
+                     map, sliders, menu bar, and control wiring.
 
-channelizer.py  Polyphase channelizer filter design and state management.
+channelizer.py       Polyphase channelizer filter design and state management.
 
-router/         B210 multi-mode audio / IQ router (standalone derivative).
+router/              B210 multi-mode audio / IQ router (standalone derivative).
 
 Public API
 ----------

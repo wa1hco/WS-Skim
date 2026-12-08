@@ -18,7 +18,7 @@
 from PyQt5 import QtCore, QtWidgets
 import pyqtgraph as pg
 from ...dsp.channelizer import N_CHANNELS
-from ...decode.detection import BURST_WAV_MAX_DURATION_S
+from ...decode.msk144_detection import BURST_WAV_MAX_DURATION_S
 from .plotting import _COLORMAP, _plot
 
 
@@ -673,7 +673,7 @@ class _LayoutMixin:
         ctrl_vbox.addWidget(self._report_btn)
 
         # jt9 args as named fields
-        from ...decode.detection import _JT9_FTOL_ANALYSIS, _JT9_DEPTH
+        from ...decode.msk144_detection import _JT9_FTOL_ANALYSIS, _JT9_DEPTH
         _jt9_field_defs = [
             ('ftol',  'Ftol ± (Hz)',   str(_JT9_FTOL_ANALYSIS)),
             ('depth', 'decode depth',  str(_JT9_DEPTH)),
@@ -739,7 +739,7 @@ class _LayoutMixin:
             self._det_vmax_slider.setValue(int(s.value('analysis_det_vmax', 15)))
             self._audio_vmin_slider.setValue(int(s.value('analysis_audio_vmin_v3', -15)))
             self._audio_vmax_slider.setValue(int(s.value('analysis_audio_vmax_v3', 20)))
-            from ...decode.detection import _JT9_FTOL_ANALYSIS, _JT9_DEPTH
+            from ...decode.msk144_detection import _JT9_FTOL_ANALYSIS, _JT9_DEPTH
             self._jt9_fields['ftol'].setText(str(int(s.value('analysis_jt9_ftol', _JT9_FTOL_ANALYSIS))))
             self._jt9_fields['depth'].setText(str(int(s.value('analysis_jt9_depth', _JT9_DEPTH))))
         except (TypeError, ValueError):

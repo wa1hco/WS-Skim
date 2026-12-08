@@ -59,7 +59,7 @@ def collect_capture_iq(engine, window: str = 'current') -> np.ndarray:
     Returns complex64 array of length sample_rate*15 (may be shorter if the
     ring has not yet been filled to 30 s).
     """
-    from ..decode.detection import _read_ring
+    from ..decode.msk144_detection import _read_ring
 
     n_win = int(15 * engine.sample_rate)
     abs_now = engine._iq_abs_sample
@@ -80,7 +80,7 @@ def collect_capture_iq_ending(engine, end_age_s: float) -> np.ndarray:
     rather than the fixed 'current' / 'previous' halves.  The age is clamped so
     the whole 15 s lies inside the ring.
     """
-    from ..decode.detection import _read_ring
+    from ..decode.msk144_detection import _read_ring
 
     rate = float(engine.sample_rate)
     ring_s = len(engine._iq_ring) / rate

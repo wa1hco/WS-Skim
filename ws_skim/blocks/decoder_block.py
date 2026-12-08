@@ -21,7 +21,7 @@ This block consumes both:
     per-block IQ ring buffer ("Tap" — Decoder-internal detail per the
     §9 #1 ratified decision)
   - a :class:`DetectionEventStream` (event stream, sparse, from
-    :class:`DetectorBlock`)
+    :class:`MSK144DetectorBlock`)
 
 …and emits a :class:`DecodeEventStream` for downstream consumers
 (:class:`ReporterBlock` for PSKReporter / DXcluster, the future
@@ -87,7 +87,7 @@ from typing import Any
 
 import numpy as np
 
-from ..decode.detection import extract_and_decode  # noqa: F401 — patch target; resolved via the module at call time
+from ..decode.msk144_detection import extract_and_decode  # noqa: F401 — patch target; resolved via the module at call time
 from .block import Block
 from .types import BlockConfig, Event, Record, StreamClosed
 
@@ -163,7 +163,7 @@ class DecoderBlock(Block):
     ``iq``         : :class:`Record` — sample stream (continuous).
                      Samples are appended to an internal ring buffer.
     ``detections`` : :class:`Event` (kind="detection") — one event per
-                     surviving cluster gate from :class:`DetectorBlock`.
+                     surviving cluster gate from :class:`MSK144DetectorBlock`.
 
     Outputs
     -------
@@ -502,7 +502,7 @@ class DecoderBlock(Block):
     def _worker_run(self, det_evt: Event, gen_at_dispatch: int) -> None:
         """Decode-worker entry point.  Runs in its own daemon thread.
 
-        Calls into ``ws_skim.decode.detection.extract_and_decode`` — the
+        Calls into ``ws_skim.decode.msk144_detection.extract_and_decode`` — the
         same battle-tested SPD + jt9 fallback path the legacy engine
         uses.  We pass the block's ring + ``_ring_state`` / ``_ring_gen_get``
         callbacks so the function sees the same interface it consumes

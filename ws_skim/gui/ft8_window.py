@@ -309,9 +309,9 @@ ALONGSIDE_TIP = ("With FT8 or FT4 on, also decode MSK144 (meteor scatter) on 6 m
                  "\"WS Skim makes its own panadapter\" ticked, or an SDRplay radio through "
                  "SDRconnect. MSK144 gets its own "
                  "48 kHz slice around its calling frequency; its decodes go to the "
-                 "Roster, Band Activity, WSJT-X and PSKReporter, and the Fast Graph, Tone "
-                 "Detection and Sync Detection windows show it. Click a detection on the "
-                 "Fast Graph to examine it in the Analysis Window. The status bar says "
+                 "Roster, Band Activity, WSJT-X and PSKReporter, and the MSK144 Fast Graph, "
+                 "Tone Detection SNR and Sync Detection windows show it. Click a detection on the "
+                 "MSK144 Fast Graph to examine it in the MSK144 Analysis Window. The status bar says "
                  "when it is running, or why not.")
 
 

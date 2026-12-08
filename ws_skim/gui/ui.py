@@ -396,7 +396,7 @@ def setup_ui(self):
         "max_level_label",  (-100,   0),  self.max_level,
         self.on_min_level_changed, self.on_max_level_changed, 10,
     )
-    self._fast_graph_win = _PanelWindow("MapMSK144 — Fast Graph", fg_action, self, 'fast_graph_geometry')
+    self._fast_graph_win = _PanelWindow("WS Skim — MSK144 Fast Graph", fg_action, self, 'fast_graph_geometry')
     self._fast_graph_win.setMinimumSize(500, 350)
 
     # Thin separator between the two 15-second pairs (current / previous).
@@ -428,7 +428,7 @@ def setup_ui(self):
         self.on_detect_min_level_changed, self.on_detect_max_level_changed, 10,
         scale=2,
     )
-    self._detect_win = _PanelWindow("MapMSK144 — Tone Detection SNR", det_action, self, 'detect_geometry')
+    self._detect_win = _PanelWindow("WS Skim — MSK144 Tone Detection SNR", det_action, self, 'detect_geometry')
     self._detect_win.setMinimumSize(400, 250)
     det_layout = QtWidgets.QVBoxLayout(self._detect_win)
     det_layout.setContentsMargins(0, 0, 0, 0)
@@ -447,7 +447,7 @@ def setup_ui(self):
         scale=2,
     )
     self._sync_detect_win = _PanelWindow(
-        "MapMSK144 — Coherent Sync Detection", sync_det_action, self, 'sync_detect_geometry')
+        "WS Skim — MSK144 Sync Detection", sync_det_action, self, 'sync_detect_geometry')
     self._sync_detect_win.setMinimumSize(400, 250)
     sync_det_layout = QtWidgets.QVBoxLayout(self._sync_detect_win)
     sync_det_layout.setContentsMargins(0, 0, 0, 0)
@@ -472,7 +472,7 @@ def setup_ui(self):
     self.cand_map_scatter = pg.ScatterPlotItem(size=8, pen=pg.mkPen(None), symbol='o')
     self.cand_map_plot.addItem(self.cand_map_scatter)
     self._cand_map_win = _PanelWindow(
-        "MapMSK144 — Sync Candidate Map", cand_map_action, self, 'cand_map_geometry')
+        "WS Skim — MSK144 Sync Candidate Map", cand_map_action, self, 'cand_map_geometry')
     self._cand_map_win.setMinimumSize(400, 250)
     _cand_map_layout = QtWidgets.QVBoxLayout(self._cand_map_win)
     _cand_map_layout.setContentsMargins(0, 0, 0, 0)

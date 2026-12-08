@@ -43,7 +43,7 @@ ICO_SIZES = {(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)}
 # These used to live at the repo root and must not come back.
 RELOCATED_FROM_ROOT = LINUX_SCRIPTS + WINDOWS_SCRIPTS + (
     "tools/dev/generate_msk144.py",
-    "tools/dev/compare_decoders.py",
+    "tools/dev/compare_msk144_vs_wsjtx.py",
     "tools/dev/analyze_msk144.py",
 )
 
@@ -73,7 +73,7 @@ def test_root_launchers_were_moved():
         "run-b210.bat",
         "install_gui_deps.sh",
         "generate_msk144.py",
-        "compare_decoders.py",
+        "compare_msk144_vs_wsjtx.py",
         "analyze_msk144.py",
     ):
         assert not (ROOT / name).exists(), f"{name} should not remain at the repo root"

@@ -4,7 +4,7 @@
 TODO #6 (`Block` base class) and the Phase 3 refactors (#7–#9).
 
 **Scope:** the runtime DSP pipeline only — Source → Channelizer → Detector →
-Decoder → (Display, Reporter). Offline analysis tools (`compare_decoders.py`,
+Decoder → (Display, Reporter). Offline analysis tools (`compare_msk144_vs_wsjtx.py`,
 `gap*_diagnose.py`, etc.) are out of scope; they keep their current shape.
 
 **Non-goals:**
@@ -62,11 +62,11 @@ different names in different files. The standardisation:
 |---|---|---|---|
 | **sample** | One complex IQ value at the stream's native rate | scalar | — |
 | **record** | The unit of transfer on a stream. Sample-bearing record = a contiguous run of samples + time anchor; event record = one event. Time-ordered within a stream. | varies | (new) |
-| **window** | A run of samples large enough for a stage's algorithm to run once (e.g. NSPM=864 for sync; 512 for squared FFT; 1.7 s for SPD extraction). A window is assembled from one or more records by the consumer. | n samples | informal "window" use in `processing.py:51,141,586`, `ws_skim/decode/detection.py:72` |
+| **window** | A run of samples large enough for a stage's algorithm to run once (e.g. NSPM=864 for sync; 512 for squared FFT; 1.7 s for SPD extraction). A window is assembled from one or more records by the consumer. | n samples | informal "window" use in `processing.py:51,141,586`, `ws_skim/decode/msk144_detection.py:72` |
 | **stride** | Time advance between successive windows of the same stage (e.g. 256 samples @ 12 kHz between detector evaluations) | n samples | `_CH_DETECT_HOP` and "hop" in `processing.py:166,647,691,761,776` |
 | **tick** | One scheduled iteration of a block's run loop. A tick may consume several records and emit zero, one, or several output records | dimensionless | (new — replaces "iteration"/"loop body") |
 | **decimation** | Integer sample-rate reduction (today: 4× from 48 kHz → 12 kHz) | ratio | `decimate`, `DECIMATE_FACTOR` (kept as-is) |
-| **frame** | An MSK144 protocol frame: 864 samples @ 12 kHz = 72 ms. Always means MSK144 frames in this codebase | 864 samp @ 12 kHz | `frame` in `ws_skim/decode/msk144_spd.py:45,863`, `ws_skim/decode/detection.py:126` (kept) |
+| **frame** | An MSK144 protocol frame: 864 samples @ 12 kHz = 72 ms. Always means MSK144 frames in this codebase | 864 samp @ 12 kHz | `frame` in `ws_skim/decode/msk144_spd.py:45,863`, `ws_skim/decode/msk144_detection.py:126` (kept) |
 | **burst window** | The IQ window handed to the decoder around a triggered detection (currently 1.7 s = 500 ms pre + 1200 ms post) | ~20 400 samp @ 12 kHz | "extract window" |
 
 **Why `record` and not `frame` / `slice` / `chunk` / `waveform`:**
@@ -612,7 +612,7 @@ Source ── IQStream ──► Channelizer ── ChannelStream ──► Dete
 | **NoiseBlanker** | NB code path inside `process_iq_data` | `IQStream` | `IQStream` | Optional. Pass-through if disabled. Open question §9: separate block or first-stage of Source? |
 | **Channelizer** | [channelizer.py](../ws_skim/dsp/channelizer.py) `apply_channelizer` + the `_ch_buf` accumulator in [processing.py:455–481](../ws_skim/processing.py) | `IQStream` | `ChannelStream`, `IQStream` (pass-through for waterfall + decoder window) | Note: today `_ch_buf` is also where the detector reads. Under the new graph the Channelizer emits a `ChannelStream` and the Detector buffers what it needs; the Channelizer does not own a multi-consumer accumulator. |
 | **Detector** | sync correlator (`_sync_correlate_batch`) + squared-FFT detector + cluster gate in [processing.py:516–889](../ws_skim/processing.py) | `ChannelStream` | `DetectionEventStream`, internal `ChannelMetricStream` for Display | Owns `_detect_cooldowns`, `_ch_above_thresh`, the rolling pct25 baseline. Independent of source thread. TODO #5 (cluster-gate tightening) and TODO #6 (noise-floor-rise hysteresis) live here. |
-| **Decoder** | `extract_and_decode` ([detection.py:422–571](../ws_skim/decode/detection.py)), SPD ([msk144_spd.py](../ws_skim/decode/msk144_spd.py)), jt9 fallback | `DetectionEventStream`, `IQStream` (windowed read on event) | `DecodeEventStream` | Internally pools jt9 (existing semaphore). Reads IQ from a shared ring, not via a queue — the trigger fires, the Decoder reads a 1.7 s window from the ring at the event's `occurred_at`. |
+| **Decoder** | `extract_and_decode` ([msk144_detection.py:422–571](../ws_skim/decode/msk144_detection.py)), SPD ([msk144_spd.py](../ws_skim/decode/msk144_spd.py)), jt9 fallback | `DetectionEventStream`, `IQStream` (windowed read on event) | `DecodeEventStream` | Internally pools jt9 (existing semaphore). Reads IQ from a shared ring, not via a queue — the trigger fires, the Decoder reads a 1.7 s window from the ring at the event's `occurred_at`. |
 | **Display** | heatmap rendering, marker overlay, waterfall in [displays.py](../ws_skim/gui/displays.py) and [processing.py:901–950](../ws_skim/processing.py) | `ChannelMetricStream`, `DetectionEventStream`, `IQStream` (waterfall) | — | Owns `_ch_snr_boundary`, `_ch_snr_hop_count`, `_jt9_markers`, the scrolling state. TODO #14 cleanup is automatic once Display is the only writer. |
 | **Reporter** | [reporting.py](../ws_skim/output/reporting.py), `_decode_queue` consumer | `DecodeEventStream` | — | PSKReporter / DXcluster. Already mostly a block; just needs the typed input. |
 
@@ -841,7 +841,7 @@ Before considering Phase 3 done, the following must hold:
     ±0.01 dB; `sync_metric_db` within ±0.01 dB.
   - Decode events: identical set. Per event: callsign string-equal; `snr_db`
     within ±0.1; SPD/jt9 source field exact; `navg` exact.
-- **Multi-seed ramp regression.** `run_ramp_tests.py` (TODO #23 lives here)
+- **Multi-seed ramp regression.** `run_msk144_ramp_tests.py` (TODO #23 lives here)
   on the new pipeline, compared to the same seeds on the old pipeline.
   ≥ 1000 trials per SNR point. 50 % decode-rate threshold within ±0.2 dB
   of the old-pipeline curve. (At 1000 trials a 50 % point has ~1.6 %
