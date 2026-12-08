@@ -61,7 +61,7 @@ def test_display_block_matches_legacy_display_stage():
                            start_sample=r.start_sample, wall_clock_at_production=r.wall))
     # DisplayBlock waterfall on the same wall clocks.  The legacy path blanks
     # first, so feed DisplayBlock the cleaned IQ the legacy ring holds.
-    from ws_skim.decode.detection import _read_ring
+    from ws_skim.decode.msk144_detection import _read_ring
     cleaned = _read_ring(e._iq_ring, e._iq_ring_pos, e._iq_abs_sample, 0, n_chunk * n_chunks)[:, 0]
     recs = [Record(data=cleaned[k * n_chunk:(k + 1) * n_chunk].copy(), sample_rate_hz=48_000,
                    start_sample=r.start_sample, wall_clock_at_production=r.wall_clock_at_production)

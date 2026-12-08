@@ -279,7 +279,7 @@ class TestShadowTxStateHandling(unittest.TestCase):
 class TestShadowChannelizerRebuild(unittest.TestCase):
     """When the operator moves the panadapter centre, legacy calls
     ``_rebuild_channelizer_state`` which rebuilds its NCO grid for
-    the new channel_offset_hz.  Shadow's ChannelizerBlock + DetectorBlock
+    the new channel_offset_hz.  Shadow's ChannelizerBlock + MSK144DetectorBlock
     were configured at lazy-init with the THEN-current offset; without
     a parallel rebuild, shadow's NCO stays anchored to the old offset
     and emits detection events on stale channels — bug 2 from the

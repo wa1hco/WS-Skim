@@ -13,16 +13,16 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Tests for ``ws_skim.blocks.DetectorBlock``.
+"""Tests for ``ws_skim.blocks.MSK144DetectorBlock``.
 
 Two layers:
 
-1. **Cluster-gate unit tests** — call :meth:`DetectorBlock._cluster_gate`
+1. **Cluster-gate unit tests** — call :meth:`MSK144DetectorBlock._cluster_gate`
    directly with synthetic ``triggered`` and ``pair_metric`` arrays.
    Verifies each of the four CLAUDE.md detection invariants in isolation,
    plus the per-cluster span gate and the sustained-signal lockout.
 2. **End-to-end pipeline test** — SyntheticSource (tone) →
-   ChannelizerBlock → DetectorBlock; verify the rolling pct25 baseline
+   ChannelizerBlock → MSK144DetectorBlock; verify the rolling pct25 baseline
    warms up and that a strong tone eventually produces detection events.
 
 The unit-test layer is the substantive correctness check; the end-to-end
@@ -50,8 +50,8 @@ if str(_REPO_ROOT) not in sys.path:
 from ws_skim.blocks import (  # noqa: E402
     ChannelizerBlock,
     ChannelizerBlockConfig,
-    DetectorBlock,
-    DetectorBlockConfig,
+    MSK144DetectorBlock,
+    MSK144DetectorBlockConfig,
     Event,
     Runtime,
     SyntheticSource,
@@ -61,8 +61,8 @@ from ws_skim.blocks import (  # noqa: E402
 )
 
 
-def _make_detector(**overrides) -> DetectorBlock:
-    """Construct + on_start a DetectorBlock so private state is allocated.
+def _make_detector(**overrides) -> MSK144DetectorBlock:
+    """Construct + on_start a MSK144DetectorBlock so private state is allocated.
 
     Tests poke ``_cluster_gate`` directly so the buffers must exist.
     """
@@ -74,8 +74,8 @@ def _make_detector(**overrides) -> DetectorBlock:
         sustained_lockout=1500,
     )
     cfg_kwargs.update(overrides)
-    cfg = DetectorBlockConfig(**cfg_kwargs)
-    det = DetectorBlock("det")
+    cfg = MSK144DetectorBlockConfig(**cfg_kwargs)
+    det = MSK144DetectorBlock("det")
     det.configure(cfg)
     # on_start allocates buffers without spawning a thread.
     det.on_start()
@@ -546,7 +546,7 @@ class TestTooManyResetAndAdvanceInteraction(unittest.TestCase):
 
 
 class TestEndToEnd(unittest.TestCase):
-    """SyntheticSource → ChannelizerBlock → DetectorBlock with a strong
+    """SyntheticSource → ChannelizerBlock → MSK144DetectorBlock with a strong
     tone.  Verifies that the moving parts wire together and that the
     block emits events without crashing.
 
@@ -581,8 +581,8 @@ class TestEndToEnd(unittest.TestCase):
             ),
         )
         det = rt.add(
-            DetectorBlock("det"),
-            DetectorBlockConfig(
+            MSK144DetectorBlock("det"),
+            MSK144DetectorBlockConfig(
                 input_port_name="channels",
                 detection_port_name="detections",
                 channel_offset_hz=0.0,

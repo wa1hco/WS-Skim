@@ -1,4 +1,4 @@
-> The detector library (`tfmf.py`, `sync_template.py`) now lives in `ws_skim/gpu_tfmf/`. This folder keeps the measurement and proof scripts.
+> The detector library (`tfmf.py`, `sync_template.py`) now lives in `ws_skim/msk144_tfmf/`. This folder keeps the measurement and proof scripts.
 
 # GPU TFMF matched-filter detector
 
@@ -6,7 +6,7 @@
 
 ## Goal
 
-Replace the legacy `ChannelizerBlock + DetectorBlock(sq_det + per-channel sync)`
+Replace the legacy `ChannelizerBlock + MSK144DetectorBlock(sq_det + per-channel sync)`
 pipeline with a single **Time-Frequency Matched Filter (TFMF) on GPU** that produces
 detection candidates directly from full-bandwidth IQ.
 
@@ -320,7 +320,7 @@ nvidia-smi   # confirm driver + CUDA version
 - **Frequency-interpolation method**: parabolic vs gaussian peak fit?
   Probably parabolic (cheaper, similar accuracy in noise-dominated regime).
 - **Output schema**: emit `Event` records compatible with existing
-  `DetectorBlock`, or define a new `TFMFCandidate` record and bridge?
+  `MSK144DetectorBlock`, or define a new `TFMFCandidate` record and bridge?
   Defer until the math is proven — start with a simple list of `(time_s,
   freq_hz, snr_db)` tuples.
 - **Compute budget per candidate** in GPU mode: at GPU speeds we can

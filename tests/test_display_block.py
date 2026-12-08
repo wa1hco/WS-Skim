@@ -714,14 +714,14 @@ class TestDecodePanel(unittest.TestCase):
 from ws_skim.blocks import (  # noqa: E402
     ChannelizerBlock,
     ChannelizerBlockConfig,
-    DetectorBlock,
-    DetectorBlockConfig,
+    MSK144DetectorBlock,
+    MSK144DetectorBlockConfig,
     Record,
 )
 
 
 class TestDetectorToDisplay(unittest.TestCase):
-    """Wire ChannelizerBlock → DetectorBlock → DisplayBlock with the new
+    """Wire ChannelizerBlock → MSK144DetectorBlock → DisplayBlock with the new
     metrics port and confirm the stream contract works end-to-end.
 
     A single 1024-sample IQ record produces channels → detector hops →
@@ -745,8 +745,8 @@ class TestDetectorToDisplay(unittest.TestCase):
             ),
         )
         det = rt.add(
-            DetectorBlock("det"),
-            DetectorBlockConfig(
+            MSK144DetectorBlock("det"),
+            MSK144DetectorBlockConfig(
                 n_channels=N_CHANNELS,
                 sample_rate_hz=SR_IN // DEC,
                 # Disable cluster gate side-effects we don't care about

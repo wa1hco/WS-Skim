@@ -30,7 +30,7 @@ import numpy as np
 _REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO))
 
-from ws_skim.gpu_tfmf import sync_template, tfmf
+from ws_skim.msk144_tfmf import sync_template, tfmf
 
 
 def inject_ping(iq: np.ndarray, template: np.ndarray,

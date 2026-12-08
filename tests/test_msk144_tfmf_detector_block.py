@@ -1,11 +1,11 @@
 # Copyright (C) 2026  Jeff Millar, WA1HCO <wa1hco@gmail.com>
 # Licensed under GPL-3.0-or-later.
-"""Tests for TFMFDetectorBlock (TODO R4, first slice).
+"""Tests for MSK144TFMFDetectorBlock (TODO R4, first slice).
 
 Verifies the block mechanics — accumulate one period of wideband IQ, run the
 matched-filter compute, emit one Event per candidate with §3.5 period-anchored
 dual-clock stamps.  The TFMF compute itself is stubbed (its sensitivity is
-covered by ws_skim/gpu_tfmf); these tests own the block wiring.
+covered by ws_skim/msk144_tfmf); these tests own the block wiring.
 """
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ import numpy as np                                              # noqa: E402
 import ws_skim.processing as proc                            # noqa: E402
 from ws_skim.blocks.stream import Stream, StreamClosed, make_event_stream  # noqa: E402
 from ws_skim.blocks.types import Record                      # noqa: E402
-from ws_skim.blocks.tfmf_detector_block import (             # noqa: E402
-    TFMFDetectorBlock, TFMFDetectorBlockConfig,
+from ws_skim.blocks.msk144_tfmf_detector_block import (             # noqa: E402
+    MSK144TFMFDetectorBlock, MSK144TFMFDetectorBlockConfig,
 )
-from ws_skim.gpu_tfmf.tfmf import Candidate                 # noqa: E402
+from ws_skim.msk144_tfmf.tfmf import Candidate                 # noqa: E402
 
 RATE = 48000
 PERIOD_S = 0.1                       # tiny period so tests stay fast
@@ -42,8 +42,8 @@ def _fake_candidate(time_sample=1200, time_s=0.025, freq_hz=1500.0):
 
 class TestTFMFDetectorBlock(unittest.TestCase):
     def setUp(self):
-        self.blk = TFMFDetectorBlock("tfmf")
-        self.blk.configure(TFMFDetectorBlockConfig(period_secs=PERIOD_S))
+        self.blk = MSK144TFMFDetectorBlock("tfmf")
+        self.blk.configure(MSK144TFMFDetectorBlockConfig(period_secs=PERIOD_S))
         self.inp = Stream("iq", capacity=64, kind=Stream.KIND_SAMPLES)
         self.out = make_event_stream("cand", capacity=64, durable=True)
         self.blk.inputs["iq"] = self.inp

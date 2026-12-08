@@ -22,7 +22,7 @@ real-world propagation effects).
 
 ## 2. Detectors under test
 
-- **TFMF**: wideband 48 kHz matched filter (`ws_skim/gpu_tfmf/`).
+- **TFMF**: wideband 48 kHz matched filter (`ws_skim/msk144_tfmf/`).
 - **sq_det × 40 channels**: per-channel WSJT-X-faithful sq_det run on
   each of the 40-48 channelizer outputs.
 - (Optional) **per-channel sync correlator**: WS Skim's legacy sync
@@ -137,8 +137,8 @@ Companion infrastructure (existing, reused):
 
 - `tools/dev/experiments/msk144_gpu_tfmf/synthetic.py` — synthetic IQ generator
   (`single_ping`, `noise_only`) using WSJT-X 2500 Hz SNR convention.
-- `ws_skim/gpu_tfmf/tfmf.py` — TFMF detector + surface helpers.
-- `ws_skim/dsp/sq_det.py` — WSJT-X-faithful sq_det implementation.
+- `ws_skim/msk144_tfmf/tfmf.py` — TFMF detector + surface helpers.
+- `ws_skim/dsp/msk144_sq_det.py` — WSJT-X-faithful sq_det implementation.
 
 ## 12. TODOs / open items
 

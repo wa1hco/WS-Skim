@@ -38,7 +38,7 @@ from .block import Block
 from .channelizer_block import ChannelizerBlock, ChannelizerBlockConfig
 from .combiner_block import CombinerBlock, CombinerBlockConfig
 from .decoder_block import DECODE_EVENT_KIND, DecoderBlock, DecoderBlockConfig
-from .detector_block import DetectorBlock, DetectorBlockConfig
+from .msk144_detector_block import MSK144DetectorBlock, MSK144DetectorBlockConfig
 from .display_block import DisplayBlock, DisplayBlockConfig, DisplayState
 from .flex_source import FLEX_DAXIQ_FULL_SCALE, FlexSource, FlexSourceConfig
 from .graph import Runtime
@@ -70,8 +70,8 @@ __all__ = [
     "DECODE_EVENT_KIND",
     "DecoderBlock",
     "DecoderBlockConfig",
-    "DetectorBlock",
-    "DetectorBlockConfig",
+    "MSK144DetectorBlock",
+    "MSK144DetectorBlockConfig",
     "DisplayBlock",
     "DisplayBlockConfig",
     "DisplayState",

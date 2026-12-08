@@ -81,7 +81,7 @@ from typing import Optional
 
 import numpy as np
 
-from ws_skim.dsp.sq_det import (
+from ws_skim.dsp.msk144_sq_det import (
     sq_det, NSPM, FS, DEFAULT_FC, DEFAULT_NTOL,
     DETECT_THRESHOLD_NORM,
 )

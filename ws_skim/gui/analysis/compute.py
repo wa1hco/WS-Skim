@@ -30,7 +30,7 @@ def _find_launch_for_wav(wav_path) -> dict | None:
     Returns the parsed dict from launches.jsonl, or None if not matched.
     Used by the analysis window to overlay the live detector's verdict on
     the offline plots — what the runtime decided, where it placed the
-    detection, what metrics it computed.  detection.py format:
+    detection, what metrics it computed.  msk144_detection.py format:
         {YYYY}{MM}{DD}_{HH}{MM}{SS}Z_{khz}kHz_{msg_safe}.wav
     """
     import re as _re

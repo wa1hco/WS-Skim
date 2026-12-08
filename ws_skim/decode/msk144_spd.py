@@ -559,13 +559,13 @@ def _frame_to_wav_and_decode(
     decoded_msg : str or None
     jt9_snr     : int or None
 
-    WAV layout (matches detection.py / jt9 expectation):
+    WAV layout (matches msk144_detection.py / jt9 expectation):
         [100 ms zeros][500 ms AWGN][72 ms frame][500 ms AWGN][100 ms zeros]
     The 100 ms zero pads satisfy jt9's minimum-duration requirement.
     The 500 ms AWGN regions give jt9 a realistic noise baseline for its
     internal RMS normalisation and SNR estimation.
     """
-    from ws_skim.decode.detection import JT9_BASE_ARGS
+    from ws_skim.decode.msk144_detection import JT9_BASE_ARGS
     if jt9_args is None:
         jt9_args = JT9_BASE_ARGS
 

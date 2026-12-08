@@ -474,7 +474,7 @@ def _maybe_dispatch_mode(eng, tb, mode: str) -> None:
     need = int(0.6 * spec.duration_s * fs)
     if n < need:
         return                                   # not enough of this period (cold start)
-    from .detection import _read_ring
+    from .msk144_detection import _read_ring
     iq = _read_ring(eng._iq_ring, eng._iq_ring_pos, eng._iq_abs_sample, have0, n)
     iq = np.ascontiguousarray(iq[:, 0])          # H; dual-pol V is not used yet
     t0_s = (have0 - tb.sample_at(p0)) / fs
@@ -666,7 +666,7 @@ def save_period_iq(iq, *, fs, t0_s, period_start_utc, mode, center_freq_mhz, tim
     arguments).  Never raises: a full disk must not stop decoding."""
     try:
         if out_dir is None:
-            from .detection import production_output_dir
+            from .msk144_detection import production_output_dir
             out_dir = production_output_dir() / "ft8_iq"
         from pathlib import Path
         out_dir = Path(out_dir)
@@ -687,7 +687,7 @@ def _jt9_path(eng) -> str | None:
     """jt9 to run (``eng._ft8_jt9`` overrides discovery, for tests)."""
     if hasattr(eng, "_ft8_jt9"):
         return eng._ft8_jt9
-    from .detection import find_jt9
+    from .msk144_detection import find_jt9
     return find_jt9()
 
 
@@ -751,7 +751,7 @@ def write_rejected(rejected) -> None:
     if not rejected:
         return
     try:
-        from .detection import production_output_dir
+        from .msk144_detection import production_output_dir
         append_bounded(production_output_dir() / "rejected.jsonl",
                        [json.dumps(rejected_record(x)) for x in rejected],
                        REJECTED_MAX_BYTES)
@@ -780,7 +780,7 @@ def publish_decodes(eng, decodes) -> None:
     if not lines:
         return
     try:
-        from .detection import production_output_dir
+        from .msk144_detection import production_output_dir
         append_bounded(production_output_dir() / "decodes.jsonl", lines, DECODES_MAX_BYTES)
     except OSError as e:
         log.warning("[ft8] could not write decodes.jsonl: %s", e)

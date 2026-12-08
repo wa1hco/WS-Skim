@@ -3,7 +3,7 @@
 
 Generates synthetic MSK144-like tone-pair bursts at precisely known SNR,
 runs them through the same mix → decimate → estimate_snr path that real pings
-take in detection.py, and reports the bias at each SNR level.
+take in msk144_detection.py, and reports the bias at each SNR level.
 
 This answers two questions without needing overnight radio data:
   1. Is MAP144's _estimate_snr_db algorithm correctly calibrated?
@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import decimate
 
-# ── Constants matching detection.py ───────────────────────────────────────────
+# ── Constants matching msk144_detection.py ───────────────────────────────────────────
 _DECODE_RATE     = 12_000          # audio sample rate jt9 / est_snr expect
 _DECIMATE_FACTOR = 4               # 48 kHz IQ → 12 kHz audio
 _IQ_RATE         = _DECODE_RATE * _DECIMATE_FACTOR   # 48 kHz
@@ -39,7 +39,7 @@ _TARGET_FC_HZ    = 1500.0          # MSK144 audio carrier convention
 
 # ── Import MAP144's own SNR estimator ─────────────────────────────────────────
 sys.path.insert(0, str(Path(__file__).parent))
-from ws_skim.decode.detection import _estimate_snr_db
+from ws_skim.decode.msk144_detection import _estimate_snr_db
 
 
 # ── Signal generation ─────────────────────────────────────────────────────────
@@ -133,7 +133,7 @@ def iq_to_audio(iq: np.ndarray, fc_hz: float = _TARGET_FC_HZ,
                 factor: int = _DECIMATE_FACTOR,
                 zero_phase: bool = False) -> np.ndarray:
     """
-    Replicate detection.py's signal path:
+    Replicate msk144_detection.py's signal path:
         mix to 1500 Hz  →  Re(IQ)  →  decimate to 12 kHz
     """
     n     = len(iq)
@@ -184,7 +184,7 @@ def run_calibration(snr_range, n_trials: int = 20,
       1. Audio-domain test  — signal generated directly at 12 kHz, no IQ chain.
          Tests the SNR estimator in pure isolation.
       2. IQ-chain test      — signal generated at 48 kHz IQ, passed through
-         mix→decimate, same as detection.py.  Reveals any additional chain loss.
+         mix→decimate, same as msk144_detection.py.  Reveals any additional chain loss.
     """
     # Sweep 1: estimator only
     r_audio = _run_one_sweep(

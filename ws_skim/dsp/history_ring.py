@@ -288,7 +288,7 @@ class EngineRingView:
         return start >= self.oldest and start + n <= self.abs_end
 
     def read(self, start: int, n: int) -> np.ndarray:
-        from ..decode.detection import _read_ring
+        from ..decode.msk144_detection import _read_ring
         e = self.engine
         lo = max(start, self.oldest)
         got = _read_ring(e._iq_ring, e._iq_ring_pos, e._iq_abs_sample, lo, start + n - lo)

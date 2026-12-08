@@ -31,7 +31,7 @@ visualizer.py   ``WSSkimVisualizer`` — PyQt5 QMainWindow that inherits Engine
 processing.py   ``process_iq_data`` — per-chunk DSP: wideband FFT blanker,
                 channeliser, MSK144 detection, spectrogram / heatmap buffers.
 
-detection.py    ``extract_and_decode`` — ring-buffer readout, carrier
+msk144_detection.py    ``extract_and_decode`` — ring-buffer readout, carrier
                 recovery, decimation, jt9 invocation, result parsing, WAV
                 and JSONL logging.
 

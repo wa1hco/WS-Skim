@@ -132,7 +132,7 @@ def main() -> int:
         paths = paths[:a.limit]
     jt9 = None
     if a.jt9 != "none":
-        from ws_skim.decode.detection import find_jt9
+        from ws_skim.decode.msk144_detection import find_jt9
         jt9 = a.jt9 or find_jt9()
     print(f"{len(paths)} periods, jt9: {jt9 or 'not used'}")
     run(paths, jt9, a.dial)

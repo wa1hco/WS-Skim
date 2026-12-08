@@ -87,8 +87,8 @@ from ws_skim.blocks import (  # noqa: E402
     ChannelizerBlockConfig,
     DecoderBlock,
     DecoderBlockConfig,
-    DetectorBlock,
-    DetectorBlockConfig,
+    MSK144DetectorBlock,
+    MSK144DetectorBlockConfig,
     JsonlSink,
     JsonlSinkConfig,
     ReporterBlock,
@@ -337,8 +337,8 @@ class TestBlockPipelineEndToEnd(unittest.TestCase):
         )
 
         det = rt.add(
-            DetectorBlock("det"),
-            DetectorBlockConfig(
+            MSK144DetectorBlock("det"),
+            MSK144DetectorBlockConfig(
                 input_port_name="channels",
                 detection_port_name="detections",
                 channel_offset_hz=1500.0,    # match channelizer
@@ -466,7 +466,7 @@ class TestBlockPipelineEndToEnd(unittest.TestCase):
 
         # Pipeline ran end-to-end.
         self.assertGreater(det_stats["ticks_executed"], 0,
-                           "DetectorBlock did not execute any ticks")
+                           "MSK144DetectorBlock did not execute any ticks")
         self.assertGreater(dec_stats["iq_records"], 0,
                            "DecoderBlock received no IQ records")
 
@@ -474,7 +474,7 @@ class TestBlockPipelineEndToEnd(unittest.TestCase):
         det_events_out = det_stats.get("events_out", {}).get("detections", 0)
         self.assertGreater(
             det_events_out, 0,
-            f"DetectorBlock emitted no detection events; stats={det_stats}",
+            f"MSK144DetectorBlock emitted no detection events; stats={det_stats}",
         )
         self.assertGreater(
             dec_stats["detection_events"], 0,

@@ -133,7 +133,7 @@ from .dsp.channelizer import (
     CH_SAMPLE_RATE,
 )
 from .dsp.channel_plan import NYQUIST_EDGE_CHANNEL_SKIP
-from .decode.detection import extract_and_decode, production_output_dir, _read_ring
+from .decode.msk144_detection import extract_and_decode, production_output_dir, _read_ring
 from .iq_records import BlankedChunk, ChannelChunk, ChunkRecord
 from .dsp.waterfall import fft_row as _wf_fft_row, row_index as _wf_row_index
 from .decode.msk144_spd import (
@@ -145,7 +145,7 @@ from .decode.msk144_spd import (
 # time only — does NOT affect triggering.  Per-launch enrichment so we can
 # compare the new metric against the legacy `sq_metric_db_h` field after a run.
 # Disable via env: WS_SKIM_SHADOW_SQDET=0
-from .dsp.sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
+from .dsp.msk144_sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
 # Step 1 of sensitivity-improvement plan — coherent MSK144 sync-word
@@ -213,7 +213,7 @@ _EDGE_CH_SKIP      = NYQUIST_EDGE_CHANNEL_SKIP
 #     layer — tune offset + run at higher sample rate + decimate to
 #     48 kHz, which moves the real DC out of band before MAP144 sees
 #     the IQ.  Not MAP144's responsibility.
-# The DetectorBlock (Block-pipeline path) carries a configurable
+# The MSK144DetectorBlock (Block-pipeline path) carries a configurable
 # ``dc_ch_skip`` as a last-resort hardware escape hatch, but its
 # default is 0 to match this invariant.  See memory entry
 # ``project_dc_lo_offset`` for the full rationale.
@@ -377,7 +377,7 @@ def _build_tfmf_display_surface(iq_samples: np.ndarray):
         _repo = Path(__file__).resolve().parent.parent
         if str(_repo) not in _sys.path:
             _sys.path.insert(0, str(_repo))
-        from ws_skim.gpu_tfmf.sync_template import build_dual_sync_template
+        from ws_skim.msk144_tfmf.sync_template import build_dual_sync_template
         _TFMF_TEMPLATE_48K = build_dual_sync_template(_TFMF_DISP_FS_HZ)
 
     h = _TFMF_TEMPLATE_48K
@@ -391,7 +391,7 @@ def _build_tfmf_display_surface(iq_samples: np.ndarray):
 
     if _HAS_CUPY:
         # ── GPU path ──────────────────────────────────────────────────────
-        from ws_skim.gpu_tfmf.tfmf import (
+        from ws_skim.msk144_tfmf.tfmf import (
             compute_tf_surface_gpu, extract_candidates, TFMFConfig,
         )
         if _TFMF_TEMPLATE_48K_CP is None:
@@ -524,14 +524,14 @@ def _peak_pick_from_snr_db(snr_db_unshifted: np.ndarray,
                             threshold_db: float) -> list:
     """2-D local-max peak-pick on a precomputed SNR-dB surface.
 
-    Equivalent to ``ws_skim.gpu_tfmf.tfmf.extract_candidates_cpu`` but
+    Equivalent to ``ws_skim.msk144_tfmf.tfmf.extract_candidates_cpu`` but
     skips the duplicate magnitude / median computation by accepting them as
     inputs.  Saves ~1.9 s on the wideband 48 kHz surface.
 
     Inputs are un-shifted (fftfreq ordering) — same as extract_candidates_cpu.
     """
     from scipy.ndimage import maximum_filter as _mf
-    from ws_skim.gpu_tfmf.tfmf import (
+    from ws_skim.msk144_tfmf.tfmf import (
         Candidate, _parabolic_subpixel, _parabolic_freq_offset,
     )
 
@@ -839,7 +839,7 @@ def _tfmf_period_worker(engine, wb_iq_h: np.ndarray,
     engine._tfmf_worker_busy = False
 
 
-def reset_detection_baseline(engine):
+def reset_msk144_detection_baseline(engine):
     """Clear the 25th-percentile history and sustained-signal counters.
 
     Call whenever an operator-controlled input shifts channel power by
@@ -1730,7 +1730,7 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
         # GUI sq_det / sync_det / detection-heatmap displays.  Skip
         # the rest of the hop body (cooldown ticks, threshold gate,
         # cluster gate, decode dispatch, launches.jsonl write) — the
-        # Block runtime's DetectorBlock + DecoderBlock now own those.
+        # Block runtime's MSK144DetectorBlock + DecoderBlock now own those.
         # Inline the per-hop _ch_buf drain that normally runs at the
         # bottom of this loop body (lines ~1318-1325) so the loop
         # advances; then ``continue`` to the next hop.
@@ -1924,7 +1924,7 @@ def _stage_detect(self, chan: ChannelChunk, dual_pol: bool) -> None:
                 return (self._iq_ring_pos, self._iq_abs_sample)
             # Resolved via the env-var-aware helper so tests can redirect
             # writes to a TempDir and not contaminate the operator's real
-            # decode log.  See detection.py:production_output_dir().
+            # decode log.  See msk144_detection.py:production_output_dir().
             output_dir    = str(production_output_dir())
             detect_ts     = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H:%M:%S.%f')[:21]
 

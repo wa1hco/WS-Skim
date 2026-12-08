@@ -76,11 +76,11 @@ def on_nb_factor_changed(self, value):
     self.nb_factor = value * 0.1
     self.nb_factor_label.setText(f"{self.nb_factor:.1f}")
     from .visualizer import _SETTINGS
-    from ..processing  import reset_detection_baseline
+    from ..processing  import reset_msk144_detection_baseline
     _SETTINGS.setValue('nb_factor', self.nb_factor)
     # Large K steps change blanker throughput materially → detection
     # baseline can lag and falsely trigger the sustained-signal lockout.
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def on_nb_factor_v_changed(self, value):
@@ -88,9 +88,9 @@ def on_nb_factor_v_changed(self, value):
     if hasattr(self, 'nb_factor_v_label'):
         self.nb_factor_v_label.setText(f"{self.nb_factor_v:.1f}")
     from .visualizer import _SETTINGS
-    from ..processing  import reset_detection_baseline
+    from ..processing  import reset_msk144_detection_baseline
     _SETTINGS.setValue('nb_factor_v', self.nb_factor_v)
-    reset_detection_baseline(self)
+    reset_msk144_detection_baseline(self)
 
 
 def _on_show_raw_power_toggled(self, checked):

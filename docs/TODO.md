@@ -47,8 +47,8 @@ ML / clustering / classifier items added as #29–#39).
    `JsonlSink` (commit `59478d5`); `FlexSource` wrapping
    `flexclient.FlexDAXIQ` (commit `4198a41`)
 8. ✅ `ChannelizerBlock` wrapping `apply_channelizer` (commit `21ebca1`)
-9. **DetectorBlock + Combiner**
-   - 9a. ✅ DetectorBlock — sync correlator + squared-FFT detector + cluster
+9. **MSK144DetectorBlock + Combiner**
+   - 9a. ✅ MSK144DetectorBlock — sync correlator + squared-FFT detector + cluster
      gate; all four CLAUDE.md detection invariants tested (commit `c4db7cd`)
    - 9b. ✅ CombinerBlock — dual-pol merge at `ChannelStream` granularity
      (`H·cosθ + V·exp(jΔφ)·sinθ` per §6.1; static θ/Δφ from config; per-
@@ -60,7 +60,7 @@ ML / clustering / classifier items added as #29–#39).
     - 10a. ✅ v1 scope: heatmap + marker overlay. `ChannelMetricRecord`
       stream landed in [types.py](../ws_skim/blocks/types.py); new
       `metrics` output port on
-      [detector_block.py](../ws_skim/blocks/detector_block.py);
+      [msk144_detector_block.py](../ws_skim/blocks/msk144_detector_block.py);
       [display_block.py](../ws_skim/blocks/display_block.py) owns
       `_ch_snr_history` + markers + scrolling state. Boundary detection
       mirrors legacy bit-for-bit (UTC-grid period via wall clock,
@@ -68,7 +68,7 @@ ML / clustering / classifier items added as #29–#39).
     - 10b. ✅ IQ waterfall — `_sbuf` accumulator + Hanning FFT writes
       `spec_staging` / `spectrogram_data` matching legacy semantics;
       commit `5eb4775`.  Squared-domain spectrogram remains for follow-up
-      (needs DetectorBlock to expose squared-FFT power as a separate
+      (needs MSK144DetectorBlock to expose squared-FFT power as a separate
       stream).
     - 10c. ✅ Decode panel — DecodeEventStream → rolling
       `decode_panel_entries` list with same fields the legacy
@@ -125,7 +125,7 @@ ML / clustering / classifier items added as #29–#39).
     2. ✅ **Replace detect+decode only** — LANDED (`28b6ed0`). With the flag
        on, the legacy hop loop computes the GUI sq/sync displays but SKIPS
        detect+decode ([processing.py:1600-1610](../ws_skim/processing.py#L1600-L1610));
-       the Block runtime's DetectorBlock + DecoderBlock own those, and
+       the Block runtime's MSK144DetectorBlock + DecoderBlock own those, and
        `_EngineBridgeSink` ([engine.py:86](../ws_skim/engine.py#L86)) forwards
        block decodes into `engine._decode_queue` in the legacy shape so the GUI /
        reporter are unchanged. e2e gate: `tests/test_msk144_engine_block_primary.py`.
@@ -183,9 +183,9 @@ Paths/names after the rename: `ws_skim/` → `ws_skim/`; the flag is
 | IQ ring + time-domain traces | legacy | legacy (ring still feeds TFMF + FT8) |
 | Channelizer | legacy | legacy (sq/sync GUI heatmaps) **and** `ChannelizerBlock` |
 | sq/sync metrics + heatmap history | legacy hop loop | legacy hop loop (display only; skip gate at the cluster/launch step) |
-| Detect + cluster gate + decode launch | legacy hop loop | `DetectorBlock` → `DecoderBlock` → `_EngineBridgeSink` |
+| Detect + cluster gate + decode launch | legacy hop loop | `MSK144DetectorBlock` → `DecoderBlock` → `_EngineBridgeSink` |
 | Waterfall / spectrogram / realtime / Band Activity tap | legacy section 4 | legacy section 4 (`DisplayBlock` #10b exists but is not wired) |
-| TFMF display surface | legacy period worker | legacy period worker (`TFMFDetectorBlock` R4.1 exists, not wired) |
+| TFMF display surface | legacy period worker | legacy period worker (`MSK144TFMFDetectorBlock` R4.1 exists, not wired) |
 | FT8 / FT4 | `ft8_engine.maybe_dispatch_period` off the IQ ring | same — **but the block runtime still runs an MSK144 graph in FT8/FT4 mode** (waste; fixed by R4.2 topology `none`) |
 | Sources | every source (Flex, USRP, SDRplay/SDRconnect, RTL, Airspy, SDRangel, WAV) calls `Engine.process_iq_data` | same; the block graph is fed by `_block_pump_iq` (no Source block in production; `FlexSource`/`WavSource` blocks are test-only) |
 | Dual-pol / two-tuner (N,2) | legacy H+V throughout | block graph is **mono (H only)**; V is legacy-only |
@@ -274,7 +274,7 @@ set in `Engine.__init__`, and `WSSkimVisualizer` (the GUI) subclasses it. Plan
    - Blank stage: `blanker`, `_nb_*`, `_skip_pct25_update_*`.
    - Ring stage: `_iq_ring`, `_iq_ring_pos`, `_iq_abs_sample`, `_td_mag_*`.
    - Channelize stage: `_ch_state*`, `_ch_taps`, `_ch_buf*`, `_sync_buf*`, `_wsjtx_exports` tap.
-   - Detect stage (→ `DetectorBlock` after default flip): `_ch_snr_*`, `_pct25*`,
+   - Detect stage (→ `MSK144DetectorBlock` after default flip): `_ch_snr_*`, `_pct25*`,
      `_detect_cooldowns`, `_recent_launch_log`, `_jt9_*`, `_sq_det_*`.
    - Display stage (→ `DisplayBlock`): `_sbuf*`, `spec_staging*`,
      `spectrogram_data*`, `realtime_data*`, `_prev_*_idx`, `spec_boundary`, `_realtime_*`.
@@ -398,18 +398,18 @@ stage state are unchanged and still wait for the block-pipeline default flip.
   (`tests/test_process_iq_parity.py`). Stages still keep their state on the
   Engine; moving each into its block is the Engine split plan.
 - R4. 🔄 **TFMF as a block — block-only, never on the legacy path.**
-  - R4.1 ✅ **`TFMFDetectorBlock`** (commit `3459194`): consumes wideband IQ
+  - R4.1 ✅ **`MSK144TFMFDetectorBlock`** (commit `3459194`): consumes wideband IQ
     Records, accumulates one period, runs `_build_tfmf_display_surface`
     (GPU/CPU), emits `tfmf_candidate` Events with §3.5 period-anchored
     dual-clock stamps. 4 unit tests (compute stubbed). Not yet wired into a
     graph.
   - R4.2 ✅ (2026-11-24) `ws_skim/blocks/topology.py`: `cpu_parity` default;
-    `gpu_tfmf` = CPU decode chain + TFMFDetectorBlock shadow candidates
+    `gpu_tfmf` = CPU decode chain + MSK144TFMFDetectorBlock shadow candidates
     (`blocks/tfmf_candidates.jsonl`), opt-in only; `none` for FT8/FT4. Dropping
     the channelizer for TFMF-driven decodes waits for R4.4 numbers on a GPU
     box + live A/B. Original spec: **Graph-builder `(mode, gpu)` topology switch.** Capability probe →
     topology: CPU-parity graph = `Channelizer → Detector(sq+sync)`; GPU-beat
-    graph = `TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
+    graph = `MSK144TFMFDetectorBlock` (drops channelizer + sq_det — matched filter is
     linear, no intermod, per `tools/dev/experiments/msk144_gpu_tfmf/README.md`). Wire R4.1's
     block into the graph here.
   - R4.3 ⬜ **Device-residency.** Keep IQ on the GPU across GPU blocks;
@@ -629,7 +629,7 @@ See `project_ml_qso_classifier_plan` memory for the full plan; see
       (replaces today's per-channel `pct25`).
     - Decode — `background_db(ch)` for the WSJT-style SNR reported in
       decode events. Replaces
-      [`_estimate_snr_db`](../ws_skim/decode/detection.py)'s private
+      [`_estimate_snr_db`](../ws_skim/decode/msk144_detection.py)'s private
       median-of-out-of-band-bins computation.
     - DisplayBlock (`#10`) — heatmap normalisation
       (SNR-above-background instead of raw squared-FFT power).

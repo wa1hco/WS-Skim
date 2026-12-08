@@ -44,7 +44,7 @@ from scipy.signal import hilbert
 # Inject the ws_skim package on sys.path so we can call SPD directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from ws_skim.decode.msk144_spd import msk144_spd_decode
-from ws_skim.decode.detection import _apply_audio_bpf, _TARGET_FC_HZ
+from ws_skim.decode.msk144_detection import _apply_audio_bpf, _TARGET_FC_HZ
 
 
 # ── Defaults ───────────────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ PRE_BURST_S  = 0.300          # leading noise window before the ping anchor
 def _slice_and_baseband(audio_real: np.ndarray, t_anchor_s: float,
                        fs: int = SR_AUDIO) -> np.ndarray:
     """Return complex baseband (carrier at 0 Hz) for a 1.7-s window around the
-    ping anchor.  Replicates the SPD pre-processing in detection.py:
+    ping anchor.  Replicates the SPD pre-processing in msk144_detection.py:
 
         Hilbert → shift down 1500 Hz → audio BPF.
     """

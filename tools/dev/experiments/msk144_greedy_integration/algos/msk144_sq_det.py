@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """MAP144's current sq_det formula, faithful port for the experiment.
 
-Mirrors ws_skim/blocks/detector_block.py:_compute_sq_metric_db and
+Mirrors ws_skim/blocks/msk144_detector_block.py:_compute_sq_metric_db and
 the constants in ws_skim/processing.py.  This is the BASELINE
 detector that Experiment A compares against the WSJT-X formula.
 

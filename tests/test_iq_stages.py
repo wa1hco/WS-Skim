@@ -126,7 +126,7 @@ def test_blank_stage_returns_cleaned_chunk_and_sets_freeze_flags():
 # ── R3 ring stage ────────────────────────────────────────────────────────────
 
 def test_ring_stage_appends_and_wraps():
-    from ws_skim.decode.detection import _read_ring
+    from ws_skim.decode.msk144_detection import _read_ring
     e = _engine()
     ring_n = e._iq_ring.shape[0]
     e._iq_ring_pos = ring_n - 100              # force a wrap on the next write

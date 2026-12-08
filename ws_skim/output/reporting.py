@@ -294,7 +294,7 @@ class Reporter:
         self._dx_logged_in = False
         self._dx_connect_inflight = False  # only mutated under _dx_lock
         self._dx_dupe_cache: dict[str, tuple[float, float]] = {}  # call → (last_time, last_freq_khz)
-        from ..decode.detection import production_output_dir
+        from ..decode.msk144_detection import production_output_dir
         self._dx_log_path = production_output_dir() / 'dx_spots.log'
 
         # Emulated WSJT-X instances: id -> {dial_hz, mode, rx_df, last_decode}

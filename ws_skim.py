@@ -154,7 +154,7 @@ def _configure_logging(level_name: str):
     logging.getLogger('flexclient').setLevel(level)
 
     # Redirect stdout (print statements) to the log file as well.
-    # Most diagnostic output in detection.py / processing.py uses print().
+    # Most diagnostic output in msk144_detection.py / processing.py uses print().
     sys.stdout = _TeeStream(sys.stdout, log_path)
 
     # Version banner first so every log file carries the version that
@@ -199,7 +199,7 @@ def main():
 
     _configure_logging(args.log_level)
 
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     jt9_path = find_jt9()
 
     from PyQt5 import QtCore, QtWidgets

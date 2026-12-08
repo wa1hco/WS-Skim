@@ -95,7 +95,7 @@ IQ Rx path:
 (Open: the FFT row in sq_det — the bins ARE in A² units immediately
 after FFT(squared); the |·|² operation is what produces A⁴.  WSJT-X's
 `tonespec = |FFT(s²)|²` is the A⁴ quantity.  Verified in
-sq_det.py:206.)
+msk144_sq_det.py:206.)
 
 ## 3.5 Receiver chain phase / amplitude — calibration baseline
 
@@ -114,8 +114,8 @@ upstream radio behaviour aside.
 | Source decimation (SDR → 48 kHz) | `ws_skim/sources/airspy_source.py:121` | 15-tap `firwin` LP via `lfilter` | **Linear phase** |
 | Channelizer LP (anti-alias before 48→12 kHz) | `ws_skim/dsp/channelizer.py:142` | 23-tap `firwin` LP at 2700 Hz | **Linear phase** |
 | Channelizer HP (per-channel 300 Hz DC reject) | `ws_skim/dsp/channelizer.py:152` | 15-tap `firwin` HP at 300 Hz | **Linear phase** |
-| `scipy.signal.decimate` (48→12 kHz for jt9 input) | `ws_skim/decode/detection.py:661` | IIR (Chebyshev I, 8th-order), `zero_phase=False` | **Nonlinear phase** — but cutoff is ~4800 Hz, *above* the 300–2700 Hz signal band |
-| SPD audio BPF (300–2700 Hz on complex baseband) | `ws_skim/decode/detection.py:269` | 129-tap `firwin` LP via `filtfilt` | **Zero phase** |
+| `scipy.signal.decimate` (48→12 kHz for jt9 input) | `ws_skim/decode/msk144_detection.py:661` | IIR (Chebyshev I, 8th-order), `zero_phase=False` | **Nonlinear phase** — but cutoff is ~4800 Hz, *above* the 300–2700 Hz signal band |
+| SPD audio BPF (300–2700 Hz on complex baseband) | `ws_skim/decode/msk144_detection.py:269` | 129-tap `firwin` LP via `filtfilt` | **Zero phase** |
 
 Definitions:
 - **Linear phase** — constant group delay across the band; introduces a

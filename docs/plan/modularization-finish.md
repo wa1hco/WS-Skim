@@ -38,7 +38,7 @@ already failing on `main`:
   (2425), `runtime.py` (2387), `analysis_window.py` (2071), `ui.py`
   (1655), `band_activity_window.py` (1633), `sdrangel_source.py`
   (1412), `ft8_window.py` (1223), `sdrconnect_source.py` (1170),
-  `detection.py` (1020).
+  `msk144_detection.py` (1020).
 - **Dead code.** About 40 functions and methods that nothing calls,
   including tests and tools (from vulture, each one checked by hand).
 - **Top level.** `fortran_bp_test/` (Fortran test harnesses) shipped in
@@ -107,7 +107,7 @@ holds the per-receiver lifecycle split out of `runtime.py`, and
 Final layout on branch `modularize` (line counts as of the GUI splits).
 Entry points: `ws_skim.py` (the app), `router_app.py` (the B210 router),
 `scripts/install.sh` / `scripts/windows/install.ps1` (use
-`ws_skim.decode.detection.find_jt9` and `ws_skim.buildinfo`).
+`ws_skim.decode.msk144_detection.find_jt9` and `ws_skim.buildinfo`).
 Other top-level packages: `flexclient/` (FlexRadio TCP / VITA-49 client),
 `tools/dev/` (developer tools, including `fortran_bp_test/`, `make_slides.py`
 and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
@@ -180,7 +180,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `nb_nr0v_wideband.py` | 407 | NR0V wideband noise blanker — Stage 2 backend. |
 | `noise_blanker.py` | 410 | Noise-blanker backends — selectable impulse-blanking strategies. |
 | `spectrogram.py` | 191 | Shared multi-resolution power spectrogram (plan step 5). |
-| `sq_det.py` | 528 | WSJT-X sq_det formula for MSK144, ported from msk144spd.f90 lines 23-138. |
+| `msk144_sq_det.py` | 528 | WSJT-X sq_det formula for MSK144, ported from msk144spd.f90 lines 23-138. |
 | `sync_tone.py` | 396 | Single-period sync detectors for Q65, JT65 and JT4 (plan steps 6 and 8). |
 | `waterfall.py` | 82 | Shared waterfall (spectrogram) kernel — one implementation for both paths. |
 
@@ -193,7 +193,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `average_output.py` | 132 | Q65 / JT65 / JT4 decodes from the averaging hook into the normal output paths. |
 | `decode_filter.py` | 469 | FT8 / FT4 false-decode filter: drop decodes that cannot be real. |
 | `decoder_router.py` | 387 | Send detector candidates to jt9, with a short average for the misses. |
-| `detection.py` | 919 | MSK144 detection helpers: pair scanning, SNR estimate, ring readout, decode. |
+| `msk144_detection.py` | 919 | MSK144 detection helpers: pair scanning, SNR estimate, ring readout, decode. |
 | `ft8_decode.py` | 264 | FT8 / FT4 decode: one jt9 run per Costas-search section. |
 | `ft8_engine.py` | 786 | FT8 / FT4 mode: run the Costas sync search on each finished UTC period. |
 | `modes.py` | 153 | The one mode table: timing, tones, bandwidth and jt9 flags per mode. |
@@ -210,7 +210,7 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `channelizer_block.py` | 280 | ChannelizerBlock — Block-form polyphase channelizer. |
 | `combiner_block.py` | 252 | CombinerBlock — dual-polarization merge at ChannelStream granularity. |
 | `decoder_block.py` | 736 | DecoderBlock — Phase 4 #11. |
-| `detector_block.py` | 967 | DetectorBlock — Block-form sync correlator + squared-FFT detector + cluster gate. |
+| `msk144_detector_block.py` | 967 | MSK144DetectorBlock — Block-form sync correlator + squared-FFT detector + cluster gate. |
 | `display_block.py` | 715 | DisplayBlock — channel-metric heatmap + detection-marker state. |
 | `flex_source.py` | 178 | FlexSource — Block-form ingress for FlexRadio DAX-IQ. |
 | `graph.py` | 219 | Runtime — graph wiring and lifecycle. |
@@ -222,12 +222,12 @@ and `sync_pptx.py`), `scripts/` (install and run), `packaging/` (installers).
 | `stream.py` | 329 | Stream — bounded queue between blocks. |
 | `synthetic_source.py` | 125 | SyntheticSource — deterministic IQ generator for tests and diagnostics. |
 | `tee.py` | 159 | TeeBlock — fan-out a single sample/event stream to N consumers. |
-| `tfmf_detector_block.py` | 142 | TFMF detector block (TODO R4, first slice). |
+| `msk144_tfmf_detector_block.py` | 142 | TFMF detector block (TODO R4, first slice). |
 | `topology.py` | 181 | Graph builder with a ``(mode, gpu)`` topology switch — docs/TODO.md R4.2. |
 | `types.py` | 169 | Block / Stream payload types — Records and Events. |
 | `wav_source.py` | 149 | WavSource — replay IQ WAV files through the Block / Stream pipeline. |
 
-### `ws_skim/gpu_tfmf/` — GPU / CPU time-frequency matched filter library
+### `ws_skim/msk144_tfmf/` — GPU / CPU time-frequency matched filter library
 
 | Module | Lines | Responsibility |
 | --- | ---: | --- |

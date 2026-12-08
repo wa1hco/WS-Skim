@@ -211,7 +211,7 @@ def test_wsjtx_decode_datagram_carries_mode_and_audio_offset():
 # ── end to end with real WSJT-X tools ─────────────────────────────────
 
 def _wsjtx_tools():
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     jt9 = find_jt9()
     if not jt9:
         return None, None

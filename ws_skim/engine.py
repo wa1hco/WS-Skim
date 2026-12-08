@@ -699,7 +699,7 @@ class Engine:
         self._sbuf_v_end = 0
 
         # Mirror the rebuild on the shadow side.  The Block-pipeline
-        # ChannelizerBlock + DetectorBlock are configured ONCE at
+        # ChannelizerBlock + MSK144DetectorBlock are configured ONCE at
         # ``_ensure_block_runtime`` time using the THEN-current
         # channel_offset_hz.  When the operator moves the panadapter
         # center, legacy rebuilds its NCO and detector grid; if shadow

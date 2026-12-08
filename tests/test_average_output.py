@@ -110,7 +110,7 @@ def test_record_matches_the_ft8_record_shape_plus_extras():
 # ── publish: queue + decodes.jsonl ───────────────────────────────────────
 
 def test_publish_sends_queue_records_and_jsonl(tmp_path, monkeypatch):
-    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
+    monkeypatch.setattr("ws_skim.decode.msk144_detection.production_output_dir", lambda: tmp_path)
     eng = SimpleNamespace(center_freq_mhz=CENTER_HZ / 1e6, _decode_queue=queue.SimpleQueue(),
                           rx_id=1)
     n = ao.publish(eng, [_rd(), _rd("JT65B", "CQ DL1ABC JO31", averaged=False, n=1)])
@@ -125,7 +125,7 @@ def test_publish_sends_queue_records_and_jsonl(tmp_path, monkeypatch):
 
 def test_band_map_reads_the_q65_line(tmp_path, monkeypatch):
     from ws_skim.output import spot_bus
-    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
+    monkeypatch.setattr("ws_skim.decode.msk144_detection.production_output_dir", lambda: tmp_path)
     eng = SimpleNamespace(center_freq_mhz=CENTER_HZ / 1e6, _decode_queue=queue.SimpleQueue())
     ao.publish(eng, [_rd()])
     tail = spot_bus.JsonlTailer(str(tmp_path / "decodes.jsonl"),
@@ -245,7 +245,7 @@ def test_band_activity_ignores_ft8_records_as_before():
 def test_hook_publishes_router_decodes(tmp_path, monkeypatch):
     from tests.test_average_dispatch import FS, _stub, _write_period
     from tests.test_sync_tone import _iq
-    monkeypatch.setattr("ws_skim.decode.detection.production_output_dir", lambda: tmp_path)
+    monkeypatch.setattr("ws_skim.decode.msk144_detection.production_output_dir", lambda: tmp_path)
     mode = "Q65-30A"
     eng = _stub(mode)
     eng.center_freq_mhz = CENTER_HZ / 1e6

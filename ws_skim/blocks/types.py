@@ -72,7 +72,7 @@ class Record:
 class ChannelMetricRecord(Record):
     """Per-channel detector metrics — one record per detector cycle.
 
-    Emitted by :class:`DetectorBlock` (and the dual-pol equivalent) on its
+    Emitted by :class:`MSK144DetectorBlock` (and the dual-pol equivalent) on its
     ``metrics`` output port; consumed by :class:`DisplayBlock` for the
     detection-metric heatmap and by future cluster-classifier blocks.
 

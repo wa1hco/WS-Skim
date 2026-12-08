@@ -11,7 +11,7 @@ fallback — see ``_build_tfmf_display_surface``), and emits one
 
 Why a block, and block-only (never bolted onto the legacy path): the matched
 filter is *linear*, so unlike sq_det it needs no channelizer (squaring is what
-forced the channelizer; see ``ws_skim/gpu_tfmf`` and ``tools/dev/experiments/msk144_gpu_tfmf/README.md``).  In GPU mode
+forced the channelizer; see ``ws_skim/msk144_tfmf`` and ``tools/dev/experiments/msk144_gpu_tfmf/README.md``).  In GPU mode
 this block *replaces* ``Channelizer → Detector(sq+sync)`` rather than running
 beside it — the graph-builder topology switch is the next R4 slice.
 
@@ -36,8 +36,8 @@ from .block import Block
 from .types import BlockConfig, Event, Record, StreamClosed
 
 
-class TFMFDetectorBlockConfig(BlockConfig):
-    """Config for :class:`TFMFDetectorBlock`."""
+class MSK144TFMFDetectorBlockConfig(BlockConfig):
+    """Config for :class:`MSK144TFMFDetectorBlock`."""
 
     def __init__(self, name: str = "",
                  input_port_name: str = "iq",
@@ -52,10 +52,10 @@ class TFMFDetectorBlockConfig(BlockConfig):
         self.get_timeout_s = float(get_timeout_s)
 
 
-class TFMFDetectorBlock(Block):
+class MSK144TFMFDetectorBlock(Block):
     """Wideband TFMF detector: IQ Records in, ``tfmf_candidate`` Events out."""
 
-    config_type = TFMFDetectorBlockConfig
+    config_type = MSK144TFMFDetectorBlockConfig
 
     def __init__(self, name: str):
         super().__init__(name)
@@ -69,7 +69,7 @@ class TFMFDetectorBlock(Block):
 
     # --- one consume → maybe-emit cycle -----------------------------------
     def tick(self) -> None:
-        cfg: TFMFDetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144TFMFDetectorBlockConfig = self.config  # type: ignore[assignment]
         in_port = cfg.input_port_name
         if in_port not in self.inputs:
             raise RuntimeError(f"{self.name}: input port {in_port!r} not connected")
@@ -106,7 +106,7 @@ class TFMFDetectorBlock(Block):
 
     # --- compute + emit ----------------------------------------------------
     def _emit_candidates(self, wb_iq: np.ndarray) -> None:
-        cfg: TFMFDetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144TFMFDetectorBlockConfig = self.config  # type: ignore[assignment]
         out_port = cfg.candidate_port_name
         # Compute is GPU-when-available / CPU-fallback inside this call.  It is
         # a pure function of the IQ window (no engine state).

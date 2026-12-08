@@ -185,7 +185,7 @@ def test_candidate_at_snaps_the_dial():
 
 
 def test_engine_ring_view_reads_the_existing_ring():
-    from ws_skim.decode.detection import _read_ring
+    from ws_skim.decode.msk144_detection import _read_ring
     n = 48_000
     x = _cnoise(70_000, 6)
     ring = np.zeros((n, 2), np.complex64)
@@ -276,7 +276,7 @@ def test_history_block_fills_the_ring():
 def _find_fork_jt9():
     from pathlib import Path
 
-    from ws_skim.decode.detection import find_jt9
+    from ws_skim.decode.msk144_detection import find_jt9
     for p in ("/workspace/jt9-pkg/root/usr/bin/jt9", find_jt9()):
         if p and Path(p).is_file() and (Path(p).parent / "jt65code").is_file():
             return p

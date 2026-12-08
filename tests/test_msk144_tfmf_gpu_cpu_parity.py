@@ -3,7 +3,7 @@
 # Licensed under GPL-3.0-or-later.
 """R4.4 — GPU-vs-CPU parity gate for the TFMF surface (shadow test).
 
-The TFMF detector (``TFMFDetectorBlock`` / ``_build_tfmf_display_surface``)
+The TFMF detector (``MSK144TFMFDetectorBlock`` / ``_build_tfmf_display_surface``)
 has a CuPy path and a NumPy/SciPy fallback.  Before the GPU topology may
 drive anything (R4.2 ``gpu_tfmf``), both must agree on the same IQ: same
 candidates (frequency, time, SNR within tolerance) and the same SNR surface.

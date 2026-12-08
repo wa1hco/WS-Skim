@@ -2,7 +2,7 @@
 """Generate a combined 48 kHz complex MSK144 test stream for pipeline testing.
 
 This tool produces a synthetic complex IQ test vector that exercises the full
-detection and decode pipeline of map144 (processing.py → detection.py → jt9).
+detection and decode pipeline of map144 (processing.py → msk144_detection.py → jt9).
 It supports two source modes and a rich set of signal-conditioning steps.
 
 Operating modes (selected by ``--count``)
@@ -55,7 +55,7 @@ signal at::
 
 which matches channel ``freq_khz``'s NCO exactly.
 
-After detection, ``extract_and_decode`` (detection.py) mixes the carrier from
+After detection, ``extract_and_decode`` (msk144_detection.py) mixes the carrier from
 ``fc_hz`` to 1500 Hz so jt9 receives audio centred at 1500 Hz::
 
     shift_hz = fc_hz − 1500

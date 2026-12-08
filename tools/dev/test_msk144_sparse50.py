@@ -2,7 +2,7 @@
 """Standalone test of the improved decode pipeline against sparse50.wav.
 
 Reads MSK144/sim/sparse50.wav and MSK144/sim/sparse50.json, then for each
-placement runs the exact extract-and-decode path that detection.py uses:
+placement runs the exact extract-and-decode path that msk144_detection.py uses:
   mix to baseband → decimate 48→12 kHz → BPF → SPD (complex IQ) → jt9 fallback
 
 Reports per-SNR decode rates, comparing SPD vs jt9 contributions.
@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from ws_skim.decode.detection import (
+from ws_skim.decode.msk144_detection import (
     _DECIMATE_FACTOR, _DECODE_RATE, _TARGET_FC_HZ,
     _apply_audio_bpf, JT9_BASE_ARGS,
 )
@@ -163,7 +163,7 @@ def main():
     # generate_msk144 places center_hz as the signal's centre frequency
     # in the 48 kHz IQ passband (relative to DC at 0 Hz).  In USB radio
     # the carrier is 1500 Hz above the dial, and the two MSK144 tones are
-    # at carrier ± 500 Hz.  The detection.py convention: fc_hz is the
+    # at carrier ± 500 Hz.  The msk144_detection.py convention: fc_hz is the
     # carrier position in the IQ passband; mix shift_hz = fc_hz - 1500.
     # After mixing the carrier lands at 1500 Hz in the 12 kHz audio.
     #

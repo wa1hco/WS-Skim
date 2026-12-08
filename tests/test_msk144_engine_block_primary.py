@@ -7,7 +7,7 @@ Verifies that with ``MAP144_USE_BLOCKS=1``:
 
   1. Legacy ``_process_iq_data`` still runs (noise blanker / waterfall /
      IQ ring), but skips the detect+decode hop loop.
-  2. The Block runtime's DetectorBlock + DecoderBlock detect and decode
+  2. The Block runtime's MSK144DetectorBlock + DecoderBlock detect and decode
      a synthetic MSK144 ping pushed in through ``process_iq_data``.
   3. The ``_EngineBridgeSink`` forwards the resulting decode dict to
      ``engine._decode_queue`` in the legacy shape so the GUI decode

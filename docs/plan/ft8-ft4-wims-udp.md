@@ -39,7 +39,7 @@ Bidirectional decode stream: [docs/plan/decode-stream.md](decode-stream.md).
 - `ws_skim/dsp/channelizer.py`: 48 channels × 1 kHz at 12 kHz, an
   MSK144-specific grid. Reusable as a mix/decimate building block, but a
   ~3 kHz FT8/FT4 section is a different design, not a drop-in of that grid.
-- `ws_skim/decode/detection.py` `extract_and_decode`: the jt9 wrapper. Current
+- `ws_skim/decode/msk144_detection.py` `extract_and_decode`: the jt9 wrapper. Current
   `JT9_BASE_ARGS` are `--msk144 -L 1450 -H 1550 -F 50 -d 2`. It writes a
   short 12 kHz mono burst WAV, runs jt9, and **keeps only the first
   non-empty stdout line** that does not start with `<` or `EOF`. There is

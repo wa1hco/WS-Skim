@@ -22,7 +22,7 @@ from scipy.signal import hilbert, decimate
 
 sys.path.insert(0, str(Path(__file__).parent))
 from ws_skim.decode.msk144_decode import msk144decodeframe, NSPM, FS
-from ws_skim.decode.detection import JT9_BASE_ARGS
+from ws_skim.decode.msk144_detection import JT9_BASE_ARGS
 from generate_msk144 import generate_ping_msk144code
 
 BW  = 2500.0

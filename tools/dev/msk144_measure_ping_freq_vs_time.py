@@ -56,7 +56,7 @@ SR_AUDIO        = 12000
 # attenuated by the bandpass, the squared lines disappear.
 # 600-2400 Hz captures both tones with ~400 Hz margin (covers the main
 # spectral lobe of MSK144) and is similar in spirit to MAP144's own
-# 300-2700 Hz audio BPF in detection.py:_apply_audio_bpf.
+# 300-2700 Hz audio BPF in msk144_detection.py:_apply_audio_bpf.
 F_LO, F_HI      = 600, 2400         # MSK144 audio band — must straddle both tones
 INST_FREQ_BIN_S = 0.020             # 20 ms smoothing
 ENV_BIN_S       = 0.010             # 10 ms envelope resolution

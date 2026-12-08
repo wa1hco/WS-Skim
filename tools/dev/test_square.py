@@ -17,7 +17,7 @@
 
 Generates a synthetic complex tone and demonstrates the frequency-doubling
 effect of time-domain squaring, which is the basis of the MSK144 tone-pair
-detection algorithm in ``detection.py`` and ``analyze_msk144.py``.
+detection algorithm in ``msk144_detection.py`` and ``analyze_msk144.py``.
 
 Background
 ----------

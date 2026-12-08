@@ -3,7 +3,7 @@
 
 Generates realistic MSK144 pings at precisely known SNR using
 generate_msk144.py's msk144code-based generator (exact symbol sequences),
-applies the same IQ→audio chain that detection.py uses, runs jt9 on each,
+applies the same IQ→audio chain that msk144_detection.py uses, runs jt9 on each,
 and measures decode probability vs SNR.
 
 This answers: "At what SNR does jt9 start failing to decode pings
@@ -22,7 +22,7 @@ to simulate random Faraday rotation).  White Gaussian noise at 48 kHz.
 Signal placed at the MSK144 audio centre (1500 Hz) so no frequency
 mixing is needed before jt9.
 
-The WAV delivered to jt9 matches detection.py's layout exactly:
+The WAV delivered to jt9 matches msk144_detection.py's layout exactly:
     [100 ms zeros] [500 ms AWGN noise] [1200 ms signal + noise] [100 ms zeros]
 
 Modes
@@ -58,10 +58,10 @@ from scipy.signal import decimate
 # ── Path setup ────────────────────────────────────────────────────────────────
 sys.path.insert(0, str(Path(__file__).parent))
 from generate_msk144 import generate_ping_msk144code
-from ws_skim.decode.detection import JT9_BASE_ARGS
+from ws_skim.decode.msk144_detection import JT9_BASE_ARGS
 from ws_skim.decode.msk144_spd import msk144_spd_decode, FC_JT9
 
-# ── Audio layout constants — must match detection.py ─────────────────────────
+# ── Audio layout constants — must match msk144_detection.py ─────────────────────────
 _IQ_RATE    = 48_000
 _AUDIO_RATE = 12_000
 _DECIMATE   = _IQ_RATE // _AUDIO_RATE      # 4
@@ -115,13 +115,13 @@ def run_trial(msg: str, snr_db: float, seed: int,
     audio = decimate(np.real(iq_noisy).astype(np.float64), _DECIMATE,
                      zero_phase=False).astype(np.float32)
 
-    # 100 ms zero pads (matches detection.py's iq_padded layout)
+    # 100 ms zero pads (matches msk144_detection.py's iq_padded layout)
     pad_n = int(_PAD_S * _AUDIO_RATE)
     audio = np.concatenate([np.zeros(pad_n, dtype=np.float32),
                             audio,
                             np.zeros(pad_n, dtype=np.float32)])
 
-    # Peak-normalise to 0.9 — same as detection.py
+    # Peak-normalise to 0.9 — same as msk144_detection.py
     peak = float(np.max(np.abs(audio)))
     if peak > 0:
         audio = audio / peak * 0.9

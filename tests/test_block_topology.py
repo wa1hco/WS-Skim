@@ -129,10 +129,10 @@ def test_compat_properties_alias_the_component(tmp_path, monkeypatch):
 
 
 def test_tfmf_block_survives_a_quiet_input():
-    """A get() timeout must not stop TFMFDetectorBlock (it used to propagate)."""
-    from ws_skim.blocks.tfmf_detector_block import TFMFDetectorBlock, TFMFDetectorBlockConfig
-    b = TFMFDetectorBlock("tfmf")
-    b.configure(TFMFDetectorBlockConfig(name="tfmf", get_timeout_s=0.0))
+    """A get() timeout must not stop MSK144TFMFDetectorBlock (it used to propagate)."""
+    from ws_skim.blocks.msk144_tfmf_detector_block import MSK144TFMFDetectorBlock, MSK144TFMFDetectorBlockConfig
+    b = MSK144TFMFDetectorBlock("tfmf")
+    b.configure(MSK144TFMFDetectorBlockConfig(name="tfmf", get_timeout_s=0.0))
 
     class _Quiet:
         def get(self, timeout=None):

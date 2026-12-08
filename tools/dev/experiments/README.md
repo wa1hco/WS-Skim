@@ -5,7 +5,7 @@ the shipped program.  They used to live at the repository root under
 `experiments/`.
 
 The MSK144 time-frequency matched-filter library that the application
-imports is now in `ws_skim/gpu_tfmf/`.  `msk144_gpu_tfmf/` here keeps only
+imports is now in `ws_skim/msk144_tfmf/`.  `msk144_gpu_tfmf/` here keeps only
 the measurement, proof and sensitivity scripts, plus `synthetic.py`.
 
 The other trees are left as they were:

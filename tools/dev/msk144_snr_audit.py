@@ -31,7 +31,7 @@ DETECTIONS_DIR = Path(__file__).parent / "MSK144/detections"
 DECODES_JSONL  = DETECTIONS_DIR / "decodes.jsonl"
 WSJTX_ALL      = Path.home() / ".local/share/WSJT-X - Local/ALL.TXT"
 
-# ── SNR estimator (mirrors detection.py, but also uses post-ping noise) ───────
+# ── SNR estimator (mirrors msk144_detection.py, but also uses post-ping noise) ───────
 _DECODE_RATE  = 12_000
 _SNR_N_FFT    = 1024
 _SNR_WINDOW   = np.hanning(_SNR_N_FFT)

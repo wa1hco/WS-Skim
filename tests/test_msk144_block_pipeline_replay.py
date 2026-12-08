@@ -83,8 +83,8 @@ from ws_skim.blocks import (  # noqa: E402
     ChannelizerBlockConfig,
     DecoderBlock,
     DecoderBlockConfig,
-    DetectorBlock,
-    DetectorBlockConfig,
+    MSK144DetectorBlock,
+    MSK144DetectorBlockConfig,
     JsonlSink,
     JsonlSinkConfig,
     ReporterBlock,
@@ -232,8 +232,8 @@ def _run_block_pipeline_on_iq(
         ),
     )
     det = rt.add(
-        DetectorBlock("det"),
-        DetectorBlockConfig(
+        MSK144DetectorBlock("det"),
+        MSK144DetectorBlockConfig(
             input_port_name="channels",
             detection_port_name="detections",
             channel_offset_hz=1500.0,
@@ -365,7 +365,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
         Used by the per-channel test methods to cover both halves of
         the channelizer (positive + negative frequency-half), exercising
         the signed-channel ``fc_hz`` path that
-        ``DetectorBlock._fc_hz_for_channel`` rebuilt in commit cbea6b7.
+        ``MSK144DetectorBlock._fc_hz_for_channel`` rebuilt in commit cbea6b7.
         """
         sample_rate = 48_000
         duration_s = 6.0
@@ -617,7 +617,7 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
         from ws_skim.blocks import (  # noqa: PLC0415
             ChannelizerBlock, ChannelizerBlockConfig,
             DecoderBlock, DecoderBlockConfig,
-            DetectorBlock, DetectorBlockConfig,
+            MSK144DetectorBlock, MSK144DetectorBlockConfig,
             JsonlSink, JsonlSinkConfig,
             ReporterBlock, ReporterBlockConfig,
             Runtime, Stream,
@@ -658,8 +658,8 @@ class TestLegacyVsBlockReplay(unittest.TestCase):
                                              sample_rate_in_hz=48_000,
                                              channel_offset_hz=1500.0,
                                              get_timeout_s=0.05))
-        det  = rt.add(DetectorBlock("det"),
-                      DetectorBlockConfig(input_port_name="channels",
+        det  = rt.add(MSK144DetectorBlock("det"),
+                      MSK144DetectorBlockConfig(input_port_name="channels",
                                           detection_port_name="detections",
                                           channel_offset_hz=1500.0,
                                           get_timeout_s=0.05))

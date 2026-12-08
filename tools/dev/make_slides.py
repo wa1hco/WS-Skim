@@ -1531,7 +1531,7 @@ def build():
         (1, "Hop:    216 samples = 18 ms  (quarter-frame)"),
         (1, "Purpose: find exact burst start after channelizer fires"),
         (1, "Quarter-frame step ensures burst onset is captured within ±9 ms"),
-        (0, "Layer 3 — Pre-burst SNR estimator  (detection.py)"),
+        (0, "Layer 3 — Pre-burst SNR estimator  (msk144_detection.py)"),
         (1, "Window: 1024 samples = 85 ms  (wider for frequency resolution)"),
         (1, "Hop:    512 samples = 42.7 ms  (50 % overlap)"),
         (1, "Purpose: noise floor estimate over 500–1500 ms pre-burst segment"),

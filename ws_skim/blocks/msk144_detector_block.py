@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""DetectorBlock — Block-form sync correlator + squared-FFT detector + cluster gate.
+"""MSK144DetectorBlock — Block-form sync correlator + squared-FFT detector + cluster gate.
 
 Wraps the per-channel detection logic from
 ``ws_skim/processing.py:516-889`` as a Phase 3 :class:`Block`.
@@ -55,7 +55,7 @@ Out of scope for v1
 
 Threading
 ---------
-The DetectorBlock owns its run thread per §4.  It reads ``ChannelStream``
+The MSK144DetectorBlock owns its run thread per §4.  It reads ``ChannelStream``
 records and emits ``DetectionEvent``\\s on its event-stream output.
 Independence from the radio source thread is the whole architectural
 point of Phase 3 — back-to-back pings can no longer stall ingest.
@@ -99,7 +99,7 @@ from .types import BlockConfig, ChannelMetricRecord, Event, Record, StreamClosed
 # additive observation layer in processing.py.  Computes the new sq_det
 # metric on the same channel window without affecting triggering.
 # Disable: WS_SKIM_SHADOW_SQDET=0
-from ..dsp.sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
+from ..dsp.msk144_sq_det import sq_det as _sq_det_new, to_db as _sq_to_db
 _SHADOW_SQDET_ENABLED = _ws_env.getenv('SHADOW_SQDET', '1') != '0'
 
 log = logging.getLogger(__name__)
@@ -116,8 +116,8 @@ _SOURCE_BOTH = "both"
 
 
 @dataclass
-class DetectorBlockConfig(BlockConfig):
-    """Per-DetectorBlock typed config."""
+class MSK144DetectorBlockConfig(BlockConfig):
+    """Per-MSK144DetectorBlock typed config."""
 
     # Ports.
     input_port_name: str = "channels"
@@ -169,7 +169,7 @@ class DetectorBlockConfig(BlockConfig):
     get_timeout_s: float = 0.250
 
 
-class DetectorBlock(Block):
+class MSK144DetectorBlock(Block):
     """Sync + squared-FFT detector + cluster gate as a Block.
 
     The block accumulates ``ChannelStream`` records into per-channel
@@ -191,7 +191,7 @@ class DetectorBlock(Block):
     the rolling state.
     """
 
-    config_type = DetectorBlockConfig
+    config_type = MSK144DetectorBlockConfig
 
     def __init__(self, name: str):
         super().__init__(name)
@@ -236,7 +236,7 @@ class DetectorBlock(Block):
 
     # --- Lifecycle ----------------------------------------------------
 
-    def configure(self, config: DetectorBlockConfig) -> None:  # type: ignore[override]
+    def configure(self, config: MSK144DetectorBlockConfig) -> None:  # type: ignore[override]
         super().configure(config)
         if config.fft_size != CH_DETECT_SIZE:
             raise ValueError(
@@ -252,7 +252,7 @@ class DetectorBlock(Block):
 
     def on_start(self) -> None:
         super().on_start()
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         nch = cfg.n_channels
         # Per-channel FFT window — held exactly fft_size samples wide.
         self._ch_buf = np.zeros((nch, cfg.fft_size), dtype=np.complex64)
@@ -305,7 +305,7 @@ class DetectorBlock(Block):
     # --- Run loop body ------------------------------------------------
 
     def tick(self) -> None:
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         in_port = cfg.input_port_name
         if in_port not in self.inputs:
             raise RuntimeError(
@@ -411,7 +411,7 @@ class DetectorBlock(Block):
 
     def _advance_one_stride(self) -> None:
         """Drain ``stride_samples`` from the front of ``_ch_buf``."""
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         s = cfg.stride_samples
         # Shift contents left by s.
         self._ch_buf[:, :cfg.fft_size - s] = self._ch_buf[:, s:cfg.fft_size]
@@ -443,7 +443,7 @@ class DetectorBlock(Block):
         use by ``_emit_detection_event``'s WSJT-X-shadow logging.  Same
         shape as ``_metric_hist_buf``, same update rule.
         """
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         sq = ch_block ** 2  # complex squaring → tones at ±2*offset Hz
         x_sq = np.fft.fft(sq * _DETECT_WINDOW[np.newaxis, :], axis=1)
         power_lin = np.abs(x_sq) / cfg.fft_size
@@ -543,7 +543,7 @@ class DetectorBlock(Block):
 
     def _detect_one_cycle(self, wall_clock_for_events: float) -> None:
         """Run one detection cycle on the current fft-window and sync window."""
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         ch_block = self._ch_buf[:, :cfg.fft_size]
 
         sq_metric = (
@@ -669,7 +669,7 @@ class DetectorBlock(Block):
         4. No proximity guard — no ``±N`` suppression on active
            threads.
         """
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
 
         cooldown_strides = max(
             1, int(cfg.detect_merge_gap_s * cfg.sample_rate_hz / cfg.stride_samples),
@@ -746,7 +746,7 @@ class DetectorBlock(Block):
         lockout when a channel stays above threshold for too long.
         Mirrors ``processing.py:776-789``.
         """
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         triggered_set = {int(c) for c in triggered}
         for ch in range(cfg.n_channels):
             if ch in triggered_set:
@@ -775,7 +775,7 @@ class DetectorBlock(Block):
         comes out 48 kHz too high and extract_and_decode mixes the
         signal to the wrong audio frequency — no decode possible.
         """
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         n = int(cfg.n_channels)
         ch_signed = int(ch_idx) if int(ch_idx) <= n // 2 else int(ch_idx) - n
         return float(ch_signed) * cfg.channel_spacing_hz + cfg.channel_offset_hz
@@ -790,14 +790,14 @@ class DetectorBlock(Block):
         """Emit a per-cycle :class:`ChannelMetricRecord` for Display.
 
         Mono path: ``pair_metric_db_v == pair_metric_db_h``.  The dual-pol
-        DetectorBlock equivalent will emit distinct H / V arrays.
+        MSK144DetectorBlock equivalent will emit distinct H / V arrays.
 
         ``start_sample`` is the position of the FFT window front
         (``self._n_in_consumed``) at the moment the cycle ran.  The next
         cycle's ``start_sample`` advances by ``stride_samples`` — gap-free
         by construction with the legacy hop-counter row index.
         """
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         port = cfg.metric_port_name
         if port not in self.outputs:
             return  # metric sink is optional
@@ -838,7 +838,7 @@ class DetectorBlock(Block):
         pair_metric: np.ndarray,
         wall_clock_at_production: float,
     ) -> None:
-        cfg: DetectorBlockConfig = self.config  # type: ignore[assignment]
+        cfg: MSK144DetectorBlockConfig = self.config  # type: ignore[assignment]
         port = cfg.detection_port_name
         if port not in self.outputs:
             return  # detection-event sink is optional
@@ -905,7 +905,7 @@ class DetectorBlock(Block):
         # Mirrors processing.py's per-launch shadow logging so both pipelines
         # generate the same comparison data.  Disable: WS_SKIM_SHADOW_SQDET=0.
         # The sync window for the new sq_det() is the most recent NSPM samples
-        # of the channel buffer.  detector_block keeps its own _sync_buf via
+        # of the channel buffer.  msk144_detector_block keeps its own _sync_buf via
         # the parent class — same shape and update rule as legacy.
         if _SHADOW_SQDET_ENABLED and hasattr(self, '_sync_buf'):
             try:

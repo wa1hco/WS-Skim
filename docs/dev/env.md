@@ -23,8 +23,8 @@ warning stay in one place.
 |------------------------------------|------------|---------|
 | `PYTHON` | `scripts/install.sh` | Python interpreter used to create the checkout venv |
 | `GPU` | `scripts/install.sh` | `1` forces GPU extras, `0` skips them |
-| `JT9` | `ws_skim/decode/detection.py` | Full path to `jt9` if it is not found automatically |
-| `OUTPUT_DIR` | `ws_skim/decode/detection.py` | Override the output / captures directory (tests use this) |
+| `JT9` | `ws_skim/decode/msk144_detection.py` | Full path to `jt9` if it is not found automatically |
+| `OUTPUT_DIR` | `ws_skim/decode/msk144_detection.py` | Override the output / captures directory (tests use this) |
 | `ADIF_GLOBS` | `ws_skim/gui/band_map_window.py` | Local ADIF file globs for call-to-grid lookup |
 | `BASEMAP` | `ws_skim/gui/band_map_window.py` | Optional override path to a coastline / state-border GeoJSON basemap (default: the bundled Natural Earth file) |
 | `WSJTX_AUDIO` | `ws_skim/sources/control/common.py` | Set to `0` to disable the WSJT-X audio export |
@@ -34,7 +34,7 @@ warning stay in one place.
 | `WSJTX_TARGET_RMS` | `ws_skim/wsjtx/wsjtx_audio_export.py` | Target int16 RMS for the audio export (default `26`) |
 | `BLOCKS_TOPOLOGY` | `ws_skim/block_pipeline.py` | Set to `gpu` to ask for the GPU matched-filter shadow graph when a GPU is present (default: CPU graph) |
 | `USE_BLOCKS` | `ws_skim/engine.py` | Set to `1` to run the opt-in block pipeline as the primary path |
-| `SHADOW_SQDET` | `ws_skim/processing.py`, `ws_skim/blocks/detector_block.py` | Set to `0` to disable the shadow sq_det comparison log |
+| `SHADOW_SQDET` | `ws_skim/processing.py`, `ws_skim/blocks/msk144_detector_block.py` | Set to `0` to disable the shadow sq_det comparison log |
 | `TFMF_COHERENCE` | `ws_skim/processing.py` | Set to `0` to skip the TFMF coherence path |
 | `TEST_CLOCK_DRIFT_PPM` | `ws_skim/blocks/source.py` | Inject clock drift in tests (parts per million) |
 | `WSJTX_ALL` | `tools/dev/compare_msk144_vs_wsjtx.py` | Pin the path to WSJT-X `ALL.TXT` for decoder comparison |
