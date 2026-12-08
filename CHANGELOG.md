@@ -13,7 +13,7 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
-## Unreleased
+## v0.1.4-test.52 — 2026-12-07
 
 ### Fixed
 
@@ -30,7 +30,12 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ### Changed
 
-- Documentation updates for the reorganised source tree.
+- Documentation updates for the reorganised source tree: the README and
+  the feature list now have a "Do I need WS Hub?" section on when to run
+  WS Hub alongside WS Skim, and FEATURES.md is organised by operator goals.
+- The source is reorganised into packages (receivers, signal processing,
+  decoders, WSJT-X links, outputs and GUI windows), and large files are
+  split into smaller modules.  Nothing an operator sees changes.
 
 ## v0.1.4-test.51 — 2026-12-07
 
