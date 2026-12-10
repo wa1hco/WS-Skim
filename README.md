@@ -178,7 +178,8 @@ cutting a release is in [docs/dev/releasing.md](docs/dev/releasing.md). See also
 ## License
 
 WS Skim is released under the GNU General Public License, version 3
-(GPL-3.0). The license text is [LICENSE](LICENSE). Third-party
+or (at your option) any later version (GPL-3.0-or-later). The license
+text is [LICENSE](LICENSE). Third-party
 copyrights and provenance are in [NOTICE](NOTICE).
 
 Copyright © 2026 Jeff Millar, WA1HCO \<wa1hco@gmail.com\>

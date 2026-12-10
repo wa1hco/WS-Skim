@@ -713,7 +713,7 @@ def _on_about(self):
         f"<b>WS Skim</b> — wideband weak-signal skimmer (formerly map144)<br><br>"
         f"<b>Version:</b> {ver}{detail_html}<br><br>"
         f"Copyright &copy; 2026 Jeff Millar, WA1HCO<br>"
-        f"GNU General Public License v3",
+        f"GNU General Public License v3 or later",
     )
 
 

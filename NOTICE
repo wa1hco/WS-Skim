@@ -2,7 +2,9 @@
 
 Third-party material in this repository, and how each claim was checked.
 WS Skim (this repository, formerly map144) is released under the
-GNU General Public License, version 3 (GPL-3.0). The license text is in [LICENSE](LICENSE).
+GNU General Public License, version 3 or (at your option) any later
+version (GPL-3.0-or-later), where the sources included in it permit
+that. The license text is in [LICENSE](LICENSE).
 
 Labels used below:
 
@@ -125,6 +127,18 @@ the WSJT-X project and is under GPL-3.0 as stated in the WSJT-X README
 `ws_skim/router/` can send a wideband TIMF2 stream toward MAP65 or QMAP
 (`ws_skim/router/__init__.py`). That package's copyright header is Jeff
 Millar, WA1HCO. It was not compared with QMAP source.
+
+### FT8 / FT4 Costas sync search
+
+**Verified in this repository.** `ws_skim/dsp/costas_search.py` is the
+wideband FT8 / FT4 sync search. Its header says the sync metric follows
+WSJT-X `lib/ft8/sync8.f90` (Costas tone power over all-tone power,
+normalised by a per-frequency baseline), and that the FT8/FT4 tone and
+Costas parameters are from WSJT-X `lib/ft8/ft8_params.f90` and
+`lib/ft4/ft4_params.f90` / `genft4.f90`. That header credits "the WSJT
+Development Team and the original authors" and says GPL-3.0, with a
+pointer to LICENSE and NOTICE. The Python code itself was not diffed
+against the Fortran for this notice.
 
 ## WDSP noise blanker (Warren Pratt, NR0V)
 
@@ -250,12 +264,17 @@ removed, every such header grants GPL-3.0-or-later, written as the FSF
 GPL-3.0-or-later` (24 files), or a "Licensed under GPL-3.0-or-later" line
 (32 files). Those headers were not edited.
 
-The repository [LICENSE](LICENSE) is GPL-3.0, the version-3 text, with no
-project-level "or any later version" grant. Whether the per-file grants
-should stay "or later" is unresolved. That question is sharper for a file
-that is also a WSJT-X port (`msk144_sq_det.py`), because the WSJT-X README and
-About dialog checked above name version 3 and do not say "or any later
-version".
+[LICENSE](LICENSE) is the unmodified version-3 license text. As of
+2026-12-10 the project is offered as a whole under GPL-3.0-or-later,
+where the included sources permit that, matching the per-file "or later"
+grants above; `pyproject.toml` records `GPL-3.0-or-later`.
+
+The WSJT-X-derived parts keep their own headers, which say GPL version 3
+without "or later": `ws_skim/decode/msk144_decode.py`,
+`ws_skim/decode/msk144_spd.py`, and the Fortran/C++ files in
+`tools/dev/fortran_bp_test/`. Those headers match upstream WSJT-X, whose
+README and About dialog name version 3 and do not say "or any later
+version" (see above). They were left unchanged.
 
 ## KiwiSDR client (first-party)
 
