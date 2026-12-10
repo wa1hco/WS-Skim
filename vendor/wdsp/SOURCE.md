@@ -22,9 +22,10 @@ Both files carry Warren Pratt's original copyright headers:
 > the Free Software Foundation; either version 2 of the License, or
 > (at your option) any later version.
 
-MAP144 is GPL-3.0 (see [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE)).
-GPL-2-or-later is compatible with GPL-3.0, so vendoring these files here
-under MAP144's GPL-3.0 license is compliant.
+WS Skim (formerly MAP144) is GPL-3.0-or-later (see [LICENSE](../../LICENSE)
+and [NOTICE](../../NOTICE)). GPL-2-or-later is compatible with
+GPL-3.0-or-later, so vendoring these files here under WS Skim's
+GPL-3.0-or-later license is compliant.
 
 ## MAP144 additions
 

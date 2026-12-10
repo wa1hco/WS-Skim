@@ -490,7 +490,7 @@ GUI, like every other source.
 
 We cannot borrow [DigiSkimmer](https://github.com/lazywalker/DigiSkimmer)
 code: it is GPL-2.0-only, which cannot be mixed into WS Skim's
-GPL-3.0 tree, and its Kiwi support is a 2020 snapshot of
+GPL-3.0-or-later tree, and its Kiwi support is a 2020 snapshot of
 [kiwiclient](https://github.com/jks-prv/kiwiclient). The official
 client still has no license file (see
 [kiwiclient#157](https://github.com/jks-prv/kiwiclient/issues/157)).

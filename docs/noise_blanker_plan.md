@@ -276,13 +276,13 @@ lands and pushes `noise_blanker.py` past ~500 lines.
 
 ## Licensing
 
-WDSP is GPL-compatible. WS Skim is GPL-3. Vendoring a subset of WDSP sources
+WDSP is GPL-compatible. WS Skim is GPL-3.0-or-later. Vendoring a subset of WDSP sources
 under `vendor/wdsp/` with the original copyright headers is compliant.
 Record the upstream commit hash in a `vendor/wdsp/SOURCE.md` when the
 initial import is done, so future re-syncs can diff against a known base.
 
 Linrad code (the origin of the current `LinradBlanker`) is GPL-2-or-later
-per SM5BSZ's published licensing. Compatible with GPL-3.
+per SM5BSZ's published licensing. Compatible with GPL-3.0-or-later.
 
 ---
 
