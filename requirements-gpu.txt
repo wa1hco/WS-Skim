@@ -6,8 +6,10 @@
 # pulls this in only with `--gpu`, `WS_SKIM_GPU=1`, or when it auto-detects an
 # NVIDIA display GPU via lspci.
 #
-# Needs a healthy NVIDIA driver (the wheel bundles its own CUDA runtime, so no
-# separate CUDA toolkit is required).  After a driver update, reboot so the
+# Needs a healthy NVIDIA driver AND the NVIDIA CUDA toolkit (12.8 or newer for RTX 50
+# cards) installed on the computer: the CuPy wheel does not bring the runtime compiler
+# (libnvrtc) or cuFFT.  Without them WS Skim logs once that the GPU cannot be used and
+# runs the Sync Detection display on the CPU.  After a driver update, reboot so the
 # loaded kernel module matches the userspace library or CuPy import will fail.
 #
 # cupy-cuda12x covers the CUDA 12.x series.  If a very new GPU (e.g. Blackwell)

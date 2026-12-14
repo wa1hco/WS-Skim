@@ -357,6 +357,89 @@ def _tfmf_in_excluded_band(freq_hz: float) -> bool:
     return False
 
 
+def _tfmf_surface_gpu(iq, h, N, stride):
+    """The CuPy half of :func:_build_tfmf_display_surface: (snr_db, candidates,
+    row_median_np).  Raises when the GPU cannot be used (missing CUDA library,
+    out of memory); the caller then switches to the CPU path for good."""
+    global _TFMF_TEMPLATE_48K_CP
+    # ── GPU path ──────────────────────────────────────────────────────
+    from ws_skim.msk144_tfmf.tfmf import (
+        compute_tf_surface_gpu, extract_candidates, TFMFConfig,
+    )
+    if _TFMF_TEMPLATE_48K_CP is None:
+        _TFMF_TEMPLATE_48K_CP = _cp.asarray(h, dtype=_cp.complex64)
+    iq_cp = _cp.asarray(iq, dtype=_cp.complex64)
+    surface_cp = compute_tf_surface_gpu(
+        iq_cp, _TFMF_TEMPLATE_48K_CP, stride_samples=stride,
+    )
+    # Noise floor is the 25th percentile of |MF| per freq bin (sq_det's
+    # convention; tolerates ≤75% signal contamination per bin vs ≤50%
+    # for median).  Threshold above pct25 needs to be +3.82 dB above
+    # the median-based threshold to give the same AWGN FA rate:
+    # 13.5 dB above median → 17.3 dB above pct25.
+    cfg = TFMFConfig(
+        sample_rate_hz=_TFMF_DISP_FS_HZ,
+        stride_samples=stride,
+        threshold_db=17.3,
+        noise_floor_percentile=25.0,
+    )
+    candidates = extract_candidates(surface_cp, cfg, template_length=N)
+    # Display surface: per-bin pct25 normalisation, fftshifted, in dB.
+    # Uses a 10× subsample to keep the partition cheap (1.6% relative
+    # error vs full pct25 on AWGN).
+    magnitude_cp = _cp.abs(surface_cp)
+    _sub_cp = magnitude_cp[::10]
+    _k_pct25 = max(0, _sub_cp.shape[0] // 4)
+    noise_floor_cp = _cp.partition(_sub_cp, _k_pct25, axis=0)[_k_pct25]
+    noise_floor_cp = _cp.maximum(noise_floor_cp, 1e-30)
+    ratio_cp = _cp.maximum(magnitude_cp / noise_floor_cp[None, :], 1e-30)
+    snr_db_unshifted_cp = (20.0 * _cp.log10(ratio_cp)).astype(_cp.float32)
+    snr_db = _cp.asnumpy(_cp.fft.fftshift(snr_db_unshifted_cp, axes=1))
+    # Impulse-row mask: row-median(|MF|) across freq, then compare to
+    # the global median.  Broadband impulses elevate the whole row.
+    row_median_np = _cp.asnumpy(_cp.median(magnitude_cp, axis=1))
+    # Explicitly release per-dispatch GPU intermediates.  Peak alloc per
+    # 15-s dispatch is ~1.1 GB (surface + magnitude + ratio + snr stages);
+    # without the explicit del + free_all_blocks the pool would hold onto
+    # them until Python GC, which can lag the next dispatch and cause an
+    # OOM at higher update rates.  The template (shared across dispatches)
+    # stays resident.
+    del iq_cp, surface_cp, magnitude_cp, ratio_cp
+    del noise_floor_cp, snr_db_unshifted_cp
+    _cp.get_default_memory_pool().free_all_blocks()
+    return snr_db, candidates, row_median_np
+
+
+_TFMF_GPU_FAILED_NOTE = (
+    "[tfmf] The GPU could not be used (%s: %s). Using the CPU for the Sync "
+    "Detection display from now on; decoding is not affected. For the GPU, the "
+    "NVIDIA CUDA toolkit (12.8 or newer for RTX 50 cards) has to be installed on "
+    "this computer.")
+
+
+def _tfmf_disable_gpu(exc: BaseException) -> None:
+    """Log once, then use the CPU path for the rest of the run (never retry)."""
+    global _HAS_CUPY, _TFMF_TEMPLATE_48K_CP
+    with _TFMF_GPU_LOCK:
+        if not _HAS_CUPY:
+            return
+        _HAS_CUPY = False
+        _TFMF_TEMPLATE_48K_CP = None
+        logger.warning(_TFMF_GPU_FAILED_NOTE, type(exc).__name__, str(exc)[:200])
+
+
+_TFMF_GPU_LOCK = threading.Lock()
+_tfmf_worker_errors = {"n": 0}
+
+
+def _tfmf_worker_warn(side: str, exc: BaseException) -> None:
+    """A TFMF worker failed: say so the first few times, then every 100th."""
+    _tfmf_worker_errors["n"] += 1
+    n = _tfmf_worker_errors["n"]
+    if n <= 3 or n % 100 == 0:
+        logger.warning("TFMF worker (%s): %s (failure #%d)", side, exc, n)
+
+
 def _build_tfmf_display_surface(iq_samples: np.ndarray):
     """Compute the TFMF SNR surface and peak-picked candidates for the sync-det display.
 
@@ -389,53 +472,14 @@ def _build_tfmf_display_surface(iq_samples: np.ndarray):
     if n_windows == 0:
         return None, []
 
+    gpu_done = False
     if _HAS_CUPY:
-        # ── GPU path ──────────────────────────────────────────────────────
-        from ws_skim.msk144_tfmf.tfmf import (
-            compute_tf_surface_gpu, extract_candidates, TFMFConfig,
-        )
-        if _TFMF_TEMPLATE_48K_CP is None:
-            _TFMF_TEMPLATE_48K_CP = _cp.asarray(h, dtype=_cp.complex64)
-        iq_cp = _cp.asarray(iq, dtype=_cp.complex64)
-        surface_cp = compute_tf_surface_gpu(
-            iq_cp, _TFMF_TEMPLATE_48K_CP, stride_samples=stride,
-        )
-        # Noise floor is the 25th percentile of |MF| per freq bin (sq_det's
-        # convention; tolerates ≤75% signal contamination per bin vs ≤50%
-        # for median).  Threshold above pct25 needs to be +3.82 dB above
-        # the median-based threshold to give the same AWGN FA rate:
-        # 13.5 dB above median → 17.3 dB above pct25.
-        cfg = TFMFConfig(
-            sample_rate_hz=_TFMF_DISP_FS_HZ,
-            stride_samples=stride,
-            threshold_db=17.3,
-            noise_floor_percentile=25.0,
-        )
-        candidates = extract_candidates(surface_cp, cfg, template_length=N)
-        # Display surface: per-bin pct25 normalisation, fftshifted, in dB.
-        # Uses a 10× subsample to keep the partition cheap (1.6% relative
-        # error vs full pct25 on AWGN).
-        magnitude_cp = _cp.abs(surface_cp)
-        _sub_cp = magnitude_cp[::10]
-        _k_pct25 = max(0, _sub_cp.shape[0] // 4)
-        noise_floor_cp = _cp.partition(_sub_cp, _k_pct25, axis=0)[_k_pct25]
-        noise_floor_cp = _cp.maximum(noise_floor_cp, 1e-30)
-        ratio_cp = _cp.maximum(magnitude_cp / noise_floor_cp[None, :], 1e-30)
-        snr_db_unshifted_cp = (20.0 * _cp.log10(ratio_cp)).astype(_cp.float32)
-        snr_db = _cp.asnumpy(_cp.fft.fftshift(snr_db_unshifted_cp, axes=1))
-        # Impulse-row mask: row-median(|MF|) across freq, then compare to
-        # the global median.  Broadband impulses elevate the whole row.
-        row_median_np = _cp.asnumpy(_cp.median(magnitude_cp, axis=1))
-        # Explicitly release per-dispatch GPU intermediates.  Peak alloc per
-        # 15-s dispatch is ~1.1 GB (surface + magnitude + ratio + snr stages);
-        # without the explicit del + free_all_blocks the pool would hold onto
-        # them until Python GC, which can lag the next dispatch and cause an
-        # OOM at higher update rates.  The template (shared across dispatches)
-        # stays resident.
-        del iq_cp, surface_cp, magnitude_cp, ratio_cp
-        del noise_floor_cp, snr_db_unshifted_cp
-        _cp.get_default_memory_pool().free_all_blocks()
-    else:
+        try:
+            snr_db, candidates, row_median_np = _tfmf_surface_gpu(iq, h, N, stride)
+            gpu_done = True
+        except Exception as _gpu_exc:
+            _tfmf_disable_gpu(_gpu_exc)      # logged once; CPU from here on
+    if not gpu_done:
         # ── CPU path ──────────────────────────────────────────────────────
         # Build (n_windows, N) matrix via advanced indexing — one copy, contiguous.
         row_idx = np.arange(n_windows, dtype=np.int32)[:, np.newaxis] * stride
@@ -825,7 +869,7 @@ def _tfmf_period_worker(engine, wb_iq_h: np.ndarray,
                     _c.time_s += offset_in_period_s
             _publish(_surf_h, _cands_h, 'h', wb_iq_h)
     except Exception as _e:
-        logger.warning("TFMF worker (H): %s", _e)
+        _tfmf_worker_warn("H", _e)
     if wb_iq_v is not None:
         try:
             _surf_v, _cands_v = _build_tfmf_display_surface(wb_iq_v)
@@ -835,7 +879,7 @@ def _tfmf_period_worker(engine, wb_iq_h: np.ndarray,
                         _c.time_s += offset_in_period_s
                 _publish(_surf_v, _cands_v, 'v', wb_iq_v)
         except Exception as _e:
-            logger.warning("TFMF worker (V): %s", _e)
+            _tfmf_worker_warn("V", _e)
     engine._tfmf_worker_busy = False
 
 
