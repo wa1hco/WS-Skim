@@ -1,19 +1,24 @@
-# Optional GPU extras for WS Skim — NOT installed by default.
+# GPU extras for WS Skim: installed automatically when the installer finds an
+# NVIDIA graphics card with its driver.  Computers without one skip this file
+# and WS Skim runs on the CPU.
 #
 # CuPy powers the TFMF GPU path (the Sync Detection / Sync Candidate Map
 # surface): ~10 ms on a modest GPU vs ~4-7 s on the CPU fallback.  Kept out of
 # requirements.txt so the GPU-less station boxes aren't burdened; scripts/install.sh
-# pulls this in only with `--gpu`, `WS_SKIM_GPU=1`, or when it auto-detects an
-# NVIDIA display GPU via lspci.
+# and scripts/windows/install.ps1 pull this in when they detect an NVIDIA GPU,
+# on a first install and on every update.
 #
-# Needs a healthy NVIDIA driver AND the NVIDIA CUDA toolkit (12.8 or newer for RTX 50
-# cards) installed on the computer: the CuPy wheel does not bring the runtime compiler
-# (libnvrtc) or cuFFT.  Without them WS Skim logs once that the GPU cannot be used and
-# runs the Sync Detection display on the CPU.  After a driver update, reboot so the
+# No CUDA toolkit is needed on the computer.  The CuPy wheel does not bring
+# NVIDIA's runtime compiler (NVRTC) or cuFFT, so they are installed here as
+# ordinary packages into WS Skim's own Python environment (about 400 MB), and
+# ws_skim/cuda_preload.py points CuPy at them.  They need a healthy NVIDIA
+# driver: 570 or newer for RTX 50 cards (Blackwell, needs CUDA 12.8 support);
+# older cards work with older drivers.  After a driver update, reboot so the
 # loaded kernel module matches the userspace library or CuPy import will fail.
 #
-# cupy-cuda12x covers the CUDA 12.x series.  If a very new GPU (e.g. Blackwell)
-# rejects this build's arch, switch to cupy-cuda13x.
+# 12.8 is the first CUDA release that can compile for RTX 50 cards.  Keep the
+# NVRTC and runtime packages on the same minor version: CuPy only uses the
+# runtime package's headers when its version matches NVRTC's.
 #
 # PIN < 14 ON PURPOSE: CuPy 14.x requires numpy>=2.0, but WS Skim must stay on
 # numpy<2 because UHD/python3-uhd (B210) is compiled against numpy 1.26.4 and
@@ -21,3 +26,7 @@
 # _drift).  CuPy 13.x (numpy<2.6,>=1.22) is the last line that coexists with the
 # numpy<2 pin.  Do NOT unpin without a UHD rebuild against numpy 2.
 cupy-cuda12x>=13,<14
+nvidia-cuda-nvrtc-cu12>=12.8,<13
+nvidia-cuda-runtime-cu12>=12.8,<13
+nvidia-cufft-cu12>=11.3
+nvidia-nvjitlink-cu12>=12.8,<13

@@ -33,6 +33,8 @@ import numpy as np
 from ws_skim.msk144_tfmf import sync_template as _sync_template
 
 try:
+    from ws_skim.cuda_preload import preload_cuda_libraries as _preload_cuda
+    _preload_cuda()      # find the CUDA libraries the installer put in our environment
     import cupy as cp                                 # type: ignore[import-not-found]
     _HAS_CUPY = True
 except ImportError:

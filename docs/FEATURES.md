@@ -434,9 +434,10 @@ Reporting settings are in **View → Reporting**.
   the release's checksum file, restarts WS Skim and keeps your settings.
   A copy installed from a test release is offered tests and full releases;
   a Linux-only release is offered to Linux copies only.
-- **GPU extras** are added on Linux when an NVIDIA GPU is found (see
-  [PERFORMANCE.md](PERFORMANCE.md)). The Windows installer has no GPU
-  step.
+- **GPU extras** are added by the Linux and Windows installers when an
+  NVIDIA card with its driver is found, and kept on every update (see
+  [PERFORMANCE.md](PERFORMANCE.md)). Without an NVIDIA card WS Skim uses
+  the CPU.
 
 ### 10.2 Receive quality, speed and the GPU
 

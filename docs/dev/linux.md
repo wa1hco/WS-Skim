@@ -40,8 +40,13 @@ step):
 
 - Creates or reuses `.venv` (with system site-packages for UHD)
 - `pip install -r requirements.txt`
-- Installs GPU extras (`requirements-gpu.txt`) if `--gpu`,
-  `WS_SKIM_GPU=1`, or an NVIDIA GPU is detected
+- Installs GPU extras (`requirements-gpu.txt`: CuPy plus NVIDIA's CUDA
+  libraries as pip packages) when an NVIDIA driver is detected
+  (`nvidia-smi` or `/proc/driver/nvidia`), then runs
+  `ws_skim.cuda_preload.gpu_self_test()` and reports the result.
+  `--gpu` or `WS_SKIM_GPU=1` forces it and `WS_SKIM_GPU=0` skips it
+  (CI uses that). `ws_skim/cuda_preload.py` points CuPy at those packages
+  before every `import cupy`.
 - Verifies `jt9` discovery (warning only if missing)
 
 Override the Python interpreter:

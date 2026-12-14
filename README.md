@@ -33,6 +33,16 @@ closes, updates itself and starts again. **Help → Check for Updates**
 checks on demand. You can also update by running a newer installer. No
 administrator rights are needed.
 
+**GPU (optional).** If your computer has an NVIDIA graphics card, the
+installer notices it and sets up GPU acceleration for the MSK144 Sync
+Detection display on its own: it adds NVIDIA's CUDA libraries (about 400 MB)
+to WS Skim's own Python environment, tests the GPU and tells you whether it
+will be used. You do not need to install the CUDA toolkit or answer any
+question. The card needs a recent NVIDIA driver; RTX 50 cards need driver 570
+or newer. WS Skim works the same without a GPU: decoding never uses it, and
+the installer skips this step quietly on computers without an NVIDIA card.
+Installing a newer release keeps the GPU set up.
+
 Your settings, logs and recordings are kept in your user profile, not in
 the program folder, so updating, reinstalling or removing the program
 keeps them. On Linux, settings are in `~/.config/ws-skim`, logs in

@@ -293,6 +293,74 @@ if (-not $installed) {
     Exit-Install 1
 }
 
+# -- 4b. GPU extras (CuPy + NVIDIA CUDA libraries) ---------------------
+# Installed automatically on a computer with an NVIDIA graphics card and its
+# driver, with nothing for the operator to answer; computers without one skip
+# this quietly and WS Skim runs on the CPU.  This runs on every install and
+# update (the venv is kept across updates), so the GPU packages are put back
+# if they are missing and kept in line with requirements-gpu.txt.  A failure
+# here never stops the install.
+function Test-NvidiaDriver {
+    # nvcuda.dll is the driver's CUDA library; it is there only when an NVIDIA
+    # driver is installed.
+    if (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\nvcuda.dll')) { return $true }
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($smi) {
+        & $smi.Source -L *> $null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
+}
+
+$wantGpu = $false
+$gpuOverride = $env:WS_SKIM_GPU   # developer override: 1 forces the step, 0 skips it
+if ($gpuOverride) {
+    $wantGpu = ($gpuOverride -eq '1')
+} else {
+    try { $wantGpu = Test-NvidiaDriver } catch { $wantGpu = $false }
+    if ($wantGpu) {
+        Write-Host ""
+        Write-Host "NVIDIA graphics card found: setting up GPU acceleration ..." -ForegroundColor Cyan
+    }
+}
+if ($wantGpu) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $gpuLogDir = Join-Path $env:LOCALAPPDATA 'WS-Skim\logs'
+        New-Item -ItemType Directory -Force -Path $gpuLogDir | Out-Null
+        $gpuLog = Join-Path $gpuLogDir 'install-gpu.log'
+        $gpuErrLog = "$gpuLog.err"
+        $gpuReq = Join-Path $RepoDir 'requirements-gpu.txt'
+        Write-Host "Installing the GPU packages (CuPy and NVIDIA's CUDA libraries, a few hundred MB) ..." -ForegroundColor Cyan
+        $gpuPip = Start-Process -FilePath $VenvPython -ArgumentList @('-m', 'pip', 'install', '-r', ('"{0}"' -f $gpuReq)) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $gpuLog -RedirectStandardError $gpuErrLog
+        if (Test-Path -LiteralPath $gpuErrLog) {
+            Get-Content -LiteralPath $gpuErrLog | Add-Content -LiteralPath $gpuLog
+            Remove-Item -LiteralPath $gpuErrLog -Force -ErrorAction SilentlyContinue
+        }
+        $gpuReady = $false
+        $gpuMsg = ''
+        if ($gpuPip.ExitCode -eq 0) {
+            # Try the GPU for real, so the operator knows now whether it will be used.
+            $gpuMsg = (& $VenvPython -c "import sys; from ws_skim.cuda_preload import gpu_self_test; ok, msg = gpu_self_test(); print(msg); sys.exit(0 if ok else 1)" 2>$null | Select-Object -Last 1)
+            $gpuReady = ($LASTEXITCODE -eq 0)
+        }
+        if ($gpuReady) {
+            Write-Host "GPU acceleration is ready: $gpuMsg." -ForegroundColor Green
+        } else {
+            Write-Host "Note: GPU acceleration is not available on this computer, so WS Skim" -ForegroundColor Yellow
+            Write-Host "      will use the CPU instead. Everything else is installed." -ForegroundColor Yellow
+            if ($gpuMsg) { Write-Host "      Reason: $gpuMsg" -ForegroundColor Yellow }
+            Write-Host "      (Details: $gpuLog)" -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host "Note: GPU acceleration could not be set up, so WS Skim will use the CPU instead." -ForegroundColor Yellow
+        Write-Host "      Everything else is installed." -ForegroundColor Yellow
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 # -- 5. Ettus UHD + B210 firmware (for router / USRP) -------------------
 if (-not $SkipUhd) {
     Write-Host ""

@@ -6,10 +6,10 @@ repository and name their source. Anything not recorded there is marked
 
 ## GPU acceleration
 - **What runs on it:** only the time-frequency matched-filter (TFMF) surface and its peak picking, which feed **View → MSK144 Sync Detection** and **View → MSK144 Sync Candidate Map**. Detection and decoding do not need the GPU.
-- **Backend:** CuPy with CUDA (NVIDIA). The CuPy wheel bundles its own CUDA runtime.
+- **Backend:** CuPy with NVIDIA's CUDA libraries (runtime compiler, cuFFT). The installer puts them in WS Skim's own Python environment (about 400 MB), so no CUDA toolkit has to be installed on the computer. The card needs a recent NVIDIA driver; RTX 50 cards need driver 570 or newer (CUDA 12.8 support).
 - **Detection and fallback:** at start-up WS Skim probes the GPU; if CuPy is missing or the GPU or driver is unusable, it logs the reason and uses the CPU (NumPy/SciPy) path. Nothing for you to set.
 - **Memory:** the GPU memory pool is capped at the smaller of half the card's memory and 4 GiB.
-- **Installing:** the Linux installer adds CuPy when it detects an NVIDIA display GPU. The Windows installer has no GPU step.
+- **Installing:** the Linux and Windows installers add CuPy and the CUDA libraries by themselves when they find an NVIDIA card with its driver, try the GPU and say whether it will be used. They do this on every install and update, so updating keeps the GPU working. Computers without an NVIDIA card skip it and use the CPU.
 - **Parity tests:** an automated test compares the GPU and CPU results (2 Hz, 5 ms, 0.5 dB tolerances). It is skipped on machines without a GPU.
 - **Recorded figures** (code comments and a commit message, not re-measured here): the surface takes about 10 ms on a GPU against 4–7 s on the CPU.
 - **Not done:** keeping IQ resident on the GPU across blocks, and using the GPU to drive decodes.

@@ -24,6 +24,8 @@ on:
       - "tools/dev/stage_release.py"
       - "scripts/windows/Install-UhdWindows.ps1"
       - "requirements.txt"
+      - "requirements-gpu.txt"
+      - "ws_skim/cuda_preload.py"
       - "ws_skim.py"
       - "ws_skim/__init__.py"
       - "ws_skim/buildinfo.py"

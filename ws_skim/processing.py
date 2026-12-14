@@ -103,6 +103,8 @@ logger = logging.getLogger(__name__)
 # and 50 % of 4 GiB (T2000) gives 2 GiB which is the minimum that fits a
 # full 15-s surface.
 try:
+    from ws_skim.cuda_preload import preload_cuda_libraries as _preload_cuda
+    _preload_cuda()      # find the CUDA libraries the installer put in our environment
     import cupy as _cp                                  # type: ignore[import-not-found]
     # Probe the runtime — raises if no driver / no GPU.
     _cp.cuda.runtime.runtimeGetVersion()
@@ -412,9 +414,9 @@ def _tfmf_surface_gpu(iq, h, N, stride):
 
 _TFMF_GPU_FAILED_NOTE = (
     "[tfmf] The GPU could not be used (%s: %s). Using the CPU for the Sync "
-    "Detection display from now on; decoding is not affected. For the GPU, the "
-    "NVIDIA CUDA toolkit (12.8 or newer for RTX 50 cards) has to be installed on "
-    "this computer.")
+    "Detection display from now on; decoding is not affected. For the GPU, make "
+    "sure the NVIDIA driver is installed (driver 570 or newer for RTX 50 cards), "
+    "then run the WS Skim installer again: it adds the NVIDIA CUDA libraries.")
 
 
 def _tfmf_disable_gpu(exc: BaseException) -> None:

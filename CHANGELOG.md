@@ -13,6 +13,24 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
+## Unreleased
+
+### Fixed
+
+- **The installer now sets up the GPU, so a computer with an NVIDIA card gets
+  GPU acceleration without installing anything else.**  The GPU path needs
+  NVIDIA's runtime compiler and FFT libraries, which the CuPy package does not
+  bring; without them WS Skim logged "failed to load libnvrtc" and used the
+  CPU.  The Linux and Windows installers now notice an NVIDIA card with its
+  driver, add those libraries (about 400 MB) to WS Skim's own Python
+  environment, try the GPU, and say whether it will be used.  Nothing is asked.
+  No CUDA toolkit has to be installed.  A computer without an NVIDIA card
+  skips this and WS Skim runs on the CPU as before.  It runs on every install
+  and update, so an update puts the packages back if they are missing.  RTX 50
+  cards need NVIDIA driver 570 or newer.  The Windows installer had no GPU step
+  before.  This replaces the earlier note that the CUDA toolkit has to be
+  installed.
+
 ## v0.1.4-test.55 — 2026-12-14
 
 ### Fixed

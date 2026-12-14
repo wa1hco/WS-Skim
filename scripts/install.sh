@@ -129,12 +129,27 @@ echo "Upgrading pip ..."
 echo "Installing requirements ..."
 "$VENV_PY" -m pip install -r requirements.txt
 
-# ── Optional GPU extras (CuPy → TFMF GPU path) ────────────────────────────
-# Kept out of requirements.txt so GPU-less station boxes aren't burdened, but
-# tracked here so a GPU box restores CuPy on every rebuild instead of silently
-# losing it (the old "had cupy, rebuilt, lost it" trap).
-#   explicit:  ./scripts/install.sh --gpu   or   WS_SKIM_GPU=1 ./scripts/install.sh   (0 disables)
-#   auto:      an NVIDIA display GPU is present (lspci)
+# ── GPU extras (CuPy + NVIDIA CUDA libraries → TFMF GPU path) ─────────────
+# Installed automatically on a computer with an NVIDIA graphics card and its
+# driver, with nothing for the operator to answer; computers without one skip
+# this quietly and WS Skim runs on the CPU.  It runs on every install and
+# update (the venv is kept across updates), so the GPU packages are put back
+# if they are missing and brought up to date with requirements-gpu.txt: GPU
+# support survives upgrading to a new release.
+# Developer overrides (the Linux installer and CI never need them):
+#   ./scripts/install.sh --gpu   or   WS_SKIM_GPU=1  force the GPU step
+#   WS_SKIM_GPU=0                                     skip it
+has_nvidia_driver() {
+    # nvidia-smi only works when the driver is installed and loaded.
+    if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L 2>/dev/null | grep '^GPU ' >/dev/null; then
+        return 0
+    fi
+    [ -e /proc/driver/nvidia/version ]
+}
+has_nvidia_card() {
+    command -v lspci >/dev/null 2>&1 \
+        && lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -i nvidia >/dev/null
+}
 if [ -n "${MAP144_GPU:-}" ] && [ -z "${WS_SKIM_GPU:-}" ]; then
     echo "WARNING: MAP144_GPU is deprecated; use WS_SKIM_GPU. The old name will be removed in the first release after 2027-03-01, or v0.2.0, whichever comes first." >&2
 fi
@@ -144,10 +159,15 @@ if [ -n "${WS_SKIM_GPU:-}" ]; then
 else
     WANT_GPU=0
     for arg in "$@"; do [ "$arg" = "--gpu" ] && WANT_GPU=1; done
-    if [ "$WANT_GPU" = "0" ] && command -v lspci >/dev/null 2>&1 \
-       && lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -qi nvidia; then
-        WANT_GPU=1
-        echo "NVIDIA GPU detected — installing GPU extras (set WS_SKIM_GPU=0 to skip)."
+    if [ "$WANT_GPU" = "0" ]; then
+        if has_nvidia_driver; then
+            WANT_GPU=1
+            echo "NVIDIA graphics card found: setting up GPU acceleration ..."
+        elif has_nvidia_card; then
+            echo "An NVIDIA graphics card was found, but its driver is not installed."
+            echo "WS Skim will use the CPU. To use the GPU, install the NVIDIA driver"
+            echo "(driver 570 or newer for RTX 50 cards), then run this installer again."
+        fi
     fi
 fi
 if [ "$WANT_GPU" = "1" ]; then
@@ -157,9 +177,19 @@ if [ "$WANT_GPU" = "1" ]; then
     GPU_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ws-skim/logs"
     GPU_LOG="$GPU_LOG_DIR/install-gpu.log"
     mkdir -p "$GPU_LOG_DIR" 2>/dev/null || GPU_LOG=/dev/null   # never fatal under set -e
-    echo "Installing GPU extras (requirements-gpu.txt) ..."
+    echo "Installing the GPU packages (CuPy and NVIDIA's CUDA libraries, a few hundred MB) ..."
     if "$VENV_PY" -m pip install -r requirements-gpu.txt >"$GPU_LOG" 2>&1; then
-        echo "GPU extras installed."
+        # Try the GPU for real, so the operator knows now whether it will be used.
+        GPU_TIMEOUT=""
+        if command -v timeout >/dev/null 2>&1; then GPU_TIMEOUT="timeout 180"; fi
+        if GPU_MSG="$($GPU_TIMEOUT "$VENV_PY" -c 'import sys; from ws_skim.cuda_preload import gpu_self_test; ok, msg = gpu_self_test(); print(msg); sys.exit(0 if ok else 1)' 2>>"$GPU_LOG")"; then
+            echo "GPU acceleration is ready: $GPU_MSG."
+        else
+            echo "Note: GPU acceleration is not available on this computer, so WS Skim"
+            echo "      will use the CPU instead. Everything else is installed."
+            echo "      Reason: ${GPU_MSG:-the GPU test did not finish}"
+            [ "$GPU_LOG" = /dev/null ] || echo "      (Details: $GPU_LOG)"
+        fi
     else
         echo "Note: GPU acceleration is not available on this computer, so WS Skim"
         echo "      will use the CPU instead. Everything else is installed."
