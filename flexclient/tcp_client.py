@@ -101,6 +101,9 @@ class FlexTCPClient:
         self._running   = False
         self._recv_thread = None
         self._gui_clients = {}      # client_id -> metadata from status
+        # True once the radio closed the connection (or it broke) while we
+        # still wanted it.  Never set by our own disconnect().
+        self.connection_lost = False
 
     def connect(self):
         log.debug(f"Connecting to {self.radio.ip}:{self.radio.port}")
@@ -108,6 +111,7 @@ class FlexTCPClient:
         self._sock.connect((self.radio.ip, self.radio.port))
         self._sock.settimeout(None)
         self._running = True
+        self.connection_lost = False
         self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
         self._recv_thread.start()
         log.debug("TCP connected")
@@ -172,8 +176,19 @@ class FlexTCPClient:
             self._responses[seq] = (ev, None)
             self._pending_cmds[seq] = cmd
 
+        if self.connection_lost:
+            with self._lock:
+                self._responses.pop(seq, None)
+                self._pending_cmds.pop(seq, None)
+            raise RuntimeError(f"Connection to the radio is closed: {cmd}")
         log.debug(f"TX: {msg.strip()}")
-        self._sock.sendall(msg.encode())
+        try:
+            self._sock.sendall(msg.encode())
+        except OSError:
+            with self._lock:
+                self._responses.pop(seq, None)
+                self._pending_cmds.pop(seq, None)
+            raise
 
         ev.wait(timeout=timeout)
         with self._lock:
@@ -181,6 +196,8 @@ class FlexTCPClient:
             self._pending_cmds.pop(seq, None)
 
         if result is None:
+            if self.connection_lost:
+                raise RuntimeError(f"Connection to the radio is closed: {cmd}")
             raise RuntimeError(f"Command timeout: {cmd}")
 
         status, response = result
@@ -216,6 +233,19 @@ class FlexTCPClient:
                 if self._running:
                     log.error(f"TCP recv error: {e}")
                 break
+        self._mark_lost()
+
+    def _mark_lost(self) -> None:
+        """The receive loop ended.  Unless we hung up ourselves, the connection
+        is gone: say so (``connection_lost``) and wake every command waiting
+        for a reply so none of them sits out its timeout."""
+        if self._running:
+            self.connection_lost = True
+        self._running = False
+        with self._lock:
+            waiting = [ev for ev, _ in self._responses.values()]
+        for ev in waiting:
+            ev.set()
 
     def _handle_line(self, line: str):
         log.debug(f"RX: {line}")

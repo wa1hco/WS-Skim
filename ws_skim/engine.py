@@ -450,6 +450,12 @@ class Engine:
         self.freq_axis = self.fft_bin_axis_mhz + self.center_freq_mhz
         self.display_center_freq_mhz = -1.0  # force report_freq() on first display update
 
+    def _log_tag(self) -> str:
+        """' (kiwi slot 3)' for the per-slot engines, empty for the main one, so a
+        slot starting does not read as the radio engine changing mode or rate."""
+        name = getattr(self, "log_name", "")
+        return f" ({name})" if name else ""
+
     def set_sample_rate(self, sample_rate: int) -> bool:
         """Change the IQ rate at run time (48 kHz <-> 96 kHz, see rates.py).
 
@@ -466,7 +472,7 @@ class Engine:
             raise ValueError(f"bad sample rate {sample_rate!r}")
         if rate == int(self.sample_rate):
             return False
-        log.info("Engine: IQ rate %d -> %d Hz", int(self.sample_rate), rate)
+        log.info("Engine%s: IQ rate %d -> %d Hz", self._log_tag(), int(self.sample_rate), rate)
         base_fft = getattr(self, "_base_fft_size", None)
         if base_fft is None:
             base_fft = self._base_fft_size = int(self.fft_size * 48000 // int(self.sample_rate))
@@ -548,7 +554,7 @@ class Engine:
             return
         if mode == self.mode:
             return
-        log.info("Engine: mode %s -> %s", self.mode, mode)
+        log.info("Engine%s: mode %s -> %s", self._log_tag(), self.mode, mode)
         self.mode = mode
         self.period_modes = ()
         self._reset_period_state()
@@ -566,8 +572,8 @@ class Engine:
             raise ValueError(f"no period mode in {modes!r}; expected some of {PERIOD_MODES}")
         if want == self.period_modes and self.mode == want[0]:
             return
-        log.info("Engine: mode %s -> %s", "+".join(self.period_modes) or self.mode,
-                 "+".join(want))
+        log.info("Engine%s: mode %s -> %s", self._log_tag(),
+                 "+".join(self.period_modes) or self.mode, "+".join(want))
         was_period = bool(self.period_modes)
         old = set(self.period_modes)
         self.mode = want[0]
@@ -678,6 +684,28 @@ class Engine:
         if old is not None:
             old.reset(self)     # clear prior backend's warm-up state
         self.blanker = new
+
+    def reset_channelizer_state(self) -> None:
+        """Fresh channelizer filters and NCOs, on the channel grid of the current
+        calling and centre frequencies (calling + k kHz, USB energy at +1500 Hz).
+
+        For a break in the IQ (a transmission, a lost connection) where the
+        filter memory is stale but the display buffers are still good.  Never
+        build a state with the default offset by hand: without the
+        (calling - centre) + 1500 Hz offset every channel sits 1.5 kHz off, the
+        detector still fires and jt9 is launched, but nothing decodes.
+        """
+        offset_hz = (self.calling_freq_mhz - self.center_freq_mhz) * 1e6 + 1500.0
+        self._ch_state = make_channelizer_state(
+            N_CHANNELS, self._ch_taps, self.sample_rate,
+            channel_offset_hz=offset_hz,
+        )
+        self._ch_state_v = make_channelizer_state(
+            N_CHANNELS, self._ch_taps, self.sample_rate,
+            channel_offset_hz=offset_hz,
+        )
+        self._ch_buf_end = 0
+        self._ch_buf_v_end = 0
 
     def _rebuild_channelizer_state(self):
         """Rebuild channelizer NCO after center_freq_mhz or calling_freq_mhz changes.

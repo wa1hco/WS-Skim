@@ -296,7 +296,10 @@ def _update_flex_window(self, sig_str, noise_str, rate_str, drops_str):
     elif tcp is None:
         status, color = "Discovering...", "#c76000"
     elif not getattr(tcp, '_running', False):
-        status, color = "TCP disconnected", "#b71c1c"
+        _err = getattr(self, '_flex_last_error', '')
+        status = (f"Not connected ({_err}); trying again" if _err
+                  else "TCP disconnected")
+        color = "#b71c1c"
     elif vita is None:
         status, color = "Configuring DAXIQ...", "#c76000"
     elif getattr(vita, '_running', False):

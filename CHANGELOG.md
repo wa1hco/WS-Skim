@@ -13,6 +13,65 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
+## Unreleased
+
+### Fixed
+
+- **WS Skim now reconnects by itself when the Flex drops its connection.**  When
+  the radio closed the connection (22:36 one night) WS Skim noticed nothing: it
+  only logged that its panadapter was gone, every ten seconds, and decoded
+  nothing for 43 minutes.  It now sees the connection close, makes a new
+  panadapter, slice and stream as at start-up (the old one is removed only if
+  it is verifiably WS Skim's own) and retries after 1, 2, 5, 10 and then every
+  30 seconds if the radio is not there.  The Flex window says "Not connected …;
+  trying again" meanwhile.  A command that was waiting for the radio's reply
+  now fails at once instead of waiting out its 5 seconds.
+
+- **A reconnect or a restart of the Flex source now moves its panadapter
+  again.**  After the source had been stopped once, the worker that sets the
+  panadapter's centre and rate saw the old stop request and quit at once, so
+  the new panadapter stayed where it was made: it never went to 48 kHz when you
+  picked Mode, MSK144, and never followed a band change.
+
+- **MSK144 alongside FT8/FT4 no longer stops when you switch from the KiwiSDR
+  back to the Flex.**  For a moment after the switch the KiwiSDR's 40 m was
+  written over the Flex's 6 m band, so MSK144 alongside saw "not a 6 m or 2 m
+  band" and stopped, and its check mark stayed ticked.  A receiver's band is
+  now written only while that receiver is the one picked.  The log lines of a
+  KiwiSDR slot or an MSK144 slice now name it ("Engine (kiwi slot 3): mode …")
+  instead of reading as the radio's own engine changing mode or rate.
+
+- **The Fast Graph shows its detection marks with Mode, MSK144 too.**  The
+  marks (filled circle decoded, open circle no decode, square still decoding)
+  were drawn only for MSK144 running alongside FT8/FT4.  With MSK144 on its own
+  they are drawn as well, in the same places, and a click on one opens it in the
+  Analysis Window.
+
+- **Decoding no longer dies after a transmission (Flex, MSK144).**  When
+  WSJT-X for WS Skim transmitted, WS Skim rebuilt its channel filters without the
+  channel offset it uses everywhere else, so afterwards every channel sat 1.5 kHz
+  off.  Detections and jt9 launches carried on, but not one more ping decoded
+  until WS Skim was restarted (found in a Geminid night: decodes every few seconds
+  up to the transmission, none after).  The channels are now rebuilt on the
+  same grid as at start-up.
+
+- **No more deaf start-up while the receive level is measured (Flex).**  At every
+  start WS Skim spent up to a minute stepping its slice's level through values
+  that were far too loud or quiet for WSJT-X for WS Skim (45, 40, 30 ...), and
+  that is when no decodes came out.  The level that measured right last time on
+  that band is now remembered (per radio and band) and put on the moment the
+  slice exists; the measurement then runs in the background and only moves the
+  level if the reading is no longer right.  The first start on a band, with
+  nothing remembered, measures as before.
+
+- **A GPU that cannot be used no longer floods the log.**  With the NVIDIA
+  driver but not the CUDA toolkit installed (no libnvrtc), the Sync Detection
+  display failed about ten times a second.  WS Skim now logs once that the GPU
+  cannot be used and carries on with the CPU for the rest of the run; decoding
+  was never affected.  The GPU path needs the NVIDIA CUDA toolkit (12.8 or newer
+  for RTX 50 cards) on the computer; the note in requirements-gpu.txt that the
+  CuPy package brings its own CUDA was wrong.
+
 ## v0.1.4-test.54 — 2026-12-08
 
 ### Added

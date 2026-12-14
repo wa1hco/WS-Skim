@@ -107,7 +107,8 @@ class FlexDAXIQ:
                  bind_client_id: Optional[str] = None,
                  bind_client_handle: Optional[str] = None,
                  own_pan: bool = False,
-                 owned_store_path: Optional[str] = None):
+                 owned_store_path: Optional[str] = None,
+                 agc_store_path: Optional[str] = None):
         self.radio_ip        = radio_ip
         self.center_freq_mhz = center_freq_mhz
         self.sample_rate     = sample_rate
@@ -122,6 +123,11 @@ class FlexDAXIQ:
         # Owned-panadapter mode ("WS Skim makes its own panadapter").
         self.own_pan          = bool(own_pan)
         self.owned_store_path = owned_store_path
+        if agc_store_path is None and owned_store_path:
+            import os
+            agc_store_path = os.path.join(os.path.dirname(os.fspath(owned_store_path)),
+                                          "flex_agc_levels.json")
+        self.agc_store_path   = agc_store_path   # last good receive level per band
         self.owned            = None    # OwnedPan once created
         self._owned_state     = None    # RadioState fed from status lines
         self._owned_req_lock  = threading.Lock()
@@ -185,7 +191,33 @@ class FlexDAXIQ:
                 continue
         log.debug("Client status subscription command not accepted by radio")
 
+    @property
+    def connection_lost(self) -> bool:
+        """The radio closed (or broke) the TCP connection we still wanted."""
+        tcp = self._tcp
+        return bool(tcp is not None and getattr(tcp, "connection_lost", False))
+
+    def _reset_for_start(self) -> None:
+        """Forget a previous run's per-connection state so start() can be
+        called again after stop() (reconnect, receiver switch): the owned-pan
+        worker used to see the old stop request and exit at once, so nothing
+        moved the new pan's centre or rate afterwards."""
+        self._owned_stop.clear()
+        self._owned_wake.clear()
+        self._owned_thread = None
+        self.owned = None
+        self._owned_state = None
+        self.owned_error = None
+        self.transmitting = False
+        self._agc_gen += 1          # abandons a receive-level search of the old run
+        while True:                 # stale IQ from the old stream
+            try:
+                self.sample_queue.get_nowait()
+            except queue.Empty:
+                break
+
     def start(self):
+        self._reset_for_start()
         # Discover or use provided IP
         if self.radio_ip:
             radio = FlexRadio(ip=self.radio_ip, port=FLEX_TCP_PORT)
@@ -564,6 +596,22 @@ class FlexDAXIQ:
         if not owned.set_agc_off():
             self.agc_status = ""
             return
+        # The level that measured right last time on this band goes on at once:
+        # the search below takes up to a minute and steps through levels that
+        # are far too loud or too quiet, which left WSJT-X for WS Skim deaf at
+        # every start.  The search then only checks it.
+        centre = owned.target_center_mhz or owned.reported_center_mhz
+        saved = None
+        if self.agc_store_path and centre:
+            saved = agc_cal.load_saved_level(self.agc_store_path,
+                                             getattr(owned, "radio_key", ""), centre)
+        if saved is not None:
+            if saved != cur and owned.set_agc_level(saved):
+                log.info("WS Skim slice receive level: using the saved level %d for %s "
+                         "(slice was at %s); checking it in the background",
+                         saved, agc_cal.band_key(centre), cur)
+            start = saved
+            self.agc_status = agc_cal.STATUS_SAVED.format(level=saved)
 
         # Our slice needs its DAX audio channel before there is audio to measure.
         tap = None
@@ -600,6 +648,11 @@ class FlexDAXIQ:
                 self.agc_result = agc_cal.find_level(owned.set_agc_level, measure,
                                                      start=start, fallback=start,
                                                      cancelled=cancelled)
+                r = self.agc_result
+                if (r is not None and r.measured and r.levels is not None
+                        and self.agc_store_path and centre):
+                    agc_cal.save_level(self.agc_store_path, getattr(owned, "radio_key", ""),
+                                       centre, r.level, r.levels.noise_db)
         finally:
             if tap is not None:
                 try:
@@ -634,10 +687,21 @@ class FlexDAXIQ:
     def stop(self):
         if self._vita:
             self._vita.stop()
-        if self.owned is not None:
+        if self.connection_lost:
+            # Nothing can be sent.  Stop the worker; the owned pan's record is
+            # kept, so the next start removes it if it is still on the radio
+            # and verifiably ours (OwnedPan.remove_leftover).
+            self._owned_stop.set()
+            self._owned_wake.set()
+            if self._dax_setup is not None:
+                self._dax_setup.stream_id = None
+        elif self.owned is not None:
             self._teardown_owned()
         elif self._dax_setup:
             self._dax_setup.teardown()
+        t = self._owned_thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=2.0)
         if self._tcp:
             self._tcp.disconnect()
 

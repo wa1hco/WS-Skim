@@ -336,6 +336,7 @@ class _Slice:
         eng = Engine(center_freq_mhz=self.centre_mhz, calling_freq_mhz=self.centre_mhz,
                      sample_rate=msk_subband.OUT_RATE)
         eng.source_mode = getattr(main, "source_mode", "idle")
+        eng.log_name = f"MSK144 slice {spec.centre_mhz:.3f}"
         # A bare engine never runs update_displays, so set the centre MSK144
         # decodes are reported against (radio_khz) here.
         eng.display_center_freq_mhz = self.centre_mhz

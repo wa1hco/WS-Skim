@@ -666,3 +666,87 @@ def test_owned_pan_reports_transmitting_from_the_interlock(tmp_path):
     with owned.state.lock:
         owned.state.interlock_state = "RECEIVE"
     assert not owned.radio_transmitting()
+
+# ── the last good level is applied at once ───────────────────────────────────
+
+def test_band_key_and_saved_level_round_trip(tmp_path):
+    f = tmp_path / "agc.json"
+    assert agc_cal.band_key(50.2807) == "6m" and agc_cal.band_key(7.0721) == "40m"
+    assert agc_cal.band_key(144.15) == "2m" and agc_cal.band_key(1296.1) == "1296"
+    assert agc_cal.load_saved_level(f, "radio", 50.26) is None            # no file
+    assert agc_cal.save_level(f, "radio", 50.26, 30, 21.7)
+    assert agc_cal.save_level(f, "radio", 7.07, 41, 19.9)
+    assert agc_cal.load_saved_level(f, "radio", 50.31) == 30             # same band
+    assert agc_cal.load_saved_level(f, "radio", 7.074) == 41
+    assert agc_cal.load_saved_level(f, "radio", 14.074) is None          # other band
+    assert agc_cal.load_saved_level(f, "other radio", 50.26) is None
+    f.write_text("not json")
+    assert agc_cal.load_saved_level(f, "radio", 50.26) is None            # never raises
+    assert agc_cal.save_level(f, "radio", 50.26, 25, 20.0)                # repairs it
+    assert agc_cal.load_saved_level(f, "radio", 50.26) == 25
+
+
+def test_worker_applies_the_saved_level_before_measuring(tmp_path):
+    c, radio, owned = _client(tmp_path)
+    store = tmp_path / "flex_agc_levels.json"
+    c.agc_store_path = str(store)
+    centre = owned.target_center_mhz or owned.reported_center_mhz
+    agc_cal.save_level(store, owned.radio_key, centre, 30, 21.0)
+    radio.emit(f"slice {owned.slice_id} dax=2 agc_mode=off agc_threshold=39 agc_off_level=45")
+    seen = {}
+
+    def factory(letter):
+        # the first audio is asked for only now: the saved level must be on already
+        seen["cmds"] = [cmd for cmd in radio.cmds if "agc_off_level=" in cmd]
+        return SimTap(radio, owned.slice_id, noise0=-10.0, slope=1.0)   # 20 dB at level 30
+
+    c.agc_audio_tap_factory = factory
+    c._agc_gen = 1
+    radio.cmds.clear()
+    c._agc_run(1)
+    assert seen["cmds"] == [f"slice set {owned.slice_id} agc_off_level=30 agc_threshold=30"]
+    # it was still right: one reading, no stepping through other levels
+    assert c.agc_result.measured and c.agc_result.level == 30 and len(c.agc_result.steps) == 1
+    levels = [cmd for cmd in radio.cmds if "agc_off_level=" in cmd]
+    assert all(cmd.endswith("agc_off_level=30 agc_threshold=30") for cmd in levels)
+
+
+def test_a_saved_level_that_has_gone_wrong_is_corrected_in_the_background(tmp_path):
+    c, radio, owned = _client(tmp_path)
+    store = tmp_path / "flex_agc_levels.json"
+    c.agc_store_path = str(store)
+    centre = owned.target_center_mhz or owned.reported_center_mhz
+    agc_cal.save_level(store, owned.radio_key, centre, 20, 12.0)         # was right once
+    radio.emit(f"slice {owned.slice_id} dax=2 agc_mode=off agc_threshold=39 agc_off_level=45")
+    c.agc_audio_tap_factory = lambda letter: SimTap(radio, owned.slice_id, noise0=-10.0, slope=1.0)
+    c._agc_gen = 1
+    radio.cmds.clear()
+    c._agc_run(1)
+    assert c.agc_result.measured and abs(c.agc_result.levels.noise_db - 20.0) <= 3.0
+    assert agc_cal.load_saved_level(store, owned.radio_key, centre) == c.agc_result.level
+
+
+def test_a_measured_level_is_remembered_but_a_fallback_is_not(tmp_path):
+    c, radio, owned = _client(tmp_path)
+    store = tmp_path / "flex_agc_levels.json"
+    c.agc_store_path = str(store)
+    centre = owned.target_center_mhz or owned.reported_center_mhz
+    radio.emit(f"slice {owned.slice_id} agc_mode=off agc_threshold=25 agc_off_level=39")
+    c.agc_audio_tap_factory = None                                    # nothing to measure
+    c._agc_gen = 1
+    c._agc_run(1)
+    assert not c.agc_result.measured
+    assert agc_cal.load_saved_level(store, owned.radio_key, centre) is None
+    radio.emit(f"slice {owned.slice_id} dax=2 agc_mode=off agc_threshold=25 agc_off_level=39")
+    c.agc_audio_tap_factory = lambda letter: SimTap(radio, owned.slice_id, noise0=-19.0, slope=1.0)
+    c._agc_gen = 2
+    c._agc_run(2)
+    assert agc_cal.load_saved_level(store, owned.radio_key, centre) == 39
+
+
+def test_the_store_sits_beside_the_owned_pan_record():
+    import os
+    c = FlexDAXIQ(own_pan=True, owned_store_path=os.path.join("cfg", "flex_owned_pan.json"))
+    assert c.agc_store_path == os.path.join("cfg", "flex_agc_levels.json")
+    assert FlexDAXIQ(own_pan=True).agc_store_path is None
+

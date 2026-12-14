@@ -70,6 +70,7 @@ class KiwiSlotReceiver:
                    or rates.BASE_RATE)
         eng = Engine(center_freq_mhz=freq, calling_freq_mhz=dial_near(freq), sample_rate=rate)
         eng.source_mode = "kiwi"
+        eng.log_name = f"kiwi slot {self.index + 1}"
         eng.rx_id = self.rx_id
         eng.rx_source = self.source_tag
         eng.bandwidth_hz = int(getattr(source, "bandwidth_hz", BANDWIDTH_HZ)
@@ -203,8 +204,10 @@ def _apply_primary(main, src, index: int) -> None:
     main.rx_source = source_name(index)
     freq = _source_freq(src)
     if freq:
-        main.center_freq_mhz = freq
-        main.calling_freq_mhz = dial_near(freq)
+        from .receiver_context import follow_receiver
+        # Not once another receiver has been picked: its band must stay.
+        follow_receiver(main, "kiwi", center_freq_mhz=freq,
+                        calling_freq_mhz=dial_near(freq))
 
 
 #: One reconcile at a time: two callers that both find a slot without a

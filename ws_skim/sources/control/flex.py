@@ -67,31 +67,72 @@ def _connect_radio_client(self):
         self.radio_client = None
 
 
+#: Seconds between attempts to (re)connect to the radio: the first retry is
+#: quick, later ones back off so a radio that is off does not fill the log.
+RECONNECT_DELAYS_S = (1.0, 2.0, 5.0, 10.0, 30.0)
+
+
+def reconnect_delay_s(failures: int) -> float:
+    """Wait before the next attempt after ``failures`` failed ones in a row."""
+    if failures <= 0:
+        return 0.0
+    return RECONNECT_DELAYS_S[min(failures, len(RECONNECT_DELAYS_S)) - 1]
+
+
 def _start_radio_source(self) -> bool:
     if self._radio_started:
         return True
     if self.radio_client is None:
         return False
+    if time.monotonic() < getattr(self, '_flex_retry_at', 0.0):
+        return False                       # backing off after a failed attempt
     try:
         _set_dual_pol(self, False)
         self.radio_client.start()
         self._radio_started = True
         self._flex_last_error = ''
+        self._flex_failures = 0
+        self._flex_retry_at = 0.0
         if hasattr(self, '_jt9_markers'):
             self._jt9_markers.clear()
         _clear_decode_panel_on_source_start(self)
+        if getattr(self.radio_client, 'own_pan', False):
+            _reconcile_flex_pan_now(self)  # centre, rate and dial for the new pan
         return True
     except Exception as exc:
-        print(f"Radio client start error: {exc}", flush=True)
+        failures = int(getattr(self, '_flex_failures', 0)) + 1
+        self._flex_failures = failures
+        delay = reconnect_delay_s(failures)
+        self._flex_retry_at = time.monotonic() + delay
         self._flex_last_error = str(exc)[:80]
-        import traceback
-        traceback.print_exc()
+        if failures <= 3 or failures % 20 == 0:
+            logger.warning("Could not start the Flex connection (attempt %d): %s; "
+                           "trying again in %.0f s", failures, exc, delay)
+        if failures == 1:
+            logger.debug("Flex start failure", exc_info=True)
         try:
+            # Same client again next time (its wanted centre, rate and dial are
+            # kept); stop() drops whatever this attempt got as far as making.
             self.radio_client.stop()
         except Exception:
             logger.debug('%s: ignored error', '_start_radio_source', exc_info=True)
-        self.radio_client = None  # prevent thread from retrying with broken client
         return False
+
+
+def _check_radio_connection(self) -> bool:
+    """False (and the source stopped, ready to reconnect) when the radio has
+    closed WS Skim's connection.  Call from the radio thread."""
+    rc = self.radio_client
+    if rc is None or not self._radio_started:
+        return True
+    if not getattr(rc, 'connection_lost', False):
+        return True
+    logger.warning("The radio closed WS Skim's connection; reconnecting")
+    self._flex_last_error = 'connection closed by the radio; reconnecting'
+    _stop_radio_source(self)
+    self._flex_failures = 0
+    self._flex_retry_at = 0.0              # first attempt straight away
+    return False
 
 
 def _stop_radio_source(self):
@@ -109,7 +150,11 @@ def _reconcile_flex_pan(self):
     now = time.monotonic()
     if now - getattr(self, '_flex_pan_checked', 0.0) < 0.5:
         return
-    self._flex_pan_checked = now
+    _reconcile_flex_pan_now(self)
+
+
+def _reconcile_flex_pan_now(self):
+    self._flex_pan_checked = time.monotonic()
     try:
         from .. import flex_pan
         flex_pan.reconcile(self)

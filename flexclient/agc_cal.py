@@ -120,6 +120,71 @@ MEASURE_TRIES = 3
 TX_WAIT_S = 60.0
 
 STATUS_RUNNING = "Setting the receive level for WSJT-X…"
+STATUS_SAVED = "Receive level for WSJT-X: using the saved level {level}; checking it"
+
+
+# ── the last good level, remembered per radio and band ───────────────────────
+# The search above takes up to a minute on a start, stepping the level through
+# values that are far too loud or too quiet for WSJT-X.  The level that worked
+# last time on this band is applied the moment the slice exists, and the search
+# then only checks it (one reading when it is still right).
+
+#: Band names by lower edge (MHz); anything else is keyed by its whole MHz.
+_BANDS = ((1.8, "160m"), (3.5, "80m"), (5.3, "60m"), (7.0, "40m"), (10.1, "30m"),
+          (14.0, "20m"), (18.068, "17m"), (21.0, "15m"), (24.89, "12m"), (28.0, "10m"),
+          (50.0, "6m"), (144.0, "2m"), (222.0, "1.25m"), (420.0, "70cm"))
+_BAND_TOP = {"160m": 2.0, "80m": 4.0, "60m": 5.5, "40m": 7.3, "30m": 10.15, "20m": 14.35,
+             "17m": 18.168, "15m": 21.45, "12m": 24.99, "10m": 29.7, "6m": 54.0,
+             "2m": 148.0, "1.25m": 225.0, "70cm": 450.0}
+
+
+def band_key(mhz) -> str:
+    """"6m", "40m", ...  for a frequency in MHz (the whole MHz when no band fits)."""
+    f = float(mhz)
+    for lo, name in _BANDS:
+        if lo <= f <= _BAND_TOP[name]:
+            return name
+    return str(int(f))
+
+
+def load_saved_level(path, radio_key: str, mhz) -> Optional[int]:
+    """The last good level for this radio and band, or None (never raises)."""
+    import json
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        rec = data[str(radio_key)][band_key(mhz)]
+        return clamp_level(int(rec["level"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_level(path, radio_key: str, mhz, level: int, noise_db: float) -> bool:
+    """Remember a level that measured right (written atomically; False on failure)."""
+    import json
+    import os
+    import tempfile
+    try:
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError):
+            data = {}
+        data.setdefault(str(radio_key), {})[band_key(mhz)] = {
+            "level": clamp_level(level), "noise_db": round(float(noise_db), 1),
+            "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
+        d = os.path.dirname(os.fspath(path)) or "."
+        os.makedirs(d, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=d, prefix=".agc_", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=1)
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        log.debug("could not save the receive level: %s", exc)
+        return False
 
 
 def clamp_level(v) -> int:

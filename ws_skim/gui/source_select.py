@@ -175,6 +175,8 @@ def _retune_active_source(self, freq_mhz: float):
 def _restore_receiver_context(self, source: str) -> None:
     """Called as a receiver is picked, before it connects: show the bands it
     reaches and go back to the one it last used (frequency, per Mode)."""
+    from ..sources.receiver_context import select_receiver
+    select_receiver(self, source)   # before the band moves: a late block of the old receiver must not undo it
     set_band_list(self, getattr(self, 'mode', 'MSK144'), source=source, force=True)
 
 

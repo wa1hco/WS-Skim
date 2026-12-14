@@ -213,3 +213,39 @@ def explain_move(source: str, mode: str, old_id, new_label: str,
     if remembered:
         return f"{name}: back on {new}, where you last used it."
     return f"{name}: now on {new}."
+
+
+# ── which receiver the program is following ───────────────────────────────
+#
+# The radio thread keeps writing the band of the receiver it is reading
+# (KiwiSDR slot 1: calling/centre frequency) into the main engine.  When the
+# operator picks another receiver the window restores that receiver's band
+# first and only then switches the source, and in that gap a late KiwiSDR
+# block used to put 40 m back (MSK144 alongside then ran on "no 6 m or 2 m
+# band" and was never restarted).  The window now says which receiver was
+# picked, under a lock, before it restores the band; a receiver thread writes
+# the band only while it is still the picked one.
+import threading as _threading
+
+_FOLLOW_LOCK = _threading.RLock()
+
+
+def select_receiver(main, source: str) -> None:
+    """Record that 'source' was just picked (call before restoring its band)."""
+    with _FOLLOW_LOCK:
+        main._receiver_selected = source
+
+
+def follow_receiver(main, source: str, **fields) -> bool:
+    """Set 'fields' on 'main' unless another receiver has been picked.
+
+    Returns False (and writes nothing) when 'source' is no longer the picked
+    receiver; the caller then stops feeding the main engine from it.
+    """
+    with _FOLLOW_LOCK:
+        picked = getattr(main, "_receiver_selected", None)
+        if picked is not None and picked != source:
+            return False
+        for k, v in fields.items():
+            setattr(main, k, v)
+        return True

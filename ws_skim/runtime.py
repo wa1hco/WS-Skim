@@ -138,8 +138,9 @@ from .sources.control.kiwi import (_primary_kiwi_source, _start_kiwi_source, _st
 from .sources.control.sdrconnect import (_reconcile_rate, _reconcile_rx2, _start_sdrconnect_source, _stop_sdrconnect_source)
 from .sources.control.sdrangel import (_start_sdrangel_source, _stop_sdrangel_source)
 from .sources.control.usrp import (_start_usrp_source, _stop_usrp_source)
-from .sources.control.flex import (_reconcile_flex_pan, _restart_radio_client, _start_radio_source, _stop_radio_source)
+from .sources.control.flex import (_check_radio_connection, _reconcile_flex_pan, _restart_radio_client, _start_radio_source, _stop_radio_source)
 from .sources.control.wav import (_polarization_combine, _process_wav_source_step)
+from .sources import receiver_context as _receiver_ctx
 
 
 # FlexRadio DAXIQ float32 payloads use ADC full scale ≈ ±32768.
@@ -469,8 +470,14 @@ def run_radio_source(self):
                         chunk = _polarization_combine(np.asarray(packet.samples, dtype=np.complex64))
                         # The first enabled slot feeds the main engine; other
                         # enabled slots have their own engines (kiwi_rx).
-                        self.center_freq_mhz = kc.center_freq_mhz_actual
-                        self.calling_freq_mhz = kc.center_freq_mhz_actual
+                        # Only while the KiwiSDR is still the chosen receiver:
+                        # once another one is picked its band is restored, and
+                        # a late Kiwi block must not put 40 m back (that left
+                        # MSK144 alongside off after Kiwi -> Flex).
+                        if not _receiver_ctx.follow_receiver(
+                                self, "kiwi", center_freq_mhz=kc.center_freq_mhz_actual,
+                                calling_freq_mhz=kc.center_freq_mhz_actual):
+                            break
                         bw = getattr(kc, "bandwidth_hz", None)
                         if bw:
                             self.bandwidth_hz = int(bw)
@@ -490,6 +497,8 @@ def run_radio_source(self):
             if not _start_radio_source(self):
                 time.sleep(1.0)
                 continue
+            if not _check_radio_connection(self):
+                continue                   # reconnects on the next pass
             _reconcile_flex_pan(self)
 
 
@@ -620,10 +629,11 @@ def run_radio_source(self):
                         self._pct25_ctr = 0
                         # Reset channelizer buffer and state so stale TX samples
                         # don't overflow the accumulation buffer on re-entry.
-                        self._ch_buf_end = 0
+                        # With the engine's channel offset: a state built
+                        # without it left every channel 1.5 kHz off after the
+                        # first transmission (detections, but no decodes).
                         self._ch_buf[:] = 0
-                        from .dsp.channelizer import make_channelizer_state, N_CHANNELS
-                        self._ch_state = make_channelizer_state(N_CHANNELS, self._ch_taps, self.sample_rate)
+                        self.reset_channelizer_state()
                         # 500 ms settling gate at current sample rate
                         self._tx_settle_remaining = int(self.sample_rate * 0.5)
                         _batch_chunks  = []
