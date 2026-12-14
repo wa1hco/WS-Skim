@@ -46,10 +46,10 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
     # MSK144 alongside FT8/FT4: the detections are the MSK144 engine's.  A click
     # on one opens it in the Analysis Window; any other click captures the
     # MSK144 engine's 15 s (48 kHz), which is what the Analysis Window reads.
-    comp = getattr(self, '_msk_companion', None)
+    from . import fast_graph_marks
+    comp = getattr(self, '_msk_companion', None) or fast_graph_marks.primary_view(self)
     src = self
     if comp is not None:
-        from . import fast_graph_marks
         plot = self.realtime_plot if window == 'current' else self.spectrogram_plot
         hit = fast_graph_marks.marker_near(comp, plot, window, x_sec, y_mhz)
         if hit is not None:

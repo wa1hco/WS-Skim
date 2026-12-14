@@ -391,6 +391,12 @@ def update_displays(self):
     # ── jt9 decode results — always drain the queue so decode_panel stays current
     all_markers = list(getattr(self, '_jt9_markers', []))
     _marker_by_id = {m['id']: m for m in all_markers if isinstance(m, dict)}
+    _fg_primary = getattr(self, '_fg_primary', None)
+    if _fg_primary is not None:
+        # Fast Graph keeps the last two periods; a result may arrive after the
+        # engine has cleared its own list at the period boundary.
+        for _pm in list(_fg_primary.log.values()):
+            _marker_by_id.setdefault(_pm['id'], _pm)
 
     dq = getattr(self, '_decode_queue', None)
     if dq is not None:

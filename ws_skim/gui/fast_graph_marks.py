@@ -195,9 +195,75 @@ def open_detection(eng, comp, marker) -> None:
     _open_analysis_window(eng, wav_path)
 
 
+class PrimaryMarks:
+    """Detections of the main engine itself (MSK144 alone), shaped like MskCompanion.
+
+    The engine clears its marker list every 15 s, and a decode result can come
+    after that.  This keeps the last two periods (the same dicts, so results that
+    the display loop writes into them show up) for the two Fast Graph panes.
+    """
+
+    def __init__(self, eng):
+        self.engine = eng
+        self.msk_mhz = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
+        self.log: dict = {}
+
+    def poll(self) -> None:
+        eng = self.engine
+        calling = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
+        if abs(calling - self.msk_mhz) > 1e-9:
+            self.log.clear()                 # marker frequencies are relative to it
+            self.msk_mhz = calling
+        for m in list(getattr(eng, "_jt9_markers", None) or []):
+            if isinstance(m, dict) and m.get("id") is not None:
+                self.log.setdefault(m["id"], m)
+        cur = self.current_boundary()
+        for k in [k for k, m in self.log.items()
+                  if int(m.get("boundary", cur) or 0) < cur - 1]:
+            del self.log[k]
+
+    def current_boundary(self) -> int:
+        return int(getattr(self.engine, "_ch_snr_boundary", 0) or 0)
+
+    def markers(self, boundary: int) -> list:
+        return [m for m in list(self.log.values())
+                if int(m.get("boundary", -1) or -1) == int(boundary)
+                and m.get("outcome") != "suppressed"]
+
+    def span_mhz(self) -> tuple[float, float]:
+        """Dial range the 48 channels search (MHz)."""
+        lo = float(getattr(self.engine, "_detect_freq_min_khz", -24.5))
+        span = float(getattr(self.engine, "_detect_freq_span_khz", 48.0))
+        return (self.msk_mhz + (lo + 0.5) / 1000.0,
+                self.msk_mhz + (lo + span - 0.5) / 1000.0)
+
+    def engine_of(self, marker):
+        return self.engine
+
+    def engine_at(self, mhz: float):
+        return self.engine
+
+
+def primary_view(eng, create: bool = False):
+    """The Fast Graph marker source when MSK144 runs on its own, else None."""
+    from ..decode.ft8_engine import enabled_period_modes
+    if (getattr(eng, "mode", "") != "MSK144" or enabled_period_modes(eng)
+            or getattr(eng, "source_mode", "idle") in ("idle", "wav")):
+        return None
+    pv = getattr(eng, "_fg_primary", None)
+    if pv is None and create:
+        pv = eng._fg_primary = PrimaryMarks(eng)
+    if pv is not None:
+        pv.poll()
+    return pv
+
+
 def update(eng, freq_min: float, freq_max: float) -> None:
-    """Draw (or hide) the alongside detections; call from ``update_displays``."""
+    """Draw (or hide) the MSK144 detections: the alongside decoder's, or the
+    main engine's own when MSK144 runs alone.  Call from update_displays."""
     comp = getattr(eng, "_msk_companion", None)
+    if comp is None:
+        comp = primary_view(eng, create=True)
     marks = getattr(eng, "_fg_marks", None)
     if comp is None:
         if marks is not None:
