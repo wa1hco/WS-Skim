@@ -68,11 +68,14 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Tuple
 
 import numpy as np
+
+from .radio_identity import is_ip_key
 
 log = logging.getLogger("flexclient.agc_cal")
 
@@ -147,34 +150,21 @@ def band_key(mhz) -> str:
     return str(int(f))
 
 
-def load_saved_level(path, radio_key: str, mhz) -> Optional[int]:
-    """The last good level for this radio and band, or None (never raises)."""
+def _read_levels(path) -> dict:
     import json
     try:
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        rec = data[str(radio_key)][band_key(mhz)]
-        return clamp_level(int(rec["level"]))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
-def save_level(path, radio_key: str, mhz, level: int, noise_db: float) -> bool:
-    """Remember a level that measured right (written atomically; False on failure)."""
+def _write_levels(path, data: dict) -> bool:
     import json
     import os
     import tempfile
     try:
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-            if not isinstance(data, dict):
-                data = {}
-        except (OSError, ValueError):
-            data = {}
-        data.setdefault(str(radio_key), {})[band_key(mhz)] = {
-            "level": clamp_level(level), "noise_db": round(float(noise_db), 1),
-            "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
         d = os.path.dirname(os.fspath(path)) or "."
         os.makedirs(d, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=d, prefix=".agc_", suffix=".tmp")
@@ -185,6 +175,60 @@ def save_level(path, radio_key: str, mhz, level: int, noise_db: float) -> bool:
     except OSError as exc:
         log.debug("could not save the receive level: %s", exc)
         return False
+
+
+def load_saved_level(path, radio_key: str, mhz, aliases=()) -> Optional[int]:
+    """The last good level for this radio and band, or None (never raises).
+
+    The aliases are older keys of the same radio (its address), tried after
+    the serial number."""
+    data = _read_levels(path)
+    for key in (radio_key, *aliases):
+        if not key:
+            continue
+        try:
+            rec = data[str(key)][band_key(mhz)]
+            return clamp_level(int(rec["level"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
+def adopt_legacy_levels(path, radio_key: str, aliases=()) -> Optional[str]:
+    """Carry levels filed under an address over to the radio's serial number.
+
+    Versions before Dec 17, 2026 filed the levels under the radio's address,
+    which changes when the radio comes back on a new address.  When nothing
+    is filed under this serial yet, the levels filed under this radio's
+    current address are copied; failing that, the levels of the only radio
+    filed by address (and no other radio filed by serial) are copied.  The
+    old entry is left in place.  Returns the key copied from, or None."""
+    if not radio_key or is_ip_key(radio_key):
+        return None
+    data = _read_levels(path)
+    if not data or str(radio_key) in data:
+        return None
+    legacy = next((a for a in aliases if a in data and isinstance(data[a], dict)), None)
+    if legacy is None:
+        ip_keys = [k for k in data if is_ip_key(k)]
+        serial_keys = [k for k in data if not is_ip_key(k)]
+        if len(ip_keys) != 1 or serial_keys or not isinstance(data[ip_keys[0]], dict):
+            return None
+        legacy = ip_keys[0]
+    data[str(radio_key)] = dict(data[legacy])
+    return legacy if _write_levels(path, data) else None
+
+
+def save_level(path, radio_key: str, mhz, level: int, noise_db: float) -> bool:
+    """Remember a level that measured right (written atomically; False on failure)."""
+    data = _read_levels(path)
+    entry = data.get(str(radio_key))
+    if not isinstance(entry, dict):
+        entry = data[str(radio_key)] = {}
+    entry[band_key(mhz)] = {
+        "level": clamp_level(level), "noise_db": round(float(noise_db), 1),
+        "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
+    return _write_levels(path, data)
 
 
 def clamp_level(v) -> int:
@@ -465,6 +509,31 @@ def make_measure(read: Callable[[float], Optional[np.ndarray]], *,
 #: Slice status keys worth logging for WSJT-X.
 SLICE_SETTING_KEYS = ("agc_mode", "agc_threshold", "agc_off_level", "filter_lo",
                       "filter_hi", "dax", "audio_level", "mode", "rxant")
+
+
+def has_audio(samples, rate: int = AUDIO_RATE, min_s: float = 1.0) -> bool:
+    """True when a short capture holds live audio: at least half of its
+    BLOCK_S blocks are louder than digital silence (SILENT_MS)."""
+    if samples is None:
+        return False
+    x = np.asarray(samples, dtype=float).ravel()
+    n = int(rate * BLOCK_S)
+    if n <= 0 or x.size < max(n, int(rate * min_s)):
+        return False
+    blocks = x[: (x.size // n) * n].reshape(-1, n)
+    ms = np.mean((blocks * FULL_SCALE) ** 2, axis=1)
+    return bool(np.mean(ms > SILENT_MS) >= 0.5)
+
+
+def is_no_audio(result) -> bool:
+    """The receive level fell back because the slice gave no audio at all
+    (its DAX audio helper not attached yet), not because the level could
+    not be brought into range."""
+    if result is None:
+        return True
+    if result.measured:
+        return False
+    return bool(re.search(r"no (dax )?audio", (result.reason or "").lower()))
 
 
 def describe_slice(settings: dict) -> str:

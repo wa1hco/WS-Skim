@@ -15,6 +15,35 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ## Unreleased
 
+### Fixed
+
+- **WS Skim and WSJT-X for WS Skim come back by themselves after the Flex
+  restarts.**  On Dec 17, 2026 the radio crashed and came back on a new
+  network address.  WS Skim reconnected, but WSJT-X for WS Skim stayed stuck
+  on a dead CAT connection, its slice's receive level dropped to 10, and
+  WS Skim had to be restarted by hand.  Now:
+  - The saved receive level for each band, and the record of WS Skim's own
+    panadapter, are kept by the radio's serial number instead of its
+    address.  Levels saved by earlier versions are carried over, so a saved
+    6 m level is still used.
+  - WS Skim waits for SmartSDR or the radio's front panel to be back and
+    binds to it before it makes its panadapter, so its slice belongs to the
+    same station and the CAT and DAX audio helpers can find it.  The log
+    names the client it bound to and the client that owns its slice.
+  - Every new reason a reconnect fails is written to the log, not only the
+    first three tries and every 20th.
+  - If WS Skim's slice gives no audio when the receive level is set (the
+    DAX audio helper still starting), WS Skim keeps the saved level, checks
+    now and then for audio (never while transmitting), and sets the level
+    again once audio arrives.
+  - When the CAT port WSJT-X for WS Skim uses answers again after the radio
+    or its CAT helper restarted, WS Skim closes WSJT-X for WS Skim and
+    starts it again.  It checks that the port really answers a frequency
+    query, waits while WSJT-X for WS Skim is transmitting or Enable Tx is on,
+    and never touches any other WSJT-X.
+  - A copy of WSJT-X for WS Skim that exited no longer stays behind as a
+    defunct process.
+
 ### Changed
 
 - **One click on a roster station now works it, the same as WS Hub.**  Before,

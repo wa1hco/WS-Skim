@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from . import skim_wsjtx as sw
@@ -73,7 +74,7 @@ def raise_commands(title: str = sw.WINDOW_TITLE, which=shutil.which) -> list[lis
 class SkimSession:
     def __init__(self, *, program_finder=sw.find_wsjtx_program, running=None,
                  popen=subprocess.Popen, run=subprocess.run, which=shutil.which,
-                 env=None, ini=None, record_loader=sw.load_record):
+                 env=None, ini=None, record_loader=sw.load_record, clock=time.monotonic):
         self._find_program = program_finder
         self._running = running or (lambda: sw.wsjtx_running(sw.RIG_NAME))
         self._popen = popen
@@ -82,16 +83,28 @@ class SkimSession:
         self._env = env
         self._ini = ini
         self._load_record = record_loader
+        self._clock = clock
+        self.started_at = None        # clock() when WS Skim last started it
         self._lock = threading.Lock()
         self.proc = None              # the copy WS Skim started (Popen)
         self.seen = False             # it was running at some point this session
         self.note = ""
 
     # ── what is running ────────────────────────────────────────────────
+    def _reap(self) -> None:
+        """Collect the exit status of the copy WS Skim started once it has
+        exited, so it does not stay behind as a defunct [wsjtx] process (seen
+        Dec 17, 2026: the launcher's child was only polled while WSJT-X's UDP
+        link was down, which it never was)."""
+        p = self.proc
+        if p is not None and p.poll() is not None:
+            self.proc = None
+
     def is_running(self, link=None) -> bool:
+        self._reap()
         if link is not None and getattr(link, "alive", False):
             return True
-        if self.proc is not None and self.proc.poll() is None:
+        if self.proc is not None:
             return True
         try:
             return bool(self._running())
@@ -140,6 +153,7 @@ class SkimSession:
                 log.warning(self.note)
                 return False
             self.seen = True
+            self.started_at = self._clock()
             if not self.note.startswith(SLICE_MOVED_PREFIX):
                 self.note = ""
             log.info("Started WSJT-X for WS Skim (%s --rig-name %s)", prog, sw.RIG_NAME)
@@ -201,10 +215,22 @@ class SkimSession:
                 link.queued = None
             if sent:
                 log.info("Asked WSJT-X for WS Skim to close")
-            self.proc = None
+            p, self.proc = self.proc, None
+            if p is not None:
+                _reap_later(p)
             self.seen = False
             self.note = ""
             return sent
+
+
+def _reap_later(proc, timeout: float = 120.0) -> None:
+    """Wait for a closing copy in the background so it is reaped, not left defunct."""
+    def wait():
+        try:
+            proc.wait(timeout=timeout)
+        except Exception:
+            pass
+    threading.Thread(target=wait, name="wsjtx-skim-reap", daemon=True).start()
 
 
 def get(app) -> SkimSession:

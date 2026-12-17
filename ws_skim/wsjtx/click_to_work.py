@@ -32,6 +32,7 @@ from . import rigctl as _rigctl
 from ..sources import stream_source as _ss
 from . import wsjtx_udp as wu
 from . import skim_session
+from . import cat_watch
 from .skim_wsjtx import load_record
 from .rigctl import RigctlError
 
@@ -678,6 +679,7 @@ def session_tick(app) -> None:
         return
     lk = link(app)
     skim_session.get(app).tick(ready=_ready(app), enabled=autostart_enabled(app), link=lk)
+    cat_watch.poke(app)      # restart WSJT-X for WS Skim if its CAT went stale
 
 
 def close_session(app) -> bool:

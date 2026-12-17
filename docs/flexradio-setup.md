@@ -183,8 +183,38 @@ about 7 to 9 dB weaker than WS Skim did.
 - It takes about a minute. The WSJT-X line in the Flex window says "Setting
   the receive level for WSJT-X…" meanwhile, then shows the result.
 - If it cannot measure (no audio, or a transmission fell in the measurement,
-  which it repeats), it keeps the level the slice already had.
+  which it repeats), it keeps the level the slice already had, or the level
+  that worked last time on this band.
+- If the slice gives no audio at all (right after the radio restarts, its
+  DAX audio can take a minute or more to start), the Flex window says so and
+  WS Skim keeps listening with a short check now and then, never while you
+  transmit. As soon as audio arrives it sets the level again by itself.
+- The level that worked is remembered for each band and each radio, by the
+  radio's serial number, so it is still found when the radio comes back on
+  a different network address.
 - Only WS Skim's own slice is changed, never yours.
+
+## When the radio restarts
+
+You do not need to restart WS Skim or WSJT-X for WS Skim after the radio
+crashes, is switched off and on, or comes back on a new network address.
+
+- WS Skim keeps trying to reconnect. The log says why each try failed
+  (no radio yet, no SmartSDR or front-panel client yet, no panadapters
+  yet), and when it is connected again.
+- It waits for SmartSDR or the radio's front panel to be back before it
+  makes its panadapter, so its slice belongs to the same station as your
+  slices and the radio's CAT and DAX audio helpers can find it.
+- The receive level is set again once the slice's audio is back (see
+  above).
+- WS Skim checks the CAT port WSJT-X for WS Skim uses (for example
+  localhost:4533). When that port answers again after the radio or its CAT
+  helper restarted, WS Skim closes WSJT-X for WS Skim and starts it again,
+  so it connects to the working CAT. It waits while WSJT-X for WS Skim is
+  transmitting or Enable Tx is on. Your other WSJT-X windows and your own
+  slice are never touched.
+- If WSJT-X for WS Skim does not close, the Flex window says so; close it
+  yourself and it starts again when you click a station.
 
 ## Home dial: the Pref line of WSJT-X's frequency list
 

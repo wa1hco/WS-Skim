@@ -89,6 +89,7 @@ from .discovery import discover
 from .models import FlexRadio, VitaPacket
 from . import agc_cal
 from .owned_pan import OwnedPan, RadioState
+from .radio_identity import identity, parse_serial
 from .setup import DAXIQSetup
 from .tcp_client import FlexTCPClient
 from .vita import VITAReceiver
@@ -150,6 +151,14 @@ class FlexDAXIQ:
         self._agc_gen         = 0
         self._agc_wake        = threading.Event()
         self._agc_thread      = None
+        self._agc_retry_due   = None    # when to look for live audio again (monotonic s)
+        self._agc_retry_count = 0
+        self._agc_clock       = time.monotonic
+        # Which radio, and the GUI client WS Skim bound to (radio_identity.py).
+        self.radio_key        = ""
+        self.radio_aliases    = ()
+        self.gui_client_id    = None
+        self.gui_client_handle = None
 
     def _log_bound_context_diagnostics(self):
         """Log bound-context diagnostics via supported list commands."""
@@ -191,6 +200,85 @@ class FlexDAXIQ:
                 continue
         log.debug("Client status subscription command not accepted by radio")
 
+    # ── which radio, and the GUI client to bind to ────────────────────────
+    #: Seconds to wait for the radio's GUI client (SmartSDR, or the radio's
+    #: own front panel) after connecting, in own-panadapter mode.  After a
+    #: radio restart the TCP port answers a minute or more before the front
+    #: panel's client is back (Dec 17, 2026: 15:12:32 to 15:13:52).
+    BIND_WAIT_S = 8.0
+
+    def _identify_radio(self, radio) -> None:
+        """File records under the radio's serial number (its address can change)."""
+        serial = (getattr(radio, "serial", "") or "").strip()
+        if not serial and self._tcp is not None:
+            try:
+                serial = parse_serial(self._tcp.send_command("info", timeout=3.0))
+            except (RuntimeError, OSError) as e:
+                log.debug(f"info: {e}")
+        self.radio_key, self.radio_aliases = identity(serial, str(radio.ip))
+        log.info("Connected to the Flex at %s (serial %s)", radio.ip, serial or "not reported")
+
+    def _gui_client_info(self, radio, client_id: str) -> dict:
+        for item in self._tcp.get_gui_clients():
+            if item.get("client_id") == client_id:
+                return item
+        ids = list(getattr(radio, "gui_client_ids", []) or [])
+        handles = list(getattr(radio, "gui_client_handles", []) or [])
+        if client_id in ids:
+            i = ids.index(client_id)
+            if i < len(handles):
+                return {"client_id": client_id, "handle": handles[i]}
+        return {"client_id": client_id}
+
+    def _bind_gui_client(self, radio, *, sleep=time.sleep, clock=time.monotonic):
+        """Bind to the radio's GUI client before anything is created, so WS
+        Skim's panadapter and slice belong to it (nCAT and nDAX find a slice
+        by its GUI client).  In own-panadapter mode, waits up to BIND_WAIT_S
+        for the GUI client to appear and, if it does not, raises so the
+        connection is tried again later.  Returns the client id or None."""
+        bind_id = self.bind_client_id
+        wait_s = self.BIND_WAIT_S if (self.own_pan and not bind_id) else 0.0
+        deadline = clock() + wait_s
+        next_refresh = clock() + 2.0
+        while not bind_id:
+            ids = self._tcp.get_gui_client_ids()
+            if ids:
+                bind_id = ids[0]
+                break
+            if getattr(radio, "gui_client_ids", None):
+                bind_id = radio.gui_client_ids[0]
+                break
+            if clock() >= deadline:
+                break
+            sleep(0.5)
+            if clock() >= next_refresh:
+                self._tcp.refresh_client_list()
+                next_refresh = clock() + 2.0
+        if not bind_id:
+            if self.own_pan:
+                raise RuntimeError(
+                    "No SmartSDR or radio front-panel client is on the radio yet; WS Skim "
+                    "makes its panadapter once one is there")
+            log.info("No GUI client on the radio; connecting without binding")
+            return None
+        info = self._gui_client_info(radio, bind_id)
+        try:
+            self._tcp.send_command(f"client bind client_id={bind_id}")
+        except RuntimeError as e:
+            msg = str(e)
+            # A timeout or a closed connection: retry with a fresh connection.
+            if "Command timeout" in msg or "closed" in msg:
+                raise RuntimeError(f"TCP connection lost during client bind: {e}") from e
+            log.warning("Could not bind to the radio's GUI client %s: %s", bind_id, e)
+            return None
+        self.gui_client_id = bind_id
+        self.gui_client_handle = info.get("handle") or None
+        log.info("Bound to the radio's GUI client %s (handle %s, station %s, program %s)",
+                 bind_id, self.gui_client_handle or "unknown", info.get("station") or "unknown",
+                 info.get("program") or "unknown")
+        self._log_bound_context_diagnostics()
+        return bind_id
+
     @property
     def connection_lost(self) -> bool:
         """The radio closed (or broke) the TCP connection we still wanted."""
@@ -210,6 +298,10 @@ class FlexDAXIQ:
         self.owned_error = None
         self.transmitting = False
         self._agc_gen += 1          # abandons a receive-level search of the old run
+        self._agc_retry_due = None
+        self._agc_retry_count = 0
+        self.gui_client_id = None
+        self.gui_client_handle = None
         while True:                 # stale IQ from the old stream
             try:
                 self.sample_queue.get_nowait()
@@ -231,6 +323,7 @@ class FlexDAXIQ:
         # Connect TCP
         self._tcp = FlexTCPClient(radio)
         self._tcp.connect()
+        self._identify_radio(radio)
 
         self._request_client_status()
         time.sleep(0.5)
@@ -255,30 +348,7 @@ class FlexDAXIQ:
         if radio.gui_client_ids:
             log.debug(f"Discovery advertised GUI client_ids: {', '.join(radio.gui_client_ids)}")
 
-        bind_client_id = self.bind_client_id
-        if not bind_client_id:
-            status_ids = self._tcp.get_gui_client_ids()
-            if status_ids:
-                bind_client_id = status_ids[0]
-            elif radio.gui_client_ids:
-                bind_client_id = radio.gui_client_ids[0]
-            else:
-                log.debug("No GUI client_id available for auto-bind")
-
-        if bind_client_id:
-            bind_cmd = f"client bind client_id={bind_client_id}"
-            log.debug(f"Sending bind command: {bind_cmd}")
-            try:
-                self._tcp.send_command(bind_cmd)
-                log.debug(f"Bound to GUI client_id {bind_client_id}")
-                self._log_bound_context_diagnostics()
-            except RuntimeError as e:
-                log.warning(f"Could not bind to GUI client_id {bind_client_id}: {e}")
-                # A timeout means the radio closed the TCP connection — continuing
-                # would fail immediately on the next send.  Re-raise so the caller
-                # can tear down and retry with a fresh connection.
-                if "Command timeout" in str(e):
-                    raise RuntimeError(f"TCP connection lost during client bind: {e}") from e
+        self._bind_gui_client(radio)
 
         selected_port = _pick_udp_listen_port()
         log.debug(f"Using UDP:{selected_port} for DAXIQ stream")
@@ -372,7 +442,10 @@ class FlexDAXIQ:
 
         owned = OwnedPan(self._tcp.send_command, state,
                          client_ip=self._tcp.get_local_ip(), udp_port=self.listen_port,
-                         store_path=self.owned_store_path, radio_key=str(radio.ip))
+                         store_path=self.owned_store_path,
+                         radio_key=self.radio_key or str(radio.ip),
+                         radio_aliases=self.radio_aliases)
+        owned.gui_client_handle = self.gui_client_handle
         with self._owned_req_lock:      # the slice parks on the mode's dial from the start
             owned.home_dial_mhz = self._owned_want_home
         if owned.remove_leftover():
@@ -567,6 +640,10 @@ class FlexDAXIQ:
     def _agc_loop(self):
         while not self._owned_stop.is_set():
             if not self._agc_wake.wait(timeout=1.0):
+                try:
+                    self._agc_maybe_retry()
+                except Exception as e:      # keep the worker alive
+                    log.debug(f"receive level re-check: {e}")
                 continue
             self._agc_wake.clear()
             gen = self._agc_gen
@@ -602,9 +679,14 @@ class FlexDAXIQ:
         # every start.  The search then only checks it.
         centre = owned.target_center_mhz or owned.reported_center_mhz
         saved = None
+        key = getattr(owned, "radio_key", "")
+        aliases = tuple(getattr(owned, "radio_aliases", ()) or ())
         if self.agc_store_path and centre:
-            saved = agc_cal.load_saved_level(self.agc_store_path,
-                                             getattr(owned, "radio_key", ""), centre)
+            adopted = agc_cal.adopt_legacy_levels(self.agc_store_path, key, aliases)
+            if adopted:
+                log.info("Saved receive levels filed under the radio's old address %s now "
+                         "belong to serial %s", adopted, key)
+            saved = agc_cal.load_saved_level(self.agc_store_path, key, centre, aliases)
         if saved is not None:
             if saved != cur and owned.set_agc_level(saved):
                 log.info("WS Skim slice receive level: using the saved level %d for %s "
@@ -663,6 +745,11 @@ class FlexDAXIQ:
             log.info("WS Skim slice settings after the receive level was set: %s",
                      agc_cal.describe_slice(owned.slice_settings()))
             r = self.agc_result
+            if agc_cal.is_no_audio(r):
+                self._schedule_agc_retry()
+            else:
+                self._agc_retry_due = None
+                self._agc_retry_count = 0
             if r is None:
                 self.agc_status = ""
             elif r.measured:
@@ -671,6 +758,73 @@ class FlexDAXIQ:
             else:
                 self.agc_status = (f"Receive level for WSJT-X set to AGC off, level "
                                    f"{r.level} (could not measure it)")
+                if self._agc_retry_due is not None:
+                    self.agc_status = (f"Receive level for WSJT-X set to AGC off, level "
+                                       f"{r.level} for now (could not measure it: no audio "
+                                       f"from WS Skim's slice yet; measured again when it "
+                                       f"arrives)")
+
+    # ── receive level: try again once the slice's audio arrives ───────────
+    #: Seconds between looks for live audio after a silent start (the last
+    #: one repeats).  Each look is one short AGC_PROBE_S capture.
+    AGC_RETRY_DELAYS_S = (20.0, 30.0, 60.0, 120.0, 300.0)
+    AGC_PROBE_S = 2.0
+    #: While the radio transmits the slice is silent; look again after this.
+    AGC_RETRY_TX_S = 15.0
+
+    def _schedule_agc_retry(self) -> None:
+        delays = self.AGC_RETRY_DELAYS_S
+        d = delays[min(self._agc_retry_count, len(delays) - 1)]
+        if self._agc_retry_count == 0:
+            log.info("No audio from WS Skim's slice yet (its DAX audio helper may still be "
+                     "starting); WS Skim looks again in %.0f s and sets the receive level "
+                     "when audio arrives", d)
+        else:
+            log.debug("still no audio from WS Skim's slice; next look in %.0f s", d)
+        self._agc_retry_count += 1
+        self._agc_retry_due = self._agc_clock() + d
+
+    def _slice_has_audio(self, owned) -> bool:
+        factory = self.agc_audio_tap_factory
+        letter = owned.slice_letter
+        dax = owned.slice_settings().get("dax")
+        if factory is None or not letter or dax in (None, "", "0"):
+            return False
+        tap = factory(letter)
+        if tap is None:
+            return False
+        try:
+            samples = tap.read(self.AGC_PROBE_S)
+        finally:
+            try:
+                tap.close()
+            except Exception:
+                pass
+        return agc_cal.has_audio(samples)
+
+    def _agc_maybe_retry(self) -> bool:
+        """After a start with no audio from our slice: when the next look is
+        due, take a short capture and, once it holds audio, set the receive
+        level again.  Never during a transmission.  True when restarted."""
+        due = self._agc_retry_due
+        if due is None or self._agc_clock() < due:
+            return False
+        owned = self.owned
+        if owned is None or self._owned_stop.is_set():
+            self._agc_retry_due = None
+            return False
+        if owned.radio_transmitting():
+            self._agc_retry_due = self._agc_clock() + self.AGC_RETRY_TX_S
+            return False
+        if self._slice_has_audio(owned):
+            log.info("Audio is coming from WS Skim's slice now; setting the receive level "
+                     "for WSJT-X again")
+            self._agc_retry_due = None
+            self._agc_retry_count = 0
+            self.recalibrate_agc()
+            return True
+        self._schedule_agc_retry()
+        return False
 
     def _teardown_owned(self):
         self._owned_stop.set()

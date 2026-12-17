@@ -90,7 +90,11 @@ def _start_radio_source(self) -> bool:
         _set_dual_pol(self, False)
         self.radio_client.start()
         self._radio_started = True
+        if int(getattr(self, '_flex_failures', 0)) > 0:
+            logger.info("Flex connection up after %d failed attempt(s)",
+                        int(getattr(self, '_flex_failures', 0)))
         self._flex_last_error = ''
+        self._flex_logged_error = ''
         self._flex_failures = 0
         self._flex_retry_at = 0.0
         if hasattr(self, '_jt9_markers'):
@@ -105,7 +109,12 @@ def _start_radio_source(self) -> bool:
         delay = reconnect_delay_s(failures)
         self._flex_retry_at = time.monotonic() + delay
         self._flex_last_error = str(exc)[:80]
-        if failures <= 3 or failures % 20 == 0:
+        reason = str(exc)
+        # Every new reason is logged (after a radio restart the reason moves
+        # from "no radio" to "no GUI client" to "no panadapters"); a repeated
+        # one only for the first attempts and every 20th.
+        if failures <= 3 or failures % 20 == 0 or reason != getattr(self, '_flex_logged_error', ''):
+            self._flex_logged_error = reason
             logger.warning("Could not start the Flex connection (attempt %d): %s; "
                            "trying again in %.0f s", failures, exc, delay)
         if failures == 1:
@@ -128,6 +137,7 @@ def _check_radio_connection(self) -> bool:
     if not getattr(rc, 'connection_lost', False):
         return True
     logger.warning("The radio closed WS Skim's connection; reconnecting")
+    self._flex_lost_at = time.monotonic()     # wsjtx/cat_watch.py checks WSJT-X's CAT after this
     self._flex_last_error = 'connection closed by the radio; reconnecting'
     _stop_radio_source(self)
     self._flex_failures = 0

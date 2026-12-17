@@ -56,6 +56,7 @@ import time
 from typing import Callable, Dict, Iterable, List, Optional, Sequence
 
 from .agc_cal import SLICE_SETTING_KEYS, clamp_level, describe_slice
+from .radio_identity import is_ip_key
 
 log = logging.getLogger("flexclient.owned_pan")
 
@@ -307,6 +308,14 @@ def choose_center_mhz(dials_mhz: Sequence[float], rate: int,
     return round(best, 6)
 
 
+def same_handle(a, b) -> bool:
+    """Two client handles ("0x1C40ABE2", "1c40abe2") are the same client."""
+    try:
+        return int(str(a), 16) == int(str(b), 16)
+    except ValueError:
+        return str(a).strip().lower() == str(b).strip().lower()
+
+
 def pick_dax_channel(used: Iterable[int], order: Sequence[int] = DAX_CHANNEL_ORDER) -> Optional[int]:
     used = set(used)
     for ch in order:
@@ -341,7 +350,8 @@ class OwnedPan:
 
     def __init__(self, send: Callable[..., str], state: RadioState, *,
                  client_ip: str, udp_port: int, store_path: Optional[str] = None,
-                 radio_key: str = "", sleep: Callable[[float], None] = time.sleep,
+                 radio_key: str = "", radio_aliases: Sequence[str] = (),
+                 sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic,
                  settle_s: float = 0.4):
         self._send_raw = send
@@ -350,6 +360,11 @@ class OwnedPan:
         self.udp_port = int(udp_port)
         self.store_path = store_path
         self.radio_key = radio_key
+        #: Older keys of the same radio (its address; records written before
+        #: Dec 17, 2026 were filed under the address, which can change).
+        self.radio_aliases = tuple(a for a in radio_aliases if a)
+        #: Handle of the GUI client WS Skim bound to (e.g. "0x1C40ABE2"), or None.
+        self.gui_client_handle: Optional[str] = None
         self._sleep = sleep
         self._clock = clock
         self._settle = settle_s
@@ -418,8 +433,13 @@ class OwnedPan:
     def _save(self) -> None:
         if not self.store_path:
             return
+        serial = self.radio_key if self.radio_key and not is_ip_key(self.radio_key) else ""
+        ip = (self.radio_aliases[0] if self.radio_aliases
+              else (self.radio_key if is_ip_key(self.radio_key) else ""))
         rec = {
             "radio": self.radio_key,
+            "serial": serial,
+            "ip": ip,
             "pan": f"0x{self.pan_id:08X}" if self.pan_id else None,
             "slice": self.slice_id,
             "stream": f"0x{self.stream_id:08X}" if self.stream_id else None,
@@ -443,6 +463,14 @@ class OwnedPan:
                 pass
             except OSError as exc:
                 log.warning("Could not clear owned pan record: %s", exc)
+
+    def record_is_ours(self, rec: dict) -> bool:
+        """The record was written for this radio: same serial number, or (a
+        record from before serial numbers were kept) this radio's address."""
+        keys = {k for k in (self.radio_key, *self.radio_aliases) if k}
+        if rec.get("serial"):
+            return rec["serial"] in keys
+        return rec.get("radio") in keys
 
     def _load(self) -> Optional[dict]:
         if not self.store_path or not os.path.exists(self.store_path):
@@ -470,8 +498,9 @@ class OwnedPan:
         rec = self._load()
         if not rec:
             return False
-        if self.radio_key and rec.get("radio") and rec.get("radio") != self.radio_key:
-            log.info("Owned-pan record is for another radio; leaving it")
+        if self.radio_key and rec.get("radio") and not self.record_is_ours(rec):
+            log.info("Owned-pan record is for another radio (%s, this one is %s); leaving it",
+                     rec.get("serial") or rec.get("radio"), self.radio_key)
             return False
         pan = _hex(rec.get("pan"))
         ch = rec.get("dax_channel")
@@ -539,6 +568,7 @@ class OwnedPan:
             self.slice_id = slice_id
             self._save()
             if slice_id is not None:
+                self.log_slice_owner()
                 try:
                     self._send(f"slice set {slice_id} audio_mute=1", retry=True)
                 except RuntimeError as exc:
@@ -560,6 +590,34 @@ class OwnedPan:
                     log.warning("Could not set rxant=%s: %s", rxant, exc)
             self.steer(center_mhz, force=True)
             return pan
+
+    def slice_owner(self) -> Optional[str]:
+        """client_handle the radio reports for our slice (None: not reported)."""
+        if self.slice_id is None:
+            return None
+        with self.state.lock:
+            h = self.state.slices.get(self.slice_id, {}).get("client_handle")
+        return str(h) if h else None
+
+    def log_slice_owner(self) -> bool:
+        """Log which GUI client our slice belongs to.  nCAT and nDAX only find
+        a slice whose client_handle is the GUI client's (Dec 17, 2026: after a
+        radio restart neither found slice B for 8 minutes).  False when the
+        slice belongs to another client than the one WS Skim bound to."""
+        owner = self.slice_owner()
+        letter = self.slice_letter or "?"
+        if owner is None:
+            log.info("WS Skim's slice %s (%s): the radio has not said which client owns it yet",
+                     self.slice_id, letter)
+            return True
+        log.info("WS Skim's slice %s (%s) belongs to client handle %s (bound GUI client %s)",
+                 self.slice_id, letter, owner, self.gui_client_handle or "none")
+        if self.gui_client_handle and not same_handle(owner, self.gui_client_handle):
+            log.warning("WS Skim's slice %s (%s) is not on the GUI client WS Skim bound to "
+                        "(%s, not %s); nCAT and nDAX for slice %s may not find it",
+                        self.slice_id, letter, owner, self.gui_client_handle, letter)
+            return False
+        return True
 
     def steer(self, center_mhz: float, force: bool = False) -> Optional[float]:
         """Move our pan's centre (and park our slice there).  Returns the centre
