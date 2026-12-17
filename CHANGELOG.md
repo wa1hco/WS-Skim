@@ -15,6 +15,24 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ## Unreleased
 
+### Changed
+
+- **Main window redesigned to match WS Hub's modular launcher look and
+  on-page Updates section.**
+  - Header shows **WS Skim**, subtitle, version and live UTC on one line,
+    an amber **update** mark when a newer release is waiting, and a
+    plain-English status banner (always paired with text, never colour alone).
+  - Five light-mode labelled sections with tooltips on every section and
+    control: **Receiver** (Source picker moved out of the File menu, plus a
+    **Configure…** button), **Bands & Modes** (Band picker and independent
+    FT8 / FT4 / MSK144 checkboxes synced bidirectionally with the Mode
+    menu), **Decoding**, **Spots and reporting** (showing bidirectional
+    WSJT-X UDP and click-to-work listening), and **Updates** (moved out of
+    Help: release list with hover notes, **Check now**, **Install this
+    update**, and **Go back** to an earlier release).
+  - Menu bar order is now **File**, **Mode**, **View**, **Diagnostics**,
+    **Help** (Help last).
+
 ### Fixed
 
 - **WS Skim now recovers by itself when its Flex panadapter disappears

@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 from urllib.request import Request, urlopen
@@ -111,6 +112,7 @@ class Release:
     installer_url: str
     installer_size: int
     sums_url: str
+    published_at: str = ""
 
 
 def platform_asset(platform: str | None = None) -> str | None:
@@ -150,6 +152,7 @@ def parse_releases(data: list, asset_name: str) -> list[Release]:
             installer_url=inst.get("browser_download_url") or "",
             installer_size=int(inst.get("size") or 0),
             sums_url=sums.get("browser_download_url") or "",
+            published_at=str(r.get("published_at") or r.get("created_at") or ""),
         ))
     return out
 
@@ -193,6 +196,151 @@ def check_for_update(root: Path = ROOT, timeout: float = 10.0,
     if not current or not asset:
         return None
     return pick_update(current, fetch_releases(asset, timeout), include_prereleases)
+
+
+def _parse_iso_local(iso: str) -> datetime | None:
+    text = (iso or "").strip()
+    if not text:
+        return None
+    try:
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone()
+    except Exception:
+        return None
+
+
+def local_date(iso: str) -> str:
+    """ISO timestamp formatted as this PC's local YYYY-MM-DD, or ''."""
+    dt = _parse_iso_local(iso)
+    if dt is not None:
+        return dt.strftime("%Y-%m-%d")
+    text = (iso or "").strip()
+    return text[:10] if len(text) >= 10 and text[4:5] == "-" else ""
+
+
+def local_datetime(iso: str) -> str:
+    """ISO timestamp formatted as local YYYY-MM-DD HH:MM, or ''."""
+    dt = _parse_iso_local(iso)
+    if dt is not None:
+        return dt.strftime("%Y-%m-%d %H:%M %Z").strip()
+    return local_date(iso)
+
+
+@dataclass(frozen=True)
+class ReleaseRow:
+    """One row in the main window's Updates list."""
+    tag: str
+    date: str
+    relation: str                   # "available" | "this copy" | "older"
+    release: Release | None = None
+    notes: str = ""
+    published_at: str = ""
+
+    def line(self) -> str:
+        parts = [self.tag]
+        if self.date:
+            parts.append(self.date)
+        parts.append(self.relation)
+        return "    ".join(parts)
+
+    def notes_tooltip(self) -> str:
+        lines: list[str] = []
+        when = local_datetime(self.published_at)
+        header = f"{self.tag} ({when})" if when else self.tag
+        lines.append(header)
+        body = (self.notes or "").strip()
+        if body:
+            raw = [ln.strip() for ln in body.splitlines() if ln.strip()]
+            trimmed = raw[:10]
+            text = "\n".join(trimmed)
+            if len(text) > 550:
+                text = text[:547].rstrip() + "…"
+            elif len(raw) > 10:
+                text += "\n…"
+            lines.append("")
+            lines.append(text)
+        else:
+            lines.append("")
+            lines.append("No release notes.")
+        return "\n".join(lines)
+
+
+def build_release_rows(
+    current_tag: str,
+    releases: list[Release],
+    include_prereleases: bool | None = None,
+    limit: int = 8,
+) -> list[ReleaseRow]:
+    """Turn GitHub releases into sorted ``ReleaseRow`` entries for the UI."""
+    cur = tag_key(current_tag)
+    if include_prereleases is None:
+        include_prereleases = is_prerelease_tag(current_tag) if cur is not None else True
+    kept: list[tuple[tuple, Release]] = []
+    for r in releases:
+        if r.prerelease and not include_prereleases:
+            continue
+        k = tag_key(r.tag)
+        if k is None:
+            continue
+        kept.append((k, r))
+    kept.sort(key=lambda item: item[0], reverse=True)
+
+    rows: list[ReleaseRow] = []
+    seen_current = False
+    for k, r in kept:
+        if cur is None:
+            rel = "available"
+        elif k > cur:
+            rel = "available"
+        elif k == cur:
+            rel = "this copy"
+            seen_current = True
+        else:
+            rel = "older"
+        rows.append(ReleaseRow(
+            tag=r.tag,
+            date=local_date(r.published_at),
+            relation=rel,
+            release=r,
+            notes=r.notes,
+            published_at=r.published_at,
+        ))
+
+    if current_tag and cur is not None and not seen_current:
+        cur_row = ReleaseRow(tag=current_tag, date="", relation="this copy")
+        inserted = False
+        for i, row in enumerate(rows):
+            rk = tag_key(row.tag)
+            if rk is not None and rk < cur:
+                rows.insert(i, cur_row)
+                inserted = True
+                break
+        if not inserted:
+            rows.append(cur_row)
+
+    return rows[:max(1, int(limit))]
+
+
+def check_releases(
+    root: Path = ROOT,
+    timeout: float = 10.0,
+    include_prereleases: bool | None = None,
+    current_fallback: str = "",
+    limit: int = 8,
+) -> tuple[Release | None, list[ReleaseRow]]:
+    """Fetch recent releases for the Updates list and pick the newest update."""
+    current = installed_tag(root) or (current_fallback or "").strip()
+    asset = platform_asset()
+    if not asset:
+        return None, []
+    releases = fetch_releases(asset, timeout)
+    rows = build_release_rows(current, releases, include_prereleases, limit=limit)
+    update = pick_update(current, releases, include_prereleases) if current else None
+    return update, rows
 
 
 # ── Download and install ────────────────────────────────────────────────────

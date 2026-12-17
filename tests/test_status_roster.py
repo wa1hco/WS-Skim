@@ -66,7 +66,7 @@ def test_reporting_rows():
         dx_enabled=True, stat_dx_status="connected: dxc.ve7cc.net:7373", stat_dx_sent=7,
         stat_psk_uploaded=0, stat_psk_queued=0, stat_last_psk_time="", stat_last_error="")
     rows = sp.reporting_rows(rpt)
-    assert rows["udp"].value == "on → 224.0.0.73:2237 · 1,234 sent"
+    assert rows["udp"].value == "on ↔ 224.0.0.73:2237 · 1,234 sent"
     assert rows["udp"].level == sp.OK and "SKIM-FLEX-20m-FT8-74" in rows["udp"].tip
     assert rows["psk"].value == "off" and rows["psk"].level == sp.OFF
     assert rows["dx"].level == sp.OK and "7 spots" in rows["dx"].value
@@ -517,7 +517,11 @@ _SMOKE = textwrap.dedent('''
         "roster_port": w._roster_server.port,
         "roster_visible": w._roster_win.isVisible(),
         "size": [w.width(), w.height()],
-        "band": w._status_widgets["band"][2].text(),
+        "band": w._band_combo.currentText(),
+        "modes": {m: cb.isChecked() for m, cb in w._mode_checkboxes.items()},
+        "menubar": [a.text().replace("&", "") for a in w.menuBar().actions() if a.menu()],
+        "file": menus["File"],
+        "help": menus["Help"],
         "bigger": bigger,
         "smaller": smaller,
         "minimum": [w.minimumWidth(), w.minimumHeight()],
@@ -541,13 +545,17 @@ def test_real_main_window_is_status_only(tmp_path):
     assert line is not None, p.stdout[-2000:] + p.stderr[-2000:]
     import json
     r = json.loads(line[7:])
-    assert r["central"] == sorted(k for k, _t, _tip in sp.ROWS)
+    assert r["central"] == sorted(k for k, _t, _tip in sp.ROWS if k not in ("band", "utc"))
     assert r["view"][:2] == ["Band Activity", "Roster"]
     assert "Waterfall" not in r["view"]
     assert r["roster"] == "DecodeList" and r["roster_visible"]
     assert r["roster_port"] not in (8787, 8790)
     assert r["size"][1] < 800                          # old tall geometry: position only
-    assert "FT8 + FT4" in r["band"]
+    assert r["band"]
+    assert r["modes"] == {"FT8": True, "FT4": True, "MSK144": True}
+    assert r["menubar"] == ["File", "Mode", "View", "Diagnostics", "Help"]
+    assert not any("Flex Radio" in x or "USRP" in x for x in r["file"])
+    assert not any("Update" in x for x in r["help"])
     assert r["bigger"] == [900, 800]
     assert r["smaller"] == [400, 320]
     assert r["minimum"][0] <= 400 and r["minimum"][1] <= 320

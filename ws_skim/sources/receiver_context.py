@@ -1,7 +1,7 @@
 """Receiver-first selection: coverage labels, band filtering and each
 receiver's remembered band.
 
-The File menu lists every receiver all the time.  What a receiver can reach
+The Receiver section's Source picker lists every receiver all the time.  What a receiver can reach
 comes from the band tables in :mod:`ws_skim.gui.ui` (the third entry of each
 band is the set of receivers that can tune it), so the menu text, the Band
 pulldown and the status messages here cannot drift from those tables.
@@ -12,7 +12,7 @@ back to that band.
 """
 from __future__ import annotations
 
-#: Receivers that appear in the File menu (the WAV file is not one of them).
+#: Receivers that appear in the Source picker (the WAV file is not one of them).
 RECEIVERS = ("radio", "usrp", "airspy", "rtlsdr", "sdrangel", "sdrconnect", "kiwi")
 
 #: Menu name of each receiver (before the coverage text).
@@ -109,16 +109,23 @@ def tooltip_text(source: str, mode: str, bands) -> str:
 
 
 def update_labels(win, mode: str | None = None) -> None:
-    """Rewrite every receiver's menu text and tooltip for ``mode``."""
+    """Rewrite every receiver's picker tooltip (and any legacy action) for mode."""
+    from PyQt5 import QtCore
     from ..gui.bands import BANDS_BY_MODE, MSK144_BANDS
     mode = mode or getattr(win, "mode", "MSK144")
     bands = BANDS_BY_MODE.get(mode, MSK144_BANDS)
     for source in RECEIVERS:
         act = getattr(win, action_name(source), None)
-        if act is None:
-            continue
-        act.setText(menu_text(source, mode, bands))
-        act.setToolTip(tooltip_text(source, mode, bands))
+        if act is not None:
+            act.setText(menu_text(source, mode, bands))
+            act.setToolTip(tooltip_text(source, mode, bands))
+    combo = getattr(win, "_source_combo", None)
+    if combo is not None:
+        for i in range(combo.count()):
+            src = combo.itemData(i)
+            if src in RECEIVERS:
+                combo.setItemText(i, menu_text(src, mode, bands))
+                combo.setItemData(i, tooltip_text(src, mode, bands), QtCore.Qt.ToolTipRole)
 
 
 # ── remembered band per receiver and Mode ──────────────────────────────────

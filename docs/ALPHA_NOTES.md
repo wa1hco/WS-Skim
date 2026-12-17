@@ -20,7 +20,7 @@ per channel to save CPU.
 ## Install and update
 Follow the [README](../README.md): download the installer for your system from
 the Latest release, run it, start WS Skim from the desktop icon. It offers
-updates itself (Help → Check for Updates). No administrator rights are needed.
+updates itself (the Updates section on the main window). No administrator rights are needed.
 Install WSJT-X as well, because WS Skim uses its `jt9` decoder.
 
 The test releases are listed in the [CHANGELOG](../CHANGELOG.md). Linux is the

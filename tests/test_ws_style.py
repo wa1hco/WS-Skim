@@ -76,9 +76,9 @@ def test_status_panel_uses_launcher_look(qapp, monkeypatch):
     assert eng._status_head.text() == "WS Skim"
     assert eng._status_head.font().pointSize() == st.TITLE_PT
     assert eng._status_head.font().bold()
-    assert eng._status_sub.text() == "Program status"
+    assert eng._status_sub.text() == "Wideband decoder for one radio"
     assert eng._status_group is not None
-    assert "Status" in eng._status_group.title()
+    assert eng._status_group.title() == "Receiver"
     name_font = eng._status_widgets["udp"][1].font()
     assert name_font.pointSize() == st.BODY_PT
     assert name_font.family() in st.FONT_FAMILIES or name_font.family()

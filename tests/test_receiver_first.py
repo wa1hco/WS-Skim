@@ -127,15 +127,23 @@ _GUI = textwrap.dedent('''
     setattr(kiwi_ctl, "_refresh_kiwi_users_max", lambda self, plan: None)
     setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda self: None)
     w._connect_radio_client = lambda: None
-    ACTS = [rc.action_name(s) for s in rc.RECEIVERS]
+    from PyQt5 import QtCore
+    combo = w._source_combo
+    def _idx(s):
+        return next(i for i in range(combo.count()) if combo.itemData(i) == s)
+    def label(s):
+        return combo.itemText(_idx(s))
+    def tip(s):
+        return combo.itemData(_idx(s), QtCore.Qt.ToolTipRole)
     def acts():
-        return {a: getattr(w, a).isEnabled() for a in ACTS}
+        m = combo.model()
+        return {rc.action_name(s): bool(m.item(_idx(s)).isEnabled()) for s in rc.RECEIVERS}
     def bands():
         return [w._band_combo.itemText(i).split()[0] for i in range(w._band_combo.count())]
     def msg():
         return w.statusBar().currentMessage()
-    out = {"labels": {s: getattr(w, rc.action_name(s)).text() for s in rc.RECEIVERS},
-           "tips": {s: getattr(w, rc.action_name(s)).toolTip() for s in rc.RECEIVERS},
+    out = {"labels": {s: label(s) for s in rc.RECEIVERS},
+           "tips": {s: tip(s) for s in rc.RECEIVERS},
            "idle_bands": bands()}
 
     # Flex: HF and 6 m only; every menu item stays enabled on every band.
@@ -166,7 +174,7 @@ _GUI = textwrap.dedent('''
     w.on_select_source_radio()
     w._band_combo.setCurrentIndex(bands().index("20m"))
     ft8_window.apply_mode(w, "MSK144")
-    out["msk_labels"] = {s: getattr(w, rc.action_name(s)).text() for s in rc.RECEIVERS}
+    out["msk_labels"] = {s: label(s) for s in rc.RECEIVERS}
     out["msk_flex"] = [w.calling_freq_mhz, bands(), msg()]
     out["msk_actions_enabled"] = all(acts().values())
     # Kiwi reaches no MSK144 band: it says so, and still is not greyed out.
@@ -176,7 +184,7 @@ _GUI = textwrap.dedent('''
     ft8_window.apply_mode(w, "FT8")
     w.on_select_source_radio()
     out["ft8_flex"] = [w.calling_freq_mhz, w._band_combo.currentText().split()[0]]
-    out["ft8_labels"] = {s: getattr(w, rc.action_name(s)).text() for s in rc.RECEIVERS}
+    out["ft8_labels"] = {s: label(s) for s in rc.RECEIVERS}
     # "back on" note: Flex on 20 m → Kiwi (stays on 20 m) → Kiwi to 40 m → Flex.
     w.on_select_source_radio()
     w._band_combo.setCurrentIndex(bands().index("20m"))

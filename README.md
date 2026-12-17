@@ -28,9 +28,11 @@ Both add a **WS Skim** icon to the desktop (and the Start menu or
 application menu); start the app from there. On Ubuntu, if the desktop
 icon shows a gear instead of the WS SKIM icon, right-click it and choose
 **Allow Launching**. WS Skim checks GitHub for a newer release shortly
-after it starts and offers to install it: click **Update Now** and it
-closes, updates itself and starts again. **Help → Check for Updates**
-checks on demand. You can also update by running a newer installer. No
+after it starts and shows an amber **update** mark and banner when one is
+waiting. The **Updates** section on the main window lists recent releases:
+pick one and click **Install this update** (or **Go back** to return to an
+older one); WS Skim closes, updates itself and starts again. **Check now**
+looks on demand and never installs anything by itself. You can also update by running a newer installer. No
 administrator rights are needed.
 
 **GPU (optional).** If your computer has an NVIDIA graphics card, the
@@ -74,12 +76,12 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   them to leave it out; with FT8 and FT4 unticked, MSK144 runs on its own,
   which also works on a 48 kHz receiver. Each mode is decoded and sent to
   WS Hub separately.
-  The main window shows program status only, and uses the same light-grey
-  look as the WS Hub launcher: the receiver, band and modes, IQ data rate,
-  audio to WSJT-X, decodes per minute for each mode, filtered count,
-  WSJT-X UDP / PSKReporter / DX cluster output and the version, each with
-  a coloured dot (green working, amber check, red not working, grey off);
-  hover any row for details.
+  The main window uses the same modular light-grey look as the WS Hub
+  launcher — header with version, live UTC and an amber **update** mark
+  when a newer release is waiting, a plain-English status banner, and five
+  labelled sections (**Receiver**, **Bands & Modes**, **Decoding**, **Spots
+  and reporting**, and **Updates**). Hover any section, control or row for
+  details.
   Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
   can be resized, and long lines wrap.
   Every decode is listed in **View → Roster**, newest first; click a column
@@ -155,7 +157,7 @@ performance features, including GPU acceleration, are in
 | USRP B210 (Ettus) | UHD | Primarily Linux. |
 | SDRplay (RSPduo and others) | SDRconnect WebSocket server | Linux and Windows. WS Skim starts SDRconnect if needed; see [docs/sdrplay-setup.md](docs/sdrplay-setup.md). |
 | KiwiSDR | Network (up to 8 receive slots, about 12 kHz each) | FT8/FT4 on HF; see FEATURES.md. |
-| Airspy HF+, RTL-SDR (NESDR Smart), SDRangel | Vendor libraries / UDP | Listed in the File menu; less tested. |
+| Airspy HF+, RTL-SDR (NESDR Smart), SDRangel | Vendor libraries / UDP | Listed in the Receiver section's Source picker; less tested. |
 | IQ WAV file | stereo float32, left=I, right=Q | Linux and Windows, for testing. |
 
 There is no macOS support for the main application.

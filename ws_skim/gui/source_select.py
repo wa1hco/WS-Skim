@@ -12,11 +12,20 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Receiver and band selection from the File menu and the band pulldown: switch receiver, retune, apply a band.
+"""Receiver and band selection from the Receiver Source picker and the band pulldown: switch receiver, retune, apply a band.
 """
 
 from PyQt5 import QtWidgets
 from .bands import _bands, band_setting_key, set_band_list
+
+
+def _sync_source_ui(self, source: str) -> None:
+    """Keep the Receiver section Source picker (and any legacy action) in step."""
+    act = getattr(self, f"source_{source}_action", None)
+    if act is not None:
+        act.setChecked(True)
+    from .status_panel import sync_source_controls
+    sync_source_controls(self, source)
 
 
 def on_select_source_airspy(self):
@@ -26,7 +35,7 @@ def on_select_source_airspy(self):
     _connect_airspy_client(self)
     self.source_mode = "airspy"
     self.selected_wav_path = None
-    self.source_airspy_action.setChecked(True)
+    _sync_source_ui(self, "airspy")
     show_source_window(self, "airspy")
     self._receiver_label.setText("Airspy HF+")
 
@@ -38,7 +47,7 @@ def on_select_source_rtlsdr(self):
     _connect_rtlsdr_client(self)
     self.source_mode = "rtlsdr"
     self.selected_wav_path = None
-    self.source_rtlsdr_action.setChecked(True)
+    _sync_source_ui(self, "rtlsdr")
     show_source_window(self, "rtlsdr")
     self._receiver_label.setText("RTL-SDR")
 
@@ -50,7 +59,7 @@ def on_select_source_usrp(self):
     _connect_usrp_client(self)
     self.source_mode = "usrp"
     self.selected_wav_path = None
-    self.source_usrp_action.setChecked(True)
+    _sync_source_ui(self, "usrp")
     show_source_window(self, "usrp")
     self._receiver_label.setText("USRP B210")
 
@@ -61,7 +70,7 @@ def on_select_source_radio(self):
     self._connect_radio_client()
     self.source_mode = "radio"
     self.selected_wav_path = None
-    self.source_radio_action.setChecked(True)
+    _sync_source_ui(self, "radio")
     show_source_window(self, "radio")
     self._receiver_label.setText("Flex Radio")
 
@@ -91,7 +100,7 @@ def on_select_source_wav(self):
     self.selected_wav_path = file_path
     self._wav_load_nonce = getattr(self, '_wav_load_nonce', 0) + 1
     self._wav_done = False
-    self.source_wav_action.setChecked(True)
+    _sync_source_ui(self, "wav")
     show_source_window(self, "wav")   # hides all radio windows
     self._receiver_label.setText("Simulation")
     # WAV has embedded freq metadata — band combo doesn't apply
@@ -106,7 +115,7 @@ def on_select_source_sdrangel(self):
     _connect_sdrangel_client(self)
     self.source_mode = "sdrangel"
     self.selected_wav_path = None
-    self.source_sdrangel_action.setChecked(True)
+    _sync_source_ui(self, "sdrangel")
     show_source_window(self, "sdrangel")
     self._receiver_label.setText("SDRangel")
 
@@ -118,7 +127,7 @@ def on_select_source_sdrconnect(self):
     _connect_sdrconnect_client(self)
     self.source_mode = "sdrconnect"
     self.selected_wav_path = None
-    self.source_sdrconnect_action.setChecked(True)
+    _sync_source_ui(self, "sdrconnect")
     show_source_window(self, "sdrconnect")
     self._receiver_label.setText("SDRplay")
 
@@ -130,7 +139,7 @@ def on_select_source_kiwi(self):
     _connect_kiwi_client(self)
     self.source_mode = "kiwi"
     self.selected_wav_path = None
-    self.source_kiwi_action.setChecked(True)
+    _sync_source_ui(self, "kiwi")
     show_source_window(self, "kiwi")
     self._receiver_label.setText("KiwiSDR")
 

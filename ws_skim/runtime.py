@@ -150,7 +150,7 @@ FLEX_DAXIQ_FULL_SCALE = 32768.0
 
 def setup_radio_client(self):
     """Start the runtime thread.  The DAXIQ connection is deferred until
-    the user selects 'Flex Radio' from the File menu."""
+    the user picks 'Flex Radio' in the Receiver section's Source list."""
     # Do not overwrite radio_client if setup_ui() already created it
     # (e.g. when restoring a saved radio source mode at startup).
     if not hasattr(self, 'radio_client'):

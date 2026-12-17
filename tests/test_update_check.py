@@ -261,15 +261,16 @@ def test_stage_writes_release_file(tmp_path):
     assert not (out / "RELEASE").exists()
 
 
-def test_help_menu_gets_check_for_updates(tmp_path, monkeypatch):
+def test_help_menu_has_no_check_for_updates(tmp_path, monkeypatch):
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
     from ws_skim.gui import update_ui
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     monkeypatch.setattr(uc, "installed_tag", lambda root=uc.ROOT: "")
+    monkeypatch.setattr(update_ui, "_auto_check_enabled", lambda: False)
     win = QtWidgets.QMainWindow()
     menu = win.menuBar().addMenu("&Help")
     update_ui.setup_update_check(win, menu)
-    assert [a.text() for a in menu.actions()] == ["Check for Updates…"]
+    assert [a.text() for a in menu.actions()] == []
     win.deleteLater()
     app.processEvents()
 

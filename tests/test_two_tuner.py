@@ -298,7 +298,7 @@ _GUI = textwrap.dedent('''
             app.processEvents(); time.sleep(0.02)
     spin()
     out = {"startup": [w.calling_freq_mhz, w._band_combo.currentText()],
-           "hidden_before": not w._rx2_actions[1].isVisible(),
+           "hidden_before": not w._rx2_actions[-1].isVisible(),
            "label_before": w._band_label.text()}
     ft8_window.apply_modes(w, ("FT8",))
     i = next(i for i in range(w._band_combo.count()) if "7.074" in w._band_combo.itemText(i))
@@ -306,7 +306,7 @@ _GUI = textwrap.dedent('''
     w.source_mode = "sdrconnect"
     w._status_panel_t = 0.0
     w.update_displays(); spin()
-    out["shown"] = w._rx2_actions[1].isVisible()
+    out["shown"] = w._rx2_actions[-1].isVisible()
     out["label"] = w._band_label.text()
     out["rx2_band"] = w._rx2_combo.currentText()
     w._rx2_check.setChecked(True)
@@ -343,8 +343,8 @@ def test_main_window_tuner2_controls_and_band_activity_pane(tmp_path):
     assert line is not None, p.stdout[-2000:] + p.stderr[-2000:]
     r = json.loads(line[7:])
     assert r["startup"][0] == 10.136 and "10.136" in r["startup"][1]
-    assert r["hidden_before"] and r["label_before"].strip() == "Band:"
-    assert r["shown"] and r["label"].strip() == "Band (Tuner 1):"
+    assert r["hidden_before"] and r["label_before"].strip() == "Band"
+    assert r["shown"] and r["label"].strip() == "Band (Tuner 1)"
     assert "10.136" in r["rx2_band"]                  # next band up from 7.074
     assert r["enabled"] and r["band_mhz"] == 14.074
     assert r["saved"][0].lower() == "true" and r["saved"][1] == 14.074

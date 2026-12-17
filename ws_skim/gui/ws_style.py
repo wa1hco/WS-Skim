@@ -120,7 +120,7 @@ def ui_font(point_size: int, *, bold: bool = False):
 
 
 def panel_stylesheet() -> str:
-    """Qt style for the status page (background, labels, section frame)."""
+    """Qt style for the main window page (light-mode WS Hub launcher look)."""
     return (
         f"QWidget#statusPanel {{ background: {BG}; }}"
         f"QLabel {{ color: {TITLE}; background: transparent; }}"
@@ -128,13 +128,31 @@ def panel_stylesheet() -> str:
         f"QLabel[role='tagline'] {{ color: {TAGLINE}; }}"
         f"QLabel[role='version'] {{ color: {TAGLINE}; }}"
         f"QLabel[role='hint'] {{ color: {VALUE}; }}"
-        f"QGroupBox#statusGroup {{"
+        f"QLabel[role='mark'] {{ color: {LEVEL_WARN}; }}"
+        f"QLabel[role='summary'] {{ color: {VALUE}; }}"
+        f"QGroupBox {{"
         f" background: {BG}; color: {TEXT};"
-        f" border: 1px solid {RULE}; margin-top: 0.7em;"
-        f" padding: 6px 8px 4px; }}"
-        f"QGroupBox#statusGroup::title {{"
+        f" border: 1px solid {RULE}; margin-top: 0.75em;"
+        f" padding: 8px 8px 6px 8px; }}"
+        f"QGroupBox::title {{"
         f" subcontrol-origin: margin; subcontrol-position: top left;"
         f" left: 8px; padding: 0 4px; color: {TEXT}; }}"
+        f"QComboBox {{"
+        f" background: {LOG_BG}; color: {TITLE}; border: 1px solid #a0a0a0;"
+        f" padding: 2px 6px; min-height: 22px; }}"
+        f"QComboBox:disabled {{ background: #ebebeb; color: {DIM}; }}"
+        f"QComboBox QAbstractItemView {{ background: {LOG_BG}; color: {TITLE}; }}"
+        f"QPushButton {{"
+        f" background: #e9e9e9; color: {TITLE}; border: 1px solid #a0a0a0;"
+        f" padding: 4px 12px; }}"
+        f"QPushButton:hover {{ background: #dfdfdf; }}"
+        f"QPushButton:disabled {{ background: #efefef; color: #888888; border-color: #c8c8c8; }}"
+        f"QCheckBox {{ color: {TITLE}; background: transparent; spacing: 6px; }}"
+        f"QCheckBox:disabled {{ color: #888888; }}"
+        f"QListWidget {{"
+        f" background: {LOG_BG}; color: {TITLE}; border: 1px solid #a0a0a0; }}"
+        f"QListWidget::item {{ padding: 2px 6px; }}"
+        f"QListWidget::item:selected {{ background: #b4b4b4; color: {TITLE}; }}"
     )
 
 

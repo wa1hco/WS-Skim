@@ -25,13 +25,16 @@ def _bool(v) -> bool:
     return bool(v)
 
 
-def setup(self, toolbar) -> None:
-    """Add the Tuner 2 checkbox and band pulldown to ``toolbar``."""
+def setup(self, toolbar=None) -> None:
+    """Create the Tuner 2 checkbox and band pulldown.
+
+    When toolbar is None, wraps them in self._rx2_row for embedding
+    inside the Bands & Modes section.
+    """
     s = _settings()
     self._rx2_enabled = _bool(s.value(receivers.ENABLED_KEY, False))
     self._rx2_band_mhz = None
     self._rx2_error = ""
-    spacer = QtWidgets.QLabel("    ")
     check = QtWidgets.QCheckBox("Tuner 2:")
     check.setToolTip("Decode a second band on the RSPduo's second tuner, with the "
                      "same modes as Tuner 1.\nSDRconnect runs the RSPduo in "
@@ -43,8 +46,22 @@ def setup(self, toolbar) -> None:
     self._rx2_check = check
     self._rx2_combo = combo
     self._rx2_bands = []
-    self._rx2_actions = [toolbar.addWidget(spacer), toolbar.addWidget(check),
-                         toolbar.addWidget(combo)]
+    if toolbar is not None:
+        spacer = QtWidgets.QLabel("    ")
+        self._rx2_row = None
+        self._rx2_actions = [toolbar.addWidget(spacer), toolbar.addWidget(check),
+                             toolbar.addWidget(combo)]
+    else:
+        row = QtWidgets.QWidget()
+        lay = QtWidgets.QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        lay.addWidget(check)
+        lay.addWidget(combo)
+        lay.addStretch(1)
+        row.setVisible(False)
+        self._rx2_row = row
+        self._rx2_actions = [row]
     check.toggled.connect(lambda on: on_toggled(self, on))
     combo.currentIndexChanged.connect(lambda i: on_band_changed(self, i))
     refresh_bands(self)
@@ -114,6 +131,6 @@ def update_visibility(self) -> None:
             act.setVisible(show)
     label = getattr(self, "_band_label", None)
     if label is not None:
-        text = "  Band (Tuner 1): " if show else "  Band: "
+        text = "Band (Tuner 1)" if show else "Band"
         if label.text() != text:
             label.setText(text)

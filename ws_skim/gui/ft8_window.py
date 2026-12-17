@@ -415,6 +415,7 @@ def _sync_decode_checks(self) -> None:
     if not periods and not _msk144_band_here(self):
         shown.update(ft8_engine.PERIOD_MODES)     # FT8/FT4 run in MSK144's place
     _sync_mode_checks(self, shown)
+    sync_mode_checkboxes(self)
 
 
 def _restore_msk144_windows(self) -> None:
@@ -428,6 +429,37 @@ def _restore_msk144_windows(self) -> None:
         if w is not None and getattr(w, "_hidden_by_mode", False) and not w.isVisible():
             w.show()
 
+
+
+def sync_mode_checkboxes(self) -> None:
+    """Mirror the Mode menu check marks onto the Bands & Modes checkboxes."""
+    cbs = getattr(self, "_mode_checkboxes", None)
+    acts = getattr(self, "_mode_actions", None)
+    if not cbs or not acts:
+        return
+    for mode, cb in cbs.items():
+        act = acts.get(mode)
+        if act is None:
+            continue
+        cb.blockSignals(True)
+        cb.setChecked(act.isChecked())
+        cb.setEnabled(act.isEnabled())
+        cb.setToolTip(act.toolTip())
+        cb.blockSignals(False)
+
+
+def on_mode_checkbox(self, mode: str) -> None:
+    """Handle clicking FT8 / FT4 / MSK144 in the Bands & Modes section."""
+    cbs = getattr(self, "_mode_checkboxes", None) or {}
+    acts = getattr(self, "_mode_actions", None) or {}
+    cb = cbs.get(mode)
+    act = acts.get(mode)
+    if cb is None or act is None:
+        return
+    act.blockSignals(True)
+    act.setChecked(cb.isChecked())
+    act.blockSignals(False)
+    _on_mode_action(self, mode)
 
 def update_msk144_action(self) -> None:
     """Grey Mode → MSK144 off 6 m, 2 m and 1.25 m; follow band changes.
@@ -457,6 +489,7 @@ def update_msk144_action(self) -> None:
         return
     act.setEnabled(ok)
     act.setToolTip(MSK144_ON_TIP if ok else MSK144_OFF_TIP)
+    sync_mode_checkboxes(self)
 
 
 #: Settings key for the mode the Sync Map shows when FT8 and FT4 are both on

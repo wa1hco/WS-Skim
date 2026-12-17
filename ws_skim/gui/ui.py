@@ -24,10 +24,13 @@ Window structure
 ----------------
 Main window (QMainWindow)
     Menu bar:
-        File — mutually exclusive source selection
+        File — captures, screenshots, quit
+        Mode — FT8 / FT4 / MSK144 (synced with Bands & Modes)
         View — show/hide each panel window
+        Diagnostics, Help (last)
     Central widget:
-        Callsign decode list
+        Modular status page (Receiver, Bands & Modes, Decoding,
+        Spots and reporting, Updates)
     Status bar:
         Live power / packet stats  |  tuned-frequency label  |  UTC clock
 
@@ -98,7 +101,7 @@ def setup_ui(self):
     from .band_map_window import setup_band_map_window
 
     self.setWindowTitle(f'WS Skim v{display_version()}  —  {self.center_freq_mhz:.3f} MHz')
-    self.setGeometry(50, 50, 520, 560)
+    self.setGeometry(50, 50, 620, 860)
 
     _menus = build_menus(self)
     menu_bar = _menus["menu_bar"]
@@ -578,7 +581,7 @@ def setup_ui(self):
         self.restoreGeometry(_main_geo)
     elif _SETTINGS.value('window_geometry'):
         self.restoreGeometry(_SETTINGS.value('window_geometry'))
-        self.resize(520, 560)
+        self.resize(620, 760)
     for win, key, default_rect in _win_settings:
         geo = _SETTINGS.value(key)
         if geo:

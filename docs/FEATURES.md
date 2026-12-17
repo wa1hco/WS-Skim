@@ -57,7 +57,7 @@ time.
 
 - **Receiver first, then band.** Each name in the list shows what it covers
   for the current mode (for example "Flex Radio (HF, 6 m)"). Picking one
-  fills the **Band** pulldown (main window toolbar) with only the bands it
+  fills the **Band** pulldown (Bands & Modes on the main window) with only the bands it
   can reach and returns to the band you last used with it, remembered per
   mode. If a mode change leaves the receiver without your band, WS Skim
   moves to one it can reach and says so in the status line.
@@ -66,7 +66,7 @@ time.
   the panadapter you already have open; the steps are in
   [flexradio-setup.md](flexradio-setup.md). For WS Skim's own panadapter
   and its own WSJT-X, see [1.4](#14-flexradio-follow-your-pan-or-let-ws-skim-make-its-own).
-- **SDRplay RSPduo and others (through SDRconnect)** — File → SDRplay
+- **SDRplay RSPduo and others (through SDRconnect)** — Source → SDRplay
   (SDRconnect). WS Skim starts SDRconnect if it is not running (in the
   background, with its window, or never; your choice) and reconnects if it
   restarts. See [sdrplay-setup.md](sdrplay-setup.md).
@@ -76,7 +76,7 @@ time.
     its own Band Activity pane, status row and WSJT-X ids. **test**
   - **WS Skim tunes the radio to the band** (on by default) and keeps each
     tuner's centre and its DC spur outside the decoded band.
-- **KiwiSDR** — File → KiwiSDR or View → KiwiSDR; host kiwisdr.local, port
+- **KiwiSDR** — Source → KiwiSDR or View → KiwiSDR; host kiwisdr.local, port
   8073 by default. Up to 8 receive slots, about 12 kHz each, tunable
   0–30 MHz. **test**
   - One row per slot: enable box, band and mode picker (fills a standard
@@ -91,7 +91,7 @@ time.
 - **USRP B210** (mainly Linux): dual-polarisation reception, gain and
   antenna settings in its window. **stable**
 - **Airspy HF+**, **NESDR Smart (RTL-SDR)** (Linux only) and **SDRangel**
-  (UDP sink): listed in the File menu; less tested. **stable**
+  (UDP sink): listed in the Source picker; less tested. **stable**
 - **WAV File** — replay a saved capture through the live decoders; see
   [Review and dig deeper](#9-review-and-dig-deeper). Those decodes are
   never reported to PSKReporter or the DX cluster.
@@ -428,7 +428,7 @@ Reporting settings are in **View → Reporting**.
   **Report All Decodes**. Several can be open at once. **stable**
 - **Click a marker on the MSK144 Fast Graph** to open that ping here (see
   [Detections and pings](#62-detections-and-pings)).
-- **File → WAV File** replays any capture through the live decoders.
+- **Source → WAV File** replays any capture through the live decoders.
   Those decodes are not reported outward.
 
 ---
@@ -437,8 +437,12 @@ Reporting settings are in **View → Reporting**.
 
 ### 10.1 Updates and platforms
 
-- A check runs shortly after start, and **Help → Check for Updates** is
-  always there. **Update Now** downloads the installer, checks it against
+- A check runs shortly after start; an amber **update** mark and banner
+  appear when a newer release is waiting. The **Updates** section on the
+  main window lists recent releases (available, this copy, older; hover a
+  row for its notes). **Check now** only looks. **Install this update**
+  installs the selected newer release and **Go back** an older one; either
+  downloads the installer, checks it against
   the release's checksum file, restarts WS Skim and keeps your settings.
   A copy installed from a test release is offered tests and full releases;
   a Linux-only release is offered to Linux copies only.
@@ -465,13 +469,15 @@ Reporting settings are in **View → Reporting**.
 
 ### 10.3 Status, diagnostics and logs
 
-- The **main window** is status only, in the same light-grey look as the
-  WS Hub launcher. One row each: Receiver, Band / modes, Centre frequency,
-  IQ data, Tuner 2, Audio to WSJT-X (B210), Decodes (per minute per mode),
-  Q65/JT65/JT4, Filtered, WSJT-X UDP, PSKReporter, DX cluster, MSK144
-  channels, Last error, UTC. Every row has a word and a dot (working,
-  check, not working, off), so colour is never the only cue; hover for
-  details.
+- The **main window** matches the WS Hub launcher's modular light-grey
+  look: header with version, live UTC and amber **update** mark, a
+  plain-English status banner, and five labelled sections (**Receiver** with
+  Source picker and **Configure…**, **Bands & Modes** with Band picker and
+  FT8 / FT4 / MSK144 checkboxes synced with the **Mode** menu, **Decoding**,
+  **Spots and reporting** with bidirectional WSJT-X UDP, and **Updates**
+  with version list, **Check now**, **Install this update** and **Go back**).
+  Every banner and row pairs plain words with colour so colour is never the
+  only cue; hover any section, control or row for details.
 - **Diagnostics menu** — raw power display, state snapshot, FT8 Sync Map,
   save FT8 period IQ, **Test the new MSK144 decoder pipeline** (off at
   every start) and **Compare decoder pipelines on recordings…**
