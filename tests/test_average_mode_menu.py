@@ -100,7 +100,7 @@ def test_menu_lists_q65_jt65_and_jt4_below_ft8_ft4(qapp, monkeypatch):
     eng = _build(monkeypatch, settings)
     try:
         texts = _menu_texts(eng)
-        assert texts == ["MSK144", "-", "FT8", "FT4", "MSK144 alongside FT8/FT4", "-",
+        assert texts == ["FT8", "FT4", "MSK144", "-",
                          "Q65-15A", "Q65-30A", "Q65-60A", "Q65 submode  A",
                          "JT65B", "JT65 submode  B",
                          "JT4A", "JT4 submode  A"]
@@ -135,7 +135,7 @@ def test_off_by_default_no_engine_change_no_buffer(qapp, monkeypatch):
     try:
         assert eng.average_menu == () and ad.enabled_average_modes(eng) == ()
         assert settings["average_modes"] == ""
-        assert _checked(eng._mode_actions) == ("FT8", "FT4")
+        assert _checked(eng._mode_actions) == ("FT8", "FT4", "MSK144")
         ad.maybe_dispatch_averaging(eng)
         assert eng._history is None
     finally:
@@ -171,10 +171,10 @@ def test_average_choice_is_independent_of_ft8_ft4_msk144(qapp, monkeypatch):
         eng._average_actions["Q65-30"].trigger()
         eng._mode_actions["FT8"].trigger()                    # FT8 off
         assert eng.period_modes == ("FT4",) and eng.average_menu == ("Q65-30",)
-        eng._mode_actions["MSK144"].trigger()
+        eng._mode_actions["FT4"].trigger()                    # FT4 off: MSK144 alone
         assert eng.mode == "MSK144" and eng.average_menu == ("Q65-30",)
         assert _checked(eng._average_actions) == ("Q65-30",)
-        assert settings["period_modes"] == "FT4" and settings["mode"] == "MSK144"
+        assert settings["decode_modes"] == "MSK144" and settings["mode"] == "MSK144"
         assert settings["average_modes"] == "Q65-30"
     finally:
         _teardown(eng)
@@ -187,7 +187,7 @@ def test_saved_choice_comes_back_on_the_next_start(qapp, monkeypatch):
         assert _checked(eng._average_actions) == ("Q65-15", "JT65")
         assert eng.average_menu == ("Q65-15", "JT65")
         assert eng.average_modes == ("Q65-15A", "JT65B")
-        assert _checked(eng._mode_actions) == ("FT8", "FT4")
+        assert _checked(eng._mode_actions) == ("FT8", "FT4", "MSK144")
     finally:
         _teardown(eng)
 
@@ -206,11 +206,13 @@ def test_existing_mode_settings_unchanged_by_average_choice(qapp, monkeypatch):
     settings = _Settings(mode="FT8", period_modes="FT8")
     eng = _build(monkeypatch, settings)
     try:
-        before = (settings["mode"], settings["period_modes"])
+        # The old FT8-only setting is not carried over: all three start on.
+        before = (settings["mode"], settings["period_modes"], settings["decode_modes"])
+        assert before == ("FT8", "FT8,FT4", "FT8,FT4,MSK144")
         eng._average_actions["JT65"].trigger()
         eng._average_actions["JT65"].trigger()
-        assert (settings["mode"], settings["period_modes"]) == before == ("FT8", "FT8")
-        assert ft8_window.saved_modes(settings) == ("FT8",)
+        assert (settings["mode"], settings["period_modes"], settings["decode_modes"]) == before
+        assert ft8_window.saved_modes(settings) == ("FT8", "FT4")
     finally:
         _teardown(eng)
 
@@ -228,7 +230,7 @@ def test_picking_a_submode_saves_it_and_updates_the_engine(qapp, monkeypatch):
         assert "jt65_submode" not in settings                 # JT65 still default
         assert eng.average_submodes == {"Q65": "C"}
         assert eng.average_modes == ("Q65-60C", "JT65B")
-        assert _menu_texts(eng)[6:10] == ["Q65-15C", "Q65-30C", "Q65-60C", "Q65 submode  C"]
+        assert _menu_texts(eng)[4:8] == ["Q65-15C", "Q65-30C", "Q65-60C", "Q65 submode  C"]
         assert eng._average_actions["Q65-60"].isChecked()
         eng._submode_actions["JT65"]["A"].trigger()
         assert settings["jt65_submode"] == "A"
@@ -247,7 +249,7 @@ def test_saved_submode_comes_back_and_ignores_the_band(qapp, monkeypatch):
         # 2 m would default to Q65 A / JT65 B / JT4 A; the saved letters win.
         assert eng.average_modes == ("Q65-60E", "JT65A", "JT4F")
         assert eng.average_submodes == {"Q65": "E", "JT65": "A", "JT4": "F"}
-        assert _menu_texts(eng)[6:] == [
+        assert _menu_texts(eng)[4:] == [
             "Q65-15E", "Q65-30E", "Q65-60E", "Q65 submode  E",
             "JT65A", "JT65 submode  A",
             "JT4F", "JT4 submode  F",

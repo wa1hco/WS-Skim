@@ -65,10 +65,11 @@ FT_SUBBAND_KHZ = 3.2
 #: (~10 s of 96 kHz IQ in typical 8192-sample blocks).
 QUEUE_BLOCKS = 128
 
-NEEDS_WIDE = ("MSK144 alongside FT8/FT4 needs a 96 kHz receiver: the Flex with "
+NEEDS_WIDE = ("MSK144 beside FT8/FT4 needs a 96 kHz receiver: the Flex with "
               "\"WS Skim makes its own panadapter\" ticked, or an SDRplay radio "
-              "through SDRconnect. FT8/FT4 carry on alone.")
-NO_MSK_BAND = ("MSK144 alongside FT8/FT4 runs on 6 m and 2 m only; "
+              "through SDRconnect. FT8/FT4 carry on; to decode MSK144 on this "
+              "receiver, uncheck FT8 and FT4 in the Mode menu.")
+NO_MSK_BAND = ("MSK144 beside FT8/FT4 runs on 6 m and 2 m only; "
                "FT8/FT4 carry on alone on this band.")
 
 
@@ -232,7 +233,7 @@ def note(eng) -> str:
     lo = min(sp.centre_mhz + (sp.window or FULL_WINDOW)[0] / 1000.0 for sp in p.layout)
     hi = max(sp.centre_mhz + (sp.window or FULL_WINDOW)[1] / 1000.0 for sp in p.layout)
     n = len(p.layout)
-    return (f"MSK144 {p.msk_mhz:.3f} MHz alongside FT8/FT4, searching "
+    return (f"MSK144 {p.msk_mhz:.3f} MHz beside FT8/FT4, searching "
             f"{lo:.3f} to {hi:.3f} MHz ({n} 48 kHz slice{'s' if n > 1 else ''}).")
 
 

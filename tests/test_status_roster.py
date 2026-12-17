@@ -440,7 +440,7 @@ def _cleanup(eng):
     eng._ft8_rate_timer.stop()
 
 
-def test_msk144_menu_disabled_off_vhf_and_saved_msk144_on_70cm_falls_back(qapp, monkeypatch):
+def test_msk144_menu_disabled_off_vhf_and_old_saved_msk144_starts_all_three(qapp, monkeypatch):
     import ws_skim.gui.visualizer as vis
     from ws_skim.gui import ft8_window
     settings = _Settings(mode="MSK144", calling_freq_mhz=432.360)
@@ -451,21 +451,24 @@ def test_msk144_menu_disabled_off_vhf_and_saved_msk144_on_70cm_falls_back(qapp, 
         view = bar.addMenu("&View")
         bar.addMenu("&Diagnostics")
         ft8_window.setup_ft8(eng, bar, view)
-        assert eng.period_modes == ("FT8", "FT4")              # fell back
+        assert eng.period_modes == ("FT8", "FT4")              # all three on
         act = eng._mode_actions["MSK144"]
+        assert act.isChecked()                                # choice kept
         assert not act.isEnabled() and "6 m, 2 m and 1.25 m" in act.toolTip()
-        # On 6 m (FT8 50.313) MSK144 is offered; choosing it stays on 6 m.
+        # On 6 m (FT8 50.313) MSK144 is offered, still ticked, beside FT8/FT4.
         eng.calling_freq_mhz = 50.313
         ft8_window.update_msk144_action(eng)
-        assert act.isEnabled()
-        act.trigger()
+        assert act.isEnabled() and act.isChecked() and eng._msk144_alongside
+        # MSK144 on its own: untick FT8 and FT4.  It stays on 6 m.
+        eng._mode_actions["FT8"].trigger()
+        eng._mode_actions["FT4"].trigger()
         assert eng.mode == "MSK144" and settings["calling_freq_mhz"] == 50.260
-        assert act.isEnabled()
+        assert act.isEnabled() and act.isChecked()
     finally:
         _cleanup(eng)
 
 
-def test_saved_msk144_on_2m_is_kept(qapp, monkeypatch):
+def test_old_saved_msk144_on_2m_starts_all_three(qapp, monkeypatch):
     import ws_skim.gui.visualizer as vis
     from ws_skim.gui import ft8_window
     monkeypatch.setattr(vis, "_SETTINGS", _Settings(mode="MSK144", calling_freq_mhz=144.150))
@@ -473,7 +476,9 @@ def test_saved_msk144_on_2m_is_kept(qapp, monkeypatch):
     try:
         bar = eng.menuBar()
         ft8_window.setup_ft8(eng, bar, bar.addMenu("&View"))
-        assert eng.mode == "MSK144" and eng._mode_actions["MSK144"].isChecked()
+        assert eng.period_modes == ("FT8", "FT4") and eng._msk144_alongside
+        assert eng._mode_actions["MSK144"].isChecked()
+        assert all(eng._mode_actions[m].isChecked() for m in ("FT8", "FT4"))
     finally:
         _cleanup(eng)
 
@@ -542,7 +547,7 @@ def test_real_main_window_is_status_only(tmp_path):
     assert r["roster"] == "DecodeList" and r["roster_visible"]
     assert r["roster_port"] not in (8787, 8790)
     assert r["size"][1] < 800                          # old tall geometry: position only
-    assert "MSK144" in r["band"]
+    assert "FT8 + FT4" in r["band"]
     assert r["bigger"] == [900, 800]
     assert r["smaller"] == [400, 320]
     assert r["minimum"][0] <= 400 and r["minimum"][1] <= 320

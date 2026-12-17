@@ -68,9 +68,12 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   (±20 kHz) on 48 kHz IQ, with a 48-channel polyphase channelizer,
   paired-tone detection, a coincidence gate, an optional noise
   blanker, and a GUI (live spectrogram, detection heatmap). The **Mode**
-  menu picks what is decoded: MSK144 on its own (offered on 6 m, 2 m and
-  1.25 m only), or FT8 and FT4 (check either or both; each is decoded and
-  sent to WS Hub separately).
+  menu has separate check marks for FT8, FT4 and MSK144, all on by
+  default, so FT8, FT4 and MSK144 (meteor scatter, on 6 m, 2 m and 1.25 m)
+  are decoded together whenever the receiver is wide enough. Untick any of
+  them to leave it out; with FT8 and FT4 unticked, MSK144 runs on its own,
+  which also works on a 48 kHz receiver. Each mode is decoded and sent to
+  WS Hub separately.
   The main window shows program status only, and uses the same light-grey
   look as the WS Hub launcher: the receiver, band and modes, IQ data rate,
   audio to WSJT-X, decodes per minute for each mode, filtered count,

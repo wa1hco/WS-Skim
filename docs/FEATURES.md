@@ -98,16 +98,22 @@ time.
 
 ### 1.3 Choose what to decode
 
-The **Mode** menu is the one place you pick what to listen for. The choice
-is remembered.
+The **Mode** menu is where you choose what is decoded. FT8, FT4 and
+MSK144 are ticked by default, so all three are decoded together without
+any setting. Untick a mode to leave it out; the choice is remembered. At
+least one of them always stays on.
 
 - **FT8** and **FT4** — separate check marks; both can be on at once. This
   is the usual way to skim a band; the details are in
   [section 2](#2-decode-ft8-and-ft4-across-the-band).
-- **MSK144** — meteor scatter on 6 m, 2 m and 1.25 m only (greyed out
-  elsewhere, with a tip saying why). **MSK144 alongside FT8/FT4** is on by
-  default when the receiver is wide enough. See
+- **MSK144** — meteor scatter on 6 m, 2 m and 1.25 m. With FT8 or FT4
+  ticked, MSK144 is decoded beside them when the receiver is 96 kHz wide.
+  Untick FT8 and FT4 to decode MSK144 on its own, which also works on a
+  48 kHz receiver. On other bands MSK144 is greyed out, with a tip saying
+  why, and your choice is kept for when you return. See
   [Chase meteor scatter](#6-chase-meteor-scatter). **stable** / **test**
+- After updating from an earlier version, FT8, FT4 and MSK144 all start
+  ticked once, whatever the old Mode menu had saved.
 - **Q65-15, Q65-30, Q65-60, JT65, JT4** — separate check marks, off by
   default, for weak-signal and EME. A submenu per family picks the letter
   (Q65 A–E, JT65 A–C, JT4 A–G). Until you pick, the letter follows the
@@ -129,7 +135,7 @@ that the receiver can reach.
   frequencies inside it. If the pan is dragged away, it is steered back.
   It is removed when WS Skim stops, or on the next start after a crash.
   This (or an SDRplay radio) is what
-  [MSK144 alongside FT8/FT4](#6-chase-meteor-scatter) needs on Flex.
+  [decoding MSK144 beside FT8/FT4](#6-chase-meteor-scatter) needs on Flex.
 - **WSJT-X for WS Skim** — a separate WSJT-X that works stations on
   WS Skim's slice. In View → Flex Radio, **Set up WSJT-X** builds its
   settings and a desktop launcher; **Start WSJT-X for WS Skim with WS Skim**
@@ -193,7 +199,7 @@ The live spectrogram for meteor scatter: the current and previous 15 s,
 with the detector's markers on it. Marker shapes and clicking a ping are
 in [Chase meteor scatter](#62-detections-and-pings).
 
-- When MSK144 runs alongside FT8/FT4 it shows the whole 96 kHz receiver
+- When MSK144 runs beside FT8/FT4 it shows the whole 96 kHz receiver
   and the MSK144 markers at their RF frequency, with dashed edges around the
   range MSK144 is searched over and one legend per pane. **test**
 - **Click the graph** (not a marker) to save the last 15 s as a capture.
@@ -208,7 +214,7 @@ My decodes, In range.
 ### 3.4 Detector windows
 
 - **View → MSK144 Tone Detection SNR**, **MSK144 Sync Detection**,
-  **MSK144 Sync Candidate Map** — the MSK144 detector views; they follow MSK144 alongside FT8/FT4 as
+  **MSK144 Sync Candidate Map** — the MSK144 detector views; they follow MSK144 beside FT8/FT4 as
   well. See [Chase meteor scatter](#62-detections-and-pings). **test**
 - **Diagnostics → FT8 Sync Map** — the FT8/FT4 search view described in
   [section 2](#2-decode-ft8-and-ft4-across-the-band).
@@ -288,20 +294,22 @@ This path is **experimental** and needs
 
 ## 6. Chase meteor scatter
 
-### 6.1 MSK144 and MSK144 alongside FT8/FT4
+### 6.1 MSK144, on its own or beside FT8/FT4
 
 - **MSK144** — real-time detection and decoding of meteor pings across
   about ±22 kHz of the calling frequency, on 6 m, 2 m and 1.25 m.
   WS Skim's own decoder runs first; WSJT-X's decoder is the fallback.
   **stable**
-- **MSK144 alongside FT8/FT4** (on by default) — with FT8 or FT4 on and a
-  96 kHz receiver (Flex with its own panadapter, or SDRplay), MSK144 is
+- **MSK144 beside FT8/FT4** (on by default, since MSK144 is ticked) — with
+  FT8 or FT4 on and a 96 kHz receiver (Flex with its own panadapter, or SDRplay), MSK144 is
   decoded beside them from its own 48 kHz slice of the same stream. On 6 m
   the receiver centre moves to about 50.281 MHz so MSK144, FT8 50.313 and
   FT4 50.318 all fit; 2 m also fits. If the
   receiver is 48 kHz or the band has no MSK144, FT8/FT4 carry on alone and
-  the status line says why. **test**
-- **Where MSK144 is searched alongside FT8/FT4** — on 6 m, from 50.239 to
+  the status line says why. On a 48 kHz receiver, untick FT8 and FT4 to
+  decode MSK144 on its own. Untick MSK144 to leave meteor scatter out.
+  **test**
+- **Where MSK144 is searched beside FT8/FT4** — on 6 m, from 50.239 to
   50.307 MHz, just below the FT8 dial, using two 48 kHz slices on 50.260
   and 50.290. The status line shows the range ("searching 50.239 to
   50.307 MHz"), and the Fast Graph's dashed edges mark it. On 2 m one slice

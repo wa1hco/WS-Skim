@@ -227,36 +227,23 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
         lambda checked: self._ft8_win.show() if checked else self._ft8_win.hide())
     self._sync_map_action = view_action
 
-    # Mode menu: MSK144 (VHF meteor scatter) on its own, or any of the
-    # period modes (FT8, FT4) together from the one receiver.
+    # Mode menu: FT8, FT4 and MSK144 are three independent check marks, all
+    # on by default (decode_selection).  Below the separator, the averaged
+    # modes (opt-in).
     mode_menu = QtWidgets.QMenu("&Mode", self)
     mode_menu.setToolTipsVisible(True)          # explains a greyed-out MSK144
     menu_bar.insertMenu(view_menu.menuAction(), mode_menu)
     self._mode_actions = {}
-    for mode in ft8_engine.MODES:
+    for mode in ("FT8", "FT4", "MSK144"):
         act = QtWidgets.QAction(mode, self, checkable=True)
-        if mode == "MSK144":
-            act.setToolTip(MSK144_ON_TIP)
-        else:
-            act.setToolTip(f"Decode {mode}; FT8 and FT4 can both be on")
+        act.setToolTip(MSK144_ON_TIP if mode == "MSK144"
+                       else PERIOD_TIPS[mode])
         act.triggered.connect(lambda _c, m=mode: _on_mode_action(self, m))
         mode_menu.addAction(act)
-        if mode == "MSK144":
-            mode_menu.addSeparator()
         self._mode_actions[mode] = act
-
-    # MSK144 alongside FT8/FT4: on a 96 kHz receiver MSK144 gets its own
-    # 48 kHz slice of the stream (msk_alongside).  On by default.
-    from ..decode import msk_alongside
-    along = QtWidgets.QAction(ALONGSIDE_LABEL, self, checkable=True)
-    along.setToolTip(ALONGSIDE_TIP)
-    on = _SETTINGS.value(msk_alongside.SETTING_KEY, True)
-    on = on if isinstance(on, bool) else str(on).lower() in ("1", "true", "yes")
-    along.setChecked(on)
-    along.toggled.connect(lambda c: apply_msk144_alongside(self, c))
-    mode_menu.addAction(along)
-    self._msk144_alongside_action = along
-    apply_msk144_alongside(self, on, startup=True)
+    # Kept for code that looked up the old "MSK144 alongside FT8/FT4" entry:
+    # that choice is now the MSK144 check mark.
+    self._msk144_alongside_action = self._mode_actions["MSK144"]
 
     # Averaged modes (Q65, JT65, JT4): independent check marks that work
     # with any of the above.  They spot signals away from the main frequency
@@ -290,40 +277,88 @@ def setup_ft8(self, menu_bar: QtWidgets.QMenuBar, view_menu: QtWidgets.QMenu) ->
         self._ft8_save_iq_action = save_act
 
     _setup_rate_label(self)
-    saved = saved_modes(_SETTINGS)
-    if saved == ("MSK144",) and not msk144_saved_band_ok(_SETTINGS):
-        # MSK144 was saved on a band where it is no longer offered (70 cm).
-        saved = ft8_engine.PERIOD_MODES
-    if saved == ("MSK144",):
-        apply_mode(self, "MSK144", startup=True)
-    else:
-        apply_modes(self, saved, startup=True)
+    self._decode_periods, self._decode_msk144 = saved_decode_selection(_SETTINGS)
+    _save_decode_selection(self)
+    apply_decode_selection(self, startup=True)
     apply_average_modes(self, saved_average_modes(_SETTINGS), startup=True)
     update_msk144_action(self)
 
 
-#: Mode menu entry for MSK144 decoded beside FT8/FT4 from one receiver.
-ALONGSIDE_LABEL = "MSK144 alongside FT8/FT4"
-ALONGSIDE_TIP = ("With FT8 or FT4 on, also decode MSK144 (meteor scatter) on 6 m and 2 m "
-                 "from the same receiver. Needs a 96 kHz receiver: the Flex with "
-                 "\"WS Skim makes its own panadapter\" ticked, or an SDRplay radio through "
-                 "SDRconnect. MSK144 gets its own "
-                 "48 kHz slice around its calling frequency; its decodes go to the "
-                 "Roster, Band Activity, WSJT-X and PSKReporter, and the MSK144 Fast Graph, "
-                 "Tone Detection SNR and Sync Detection windows show it. Click a detection on the "
-                 "MSK144 Fast Graph to examine it in the MSK144 Analysis Window. The status bar says "
-                 "when it is running, or why not.")
+#: Settings key for the Mode menu choice: "FT8,FT4,MSK144".  Written from the
+#: first start of this version on; older ``mode`` / ``period_modes`` /
+#: ``msk144_alongside`` values are not read, so every install starts with all
+#: three on once, and later choices are remembered.
+DECODE_MODES_KEY = "decode_modes"
+
+PERIOD_TIPS = {
+    "FT8": ("Decode FT8. FT8, FT4 and MSK144 are independent: any of them can be on\n"
+            "together, and FT8 and FT4 can both be on."),
+    "FT4": ("Decode FT4. FT8, FT4 and MSK144 are independent: any of them can be on\n"
+            "together, and FT8 and FT4 can both be on."),
+}
+
+#: Tooltip of Mode → MSK144 when the band has no MSK144.
+MSK144_OFF_TIP = ("MSK144 (meteor scatter) is decoded on 6 m, 2 m and 1.25 m only.\n"
+                  "Your MSK144 choice is kept and applies again on those bands.")
+MSK144_ON_TIP = ("Decode MSK144 (meteor scatter) on 6 m, 2 m and 1.25 m.\n"
+                 "With FT8 or FT4 on, MSK144 is decoded beside them from the same receiver\n"
+                 "when it is 96 kHz wide: the Flex with \"WS Skim makes its own panadapter\"\n"
+                 "ticked, or an SDRplay radio through SDRconnect. On a 48 kHz receiver,\n"
+                 "uncheck FT8 and FT4 to decode MSK144 on its own.\n"
+                 "MSK144 decodes go to the Roster, Band Activity, WSJT-X and PSKReporter;\n"
+                 "the MSK144 Fast Graph, Tone Detection SNR and Sync Detection windows show it.\n"
+                 "The status bar says when MSK144 is running, or why not.")
+
+
+def saved_decode_selection(settings) -> tuple[tuple[str, ...], bool]:
+    """(period modes, MSK144) ticked in the Mode menu.
+
+    All three on unless the operator changed them in this version (the
+    ``decode_modes`` setting).  Settings saved by older versions, where the
+    Mode menu made MSK144 exclusive, are not carried over.
+    """
+    raw = settings.value(DECODE_MODES_KEY, None)
+    if raw is None:
+        return ft8_engine.PERIOD_MODES, True
+    if isinstance(raw, (list, tuple)):
+        names = [str(x) for x in raw]
+    else:
+        names = str(raw).replace("+", ",").split(",")
+    want = {n.strip().upper() for n in names}
+    periods = tuple(m for m in ft8_engine.PERIOD_MODES if m in want)
+    msk = "MSK144" in want
+    if not periods and not msk:
+        return ft8_engine.PERIOD_MODES, True
+    return periods, msk
+
+
+def saved_modes(settings) -> tuple[str, ...]:
+    """The remembered mode selection: ``("MSK144",)`` or the period modes."""
+    periods, msk = saved_decode_selection(settings)
+    return periods or (("MSK144",) if msk else ft8_engine.PERIOD_MODES)
+
+
+def _save_decode_selection(self) -> None:
+    from .visualizer import _SETTINGS
+    periods = tuple(getattr(self, "_decode_periods", ft8_engine.PERIOD_MODES))
+    names = list(periods) + (["MSK144"] if getattr(self, "_decode_msk144", True) else [])
+    _SETTINGS.setValue(DECODE_MODES_KEY, ",".join(names))
+
+
+def _msk144_band_here(self) -> bool:
+    from .bands import msk144_allowed
+    freq = getattr(self, "calling_freq_mhz", None)
+    if freq is None:
+        return True
+    return msk144_allowed(freq)
 
 
 def apply_msk144_alongside(self, on: bool, startup: bool = False) -> None:
-    """Turn MSK144 alongside FT8/FT4 on or off and remember the choice."""
+    """Turn the MSK144 decoder beside FT8/FT4 on or off."""
     from .visualizer import _SETTINGS
-    from ..decode import msk_alongside
     self._msk144_alongside = bool(on)
     self._msk144_blanker = str(_SETTINGS.value(blanker_key("MSK144"),
                                                DEFAULT_BLANKER["MSK144"]))
-    if not startup:
-        _SETTINGS.setValue(msk_alongside.SETTING_KEY, bool(on))
     self._msk_alongside_checked = 0.0       # re-plan on the next IQ block
     try:
         from ..sources import flex_pan
@@ -331,30 +366,95 @@ def apply_msk144_alongside(self, on: bool, startup: bool = False) -> None:
     except Exception:
         log.debug("alongside: flex reconcile", exc_info=True)
     if not on:
+        from ..decode import msk_alongside
         msk_alongside.stop(self)
     _update_rate_label(self)
 
 
-#: Tooltip of Mode → MSK144 when the band has no MSK144.
-MSK144_OFF_TIP = ("MSK144 (meteor scatter) is offered on 6 m, 2 m and 1.25 m only. "
-                  "Pick one of those bands in the toolbar first.")
-MSK144_ON_TIP = "Meteor scatter (6 m, 2 m, 1.25 m); turns FT8 and FT4 off"
+def apply_decode_selection(self, startup: bool = False) -> None:
+    """Run what the Mode menu check marks ask for.
+
+    FT8 and/or FT4 ticked: those run, and MSK144 runs beside them when it is
+    ticked (``msk_alongside``).  Only MSK144 ticked: MSK144 on its own, on its
+    calling frequency.  On a band without MSK144, MSK144 alone cannot run, so
+    FT8 and FT4 run instead and the MSK144 choice is kept for later.
+    """
+    was_applying = getattr(self, "_decode_applying", False)
+    self._decode_applying = True
+    try:
+        _apply_decode_selection(self, startup=startup)
+    finally:
+        self._decode_applying = was_applying
 
 
-def msk144_saved_band_ok(settings) -> bool:
-    """The saved MSK144 calling frequency is on an MSK144 band."""
-    from .bands import msk144_allowed
-    return msk144_allowed(settings.value("calling_freq_mhz", 50.260))
+def _apply_decode_selection(self, startup: bool = False) -> None:
+    periods = tuple(getattr(self, "_decode_periods", ft8_engine.PERIOD_MODES))
+    msk = bool(getattr(self, "_decode_msk144", True))
+    self._decode_band_ok = _msk144_band_here(self)
+    if not periods and msk and self._decode_band_ok:
+        apply_msk144_alongside(self, False, startup=startup)
+        if getattr(self, "mode", "") != "MSK144" or ft8_engine.enabled_period_modes(self):
+            apply_mode(self, "MSK144", startup=startup)
+        else:
+            apply_mode(self, "MSK144", startup=True)
+    else:
+        run = periods or ft8_engine.PERIOD_MODES
+        apply_msk144_alongside(self, msk, startup=startup)
+        apply_modes(self, run, startup=startup)
+    _sync_decode_checks(self)
+    update_msk144_action(self)
+    _restore_msk144_windows(self)
+
+
+def _sync_decode_checks(self) -> None:
+    """Check marks show the operator's choice, not a temporary fallback."""
+    periods = tuple(getattr(self, "_decode_periods", ft8_engine.PERIOD_MODES))
+    shown = set(periods)
+    if getattr(self, "_decode_msk144", True):
+        shown.add("MSK144")
+    if not periods and not _msk144_band_here(self):
+        shown.update(ft8_engine.PERIOD_MODES)     # FT8/FT4 run in MSK144's place
+    _sync_mode_checks(self, shown)
+
+
+def _restore_msk144_windows(self) -> None:
+    """Show again the MSK144 panels a mode switch hid, once MSK144 runs."""
+    msk_runs = (getattr(self, "mode", "") == "MSK144"
+                and not ft8_engine.enabled_period_modes(self)) or _keeps_msk144_windows(self)
+    if not msk_runs:
+        return
+    for name in _MSK144_WINDOWS:
+        w = getattr(self, name, None)
+        if w is not None and getattr(w, "_hidden_by_mode", False) and not w.isVisible():
+            w.show()
 
 
 def update_msk144_action(self) -> None:
-    """Enable Mode → MSK144 only on 6 m, 2 m and 1.25 m (always while on)."""
-    from .bands import msk144_allowed
+    """Grey Mode → MSK144 off 6 m, 2 m and 1.25 m; follow band changes.
+
+    Called whenever the band may have changed.  The MSK144 check mark is
+    never cleared by a band change: off the MSK144 bands it is greyed with
+    its choice kept, and back on them MSK144 runs again as chosen.
+    """
     act = (getattr(self, "_mode_actions", None) or {}).get("MSK144")
     if act is None:
         return
-    on = getattr(self, "mode", "") == "MSK144" and not ft8_engine.enabled_period_modes(self)
-    ok = on or msk144_allowed(getattr(self, "calling_freq_mhz", None))
+    ok = _msk144_band_here(self)
+    if (hasattr(self, "_decode_periods")
+            and getattr(self, "_decode_band_ok", ok) != ok
+            and not getattr(self, "_decode_periods")
+            and not getattr(self, "_decode_applying", False)):
+        # Only MSK144 ticked: off its bands FT8/FT4 run in its place, and on
+        # them MSK144 runs on its own again.  With FT8/FT4 ticked nothing
+        # needs re-applying (the MSK144 decoder beside them follows the band
+        # by itself), and re-applying here would refill the Band pulldown
+        # while a receiver is being picked.
+        self._decode_applying = True
+        try:
+            apply_decode_selection(self)
+        finally:
+            self._decode_applying = False
+        return
     act.setEnabled(ok)
     act.setToolTip(MSK144_ON_TIP if ok else MSK144_OFF_TIP)
 
@@ -367,26 +467,6 @@ SYNC_MAP_MODE_KEY = "sync_map_mode"
 #: Settings key for the decoded period modes ("FT8,FT4").  Older versions
 #: saved one ``mode``; that key is still written (the primary mode).
 MODES_KEY = "period_modes"
-
-
-def saved_modes(settings) -> tuple[str, ...]:
-    """The remembered mode selection: ``("MSK144",)`` or period modes.
-
-    Settings from before FT8 and FT4 could run together have only
-    ``mode=FT8`` or ``mode=FT4``; a background skimmer should hear both,
-    so either one turns into FT8 + FT4.
-    """
-    mode = str(settings.value("mode", ft8_engine.DEFAULT_MODE))
-    if mode not in ft8_engine.MODES:
-        mode = ft8_engine.DEFAULT_MODE
-    if mode == "MSK144":
-        return ("MSK144",)
-    raw = settings.value(MODES_KEY, None)
-    if raw is None:
-        return ft8_engine.PERIOD_MODES                    # migrate: FT8 or FT4 -> both
-    if isinstance(raw, (list, tuple)):
-        raw = ",".join(str(x) for x in raw)
-    return ft8_engine.normalize_period_modes(str(raw)) or (mode,)
 
 
 #: Added to each averaged mode's tooltip.
@@ -530,17 +610,43 @@ def apply_average_submode(self, family: str, letter: str) -> None:
 
 
 def _on_mode_action(self, mode: str) -> None:
-    """A Mode menu click: MSK144 is exclusive; FT8 / FT4 toggle together."""
+    """A Mode menu click: FT8, FT4 and MSK144 toggle independently.
+
+    At least one mode keeps decoding: the last one on cannot be unticked
+    (off the MSK144 bands, MSK144 does not count, so FT8 or FT4 stays on).
+    """
     acts = getattr(self, "_mode_actions", {})
-    if mode == "MSK144":
-        apply_mode(self, "MSK144")
+    act = acts.get(mode)
+    if act is None:
         return
-    on = tuple(m for m in ft8_engine.PERIOD_MODES
-               if acts.get(m) is not None and acts[m].isChecked())
-    if not on:                                   # never leave nothing decoding
-        acts[mode].setChecked(True)
-        on = (mode,)
-    apply_modes(self, on)
+    on = bool(act.isChecked())
+    band_ok = _msk144_band_here(self)
+    periods = list(getattr(self, "_decode_periods", ft8_engine.PERIOD_MODES))
+    msk = bool(getattr(self, "_decode_msk144", True))
+    if not periods and not (msk and band_ok):
+        periods = list(ft8_engine.PERIOD_MODES)   # shown in MSK144's place here
+    if mode == "MSK144":
+        msk = on
+    elif on and mode not in periods:
+        periods.append(mode)
+    elif not on and mode in periods:
+        periods.remove(mode)
+    periods = ft8_engine.normalize_period_modes(periods)
+    if not periods and not (msk and band_ok):
+        # Would leave nothing decoding here: put the click back.
+        if mode == "MSK144":
+            msk = True
+        elif not periods:
+            periods = (mode,)
+        if hasattr(self, "statusBar"):
+            self.statusBar().showMessage(
+                "At least one of FT8, FT4 and MSK144 stays on." if band_ok else
+                "At least one of FT8 and FT4 stays on; MSK144 is decoded on "
+                "6 m, 2 m and 1.25 m only.", 8000)
+    self._decode_periods = tuple(periods)
+    self._decode_msk144 = msk
+    _save_decode_selection(self)
+    apply_decode_selection(self)
 
 
 def _sync_mode_checks(self, modes) -> None:
@@ -565,6 +671,10 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
             _SETTINGS.setValue("calling_freq_mhz", same)
             from ..sources.receiver_context import save_band
             save_band(getattr(self, "source_mode", "idle"), "MSK144", same)
+    if not getattr(self, "_decode_applying", False) and hasattr(self, "_decode_periods"):
+        # Called directly (not from the Mode menu): MSK144 on its own.
+        self._decode_periods, self._decode_msk144 = (), True
+        _save_decode_selection(self)
     self.set_mode(mode)
     _SETTINGS.setValue("mode", mode)
     _sync_mode_checks(self, (mode,))
@@ -576,6 +686,8 @@ def apply_mode(self, mode: str, startup: bool = False) -> None:
             w.hide()
     _update_rate_label(self)
     update_msk144_action(self)
+    if hasattr(self, "_decode_periods"):
+        _sync_decode_checks(self)
     from .band_activity import modes as _ba_modes
     _ba_modes.refresh_mode_legends(self)
 
@@ -592,6 +704,11 @@ def apply_modes(self, modes, startup: bool = False) -> None:
     """Decode the period modes ``modes`` (FT8 and/or FT4) side by side."""
     from .visualizer import _SETTINGS
     modes = ft8_engine.normalize_period_modes(modes) or ("FT8",)
+    if not getattr(self, "_decode_applying", False) and hasattr(self, "_decode_periods"):
+        # Called directly (not from the Mode menu): these period modes, MSK144
+        # as it was chosen.
+        self._decode_periods = tuple(modes)
+        _save_decode_selection(self)
     primary = modes[0]
     if hasattr(self, "set_period_modes"):
         self.set_period_modes(modes)
@@ -626,6 +743,8 @@ def apply_modes(self, modes, startup: bool = False) -> None:
         win.show()
     _update_rate_label(self)
     update_msk144_action(self)
+    if hasattr(self, "_decode_periods"):
+        _sync_decode_checks(self)
     from .band_activity import modes as _ba_modes
     _ba_modes.refresh_mode_legends(self)
 
@@ -673,6 +792,10 @@ def _update_rate_label(self) -> None:
     if label is None:
         return
     try:
+        # A receiver that follows the radio (Flex, KiwiSDR) can change band
+        # without the Band pulldown; keep the Mode menu in step.
+        if hasattr(self, "_decode_periods"):
+            update_msk144_action(self)
         from ..decode import msk_alongside
         text = ft8_engine.rate_text(self)
         msk = msk_alongside.rate_text(self) if text else ""

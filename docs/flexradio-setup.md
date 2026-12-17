@@ -43,7 +43,7 @@ back (5 by default), and a **Return the radio now** button.
 
 This is in the **Experimental** group of **View → Flex Radio** and is off by
 default. Normal click-to-work (above) does not need it. You need it for
-decoding the whole 96 kHz span, for MSK144 alongside FT8/FT4, and for the
+decoding the whole 96 kHz span, for decoding MSK144 beside FT8/FT4, and for the
 separate WSJT-X below. Tick **WS Skim makes its own panadapter**. WS Skim
 then:
 
@@ -57,8 +57,8 @@ then:
   the pan centre between them. If you drag the pan somewhere else, WS Skim
   moves it back within a few seconds;
 - uses a free DAX IQ channel (2, 3 or 4) for it and receives 96 kHz,
-  or 48 kHz when you pick MSK144 on its own in the Mode menu. With
-  **MSK144 alongside FT8/FT4** (on by default) the pan stays at 96 kHz and
+  or 48 kHz when only MSK144 is ticked in the Mode menu. With FT8 or FT4
+  and MSK144 ticked (all three are ticked by default) the pan stays at 96 kHz and
   MSK144 gets its own 48 kHz slices; on 6 m the pan centre moves to about
   50.281 MHz so that MSK144 50.260, FT8 50.313 and FT4 50.318 all fit. On
   6 m there are two MSK144 slices, on 50.260 and on 50.290, so MSK144 is

@@ -169,20 +169,29 @@ def test_udp_instances_per_mode():
 
 # ── UI: Mode menu ─────────────────────────────────────────────────────
 
-def test_saved_modes_migrates_single_mode():
+def test_saved_modes_migrates_old_mode_settings_to_all_three():
     from ws_skim.gui import ft8_window
-    assert ft8_window.saved_modes(_Settings()) == ("MSK144",)
-    assert ft8_window.saved_modes(_Settings(mode="MSK144")) == ("MSK144",)
-    assert ft8_window.saved_modes(_Settings(mode="FT8")) == ("FT8", "FT4")
-    assert ft8_window.saved_modes(_Settings(mode="FT4")) == ("FT8", "FT4")
-    assert ft8_window.saved_modes(_Settings(mode="FT8", period_modes="FT8")) == ("FT8",)
-    assert ft8_window.saved_modes(_Settings(mode="FT4", period_modes="FT4")) == ("FT4",)
-    assert ft8_window.saved_modes(_Settings(mode="FT8", period_modes=["FT4", "FT8"])) \
-        == ("FT8", "FT4")
-    assert ft8_window.saved_modes(_Settings(mode="JT65")) == ("MSK144",)
+    # Older settings (any mode, any alongside choice) start with FT8 + FT4 + MSK144.
+    for old in ({}, {"mode": "MSK144"}, {"mode": "FT8"}, {"mode": "FT4"},
+                {"mode": "FT8", "period_modes": "FT8"},
+                {"mode": "MSK144", "msk144_alongside": False},
+                {"mode": "JT65"}):
+        assert ft8_window.saved_decode_selection(_Settings(**old)) == (("FT8", "FT4"), True), old
+        assert ft8_window.saved_modes(_Settings(**old)) == ("FT8", "FT4"), old
+    # Choices made in this version are kept.
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes="FT8")) == (("FT8",), False)
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes="FT4,MSK144")) \
+        == (("FT4",), True)
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes="MSK144")) == ((), True)
+    assert ft8_window.saved_modes(_Settings(decode_modes="MSK144")) == ("MSK144",)
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes=["FT4", "FT8"])) \
+        == (("FT8", "FT4"), False)
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes="")) == (("FT8", "FT4"), True)
+    assert ft8_window.saved_decode_selection(_Settings(decode_modes="junk")) \
+        == (("FT8", "FT4"), True)
 
 
-def test_mode_menu_ft8_ft4_independent_msk144_exclusive(qapp, monkeypatch):
+def test_mode_menu_ft8_ft4_msk144_independent(qapp, monkeypatch):
     from PyQt5 import QtWidgets
     import ws_skim.gui.visualizer as vis
     from ws_skim.gui import ft8_window
@@ -192,6 +201,7 @@ def test_mode_menu_ft8_ft4_independent_msk144_exclusive(qapp, monkeypatch):
     class Eng(QtWidgets.QMainWindow):
         mode = "MSK144"
         period_modes = ()
+        calling_freq_mhz = 50.313
         _ft8_result = None
 
         def set_mode(self, m):
@@ -212,22 +222,32 @@ def test_mode_menu_ft8_ft4_independent_msk144_exclusive(qapp, monkeypatch):
         bar.addMenu("&Diagnostics")
         ft8_window.setup_ft8(eng, bar, view)
         acts = eng._mode_actions
-        checked = lambda: tuple(m for m, a in acts.items() if a.isChecked())  # noqa: E731
-        # Migration: the old FT8 setting comes back as FT8 + FT4.
-        assert checked() == ("FT8", "FT4") and eng.period_modes == ("FT8", "FT4")
-        assert settings["period_modes"] == "FT8,FT4" and settings["mode"] == "FT8"
-        acts["FT8"].trigger()                      # FT8 off: FT4 alone
+        checked = lambda: tuple(m for m in ("FT8", "FT4", "MSK144")  # noqa: E731
+                                if acts[m].isChecked())
+        # Migration: the old FT8 setting starts as FT8 + FT4 + MSK144.
+        assert checked() == ("FT8", "FT4", "MSK144")
+        assert eng.period_modes == ("FT8", "FT4") and eng._msk144_alongside
+        assert settings["decode_modes"] == "FT8,FT4,MSK144"
+        acts["FT8"].trigger()                      # FT8 off: MSK144 stays on
+        assert checked() == ("FT4", "MSK144") and eng.period_modes == ("FT4",)
+        assert eng._msk144_alongside and settings["decode_modes"] == "FT4,MSK144"
+        acts["MSK144"].trigger()                   # MSK144 off: FT4 alone
         assert checked() == ("FT4",) and eng.period_modes == ("FT4",)
-        assert settings["period_modes"] == "FT4"
+        assert not eng._msk144_alongside
         acts["FT4"].trigger()                      # last one cannot go off
         assert checked() == ("FT4",) and eng.period_modes == ("FT4",)
-        acts["MSK144"].trigger()                   # MSK144 turns both off
+        acts["MSK144"].trigger()
+        assert checked() == ("FT4", "MSK144") and eng._msk144_alongside
+        acts["FT4"].trigger()                      # only MSK144: MSK144 on its own
         assert checked() == ("MSK144",) and eng.mode == "MSK144"
-        assert settings["mode"] == "MSK144"
+        assert settings["decode_modes"] == "MSK144" and settings["mode"] == "MSK144"
+        acts["MSK144"].trigger()                   # last one cannot go off
+        assert checked() == ("MSK144",) and eng.mode == "MSK144"
         acts["FT8"].trigger()
-        assert checked() == ("FT8",) and eng.period_modes == ("FT8",)
+        assert checked() == ("FT8", "MSK144") and eng.period_modes == ("FT8",)
+        assert eng._msk144_alongside
         acts["FT4"].trigger()
-        assert checked() == ("FT8", "FT4")
+        assert checked() == ("FT8", "FT4", "MSK144")
         assert ft8_window.saved_modes(settings) == ("FT8", "FT4")
         # Status bar reports a rate per mode.
         ft8_window._update_rate_label(eng)

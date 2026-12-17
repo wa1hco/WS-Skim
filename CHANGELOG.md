@@ -25,6 +25,22 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
   for twice.  The row tooltip now says "Click to work <call>."  Clicking with
   Ctrl, Shift, Alt or the right button still does nothing, and a click is
   still acted on when the table refreshes between the press and the release.
+- **FT8, FT4 and MSK144 are decoded together by default, and the Mode menu
+  has one check mark for each.**  Before, the Mode menu had a separate
+  "MSK144" entry that turned FT8 and FT4 off, and a separate "MSK144
+  alongside FT8/FT4" entry, so choosing FT8 while on MSK144 looked as if
+  MSK144 had been switched off.  Now the Mode menu lists **FT8**, **FT4**
+  and **MSK144**, all ticked when you first start this version.  Ticking or
+  unticking one never changes the others, and the last one ticked cannot be
+  unticked, so something is always decoded.  With FT8 or FT4 ticked and
+  MSK144 ticked, MSK144 is decoded beside them on 6 m and 2 m when the
+  receiver is 96 kHz wide.  With FT8 and FT4 both unticked, MSK144 runs on
+  its own on its calling frequency, which also works on a 48 kHz receiver.
+  On a band without MSK144 the MSK144 check mark is greyed out and your
+  choice is kept, so going from 6 m to 20 m and back to 6 m brings MSK144
+  back as you left it.  The averaged modes (Q65, JT65, JT4) stay below the
+  separator, off until you tick them.  The Roster's mode check boxes still
+  only choose what the Roster shows.
 
 ## v0.1.4-test.56 — 2026-12-14
 
