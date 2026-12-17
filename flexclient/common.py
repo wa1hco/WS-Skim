@@ -96,6 +96,7 @@ SMARTSDR_STATUS_MESSAGES = {
     0x50000003: "License check failed, cannot create slice receiver",
     0x50000005: "Incorrect number or type of parameters",
     0x50000016: "Malformed command (parse error, e.g., frequency field)",
+    0x50000029: "Client stream ID not found",
     0x5000002C: "Incorrect number of parameters",
     0x5000002D: "Bad field",
     0x50000063: "Operation not allowed (likely)",

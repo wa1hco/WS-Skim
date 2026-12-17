@@ -345,8 +345,19 @@ class OwnedPan:
     STEER_TOLERANCE_KHZ = 0.5
     #: Seconds between checks of the centre (each check re-sends ``sub pan all``).
     CHECK_INTERVAL_S = 10.0
+    #: Consecutive health checks that must find our pan absent before we
+    #: trigger a Flex reconnect (avoids reacting to a transient status gap).
+    GONE_CONFIRM_CHECKS = 2
+    #: Seconds before the confirmation check once our pan is first seen gone.
+    GONE_RECHECK_INTERVAL_S = 5.0
     #: Fewest seconds between two re-steers.
     RESTEER_MIN_S = 5.0
+    #: Operator-facing error when the radio already has its maximum pans open
+    #: (e.g. an M-model with 2 pans) and immediately closes the new one.
+    MAX_PANS_MESSAGE = (
+        "The Flex already has its maximum panadapters open — close the extra "
+        "panadapter on the radio so WS Skim can open its own"
+    )
 
     def __init__(self, send: Callable[..., str], state: RadioState, *,
                  client_ip: str, udp_port: int, store_path: Optional[str] = None,
@@ -400,6 +411,7 @@ class OwnedPan:
         self.agc_level_set: Optional[int] = None
         self._last_check = 0.0
         self._last_resteer = -1e9
+        self._gone_checks = 0
         self._lock = threading.RLock()
         state.on_slice_settings = self._slice_settings_changed
 
@@ -498,7 +510,7 @@ class OwnedPan:
         rec = self._load()
         if not rec:
             return False
-        if self.radio_key and rec.get("radio") and not self.record_is_ours(rec):
+        if self.radio_key and (rec.get("serial") or rec.get("radio")) and not self.record_is_ours(rec):
             log.info("Owned-pan record is for another radio (%s, this one is %s); leaving it",
                      rec.get("serial") or rec.get("radio"), self.radio_key)
             return False
@@ -510,8 +522,23 @@ class OwnedPan:
             s = dict(self.state.slices.get(sl, {})) if sl is not None else {}
             stream = _hex(rec.get("stream"))
             st = dict(self.state.streams.get(stream, {})) if stream else {}
+            pan_count = len(self.state.pans)
+        dax_now = p.get("daxiq_channel")
+        exact_dax = ch is not None and str(dax_now) == str(ch)
+        # After a radio reboot, persistence can restore our exact pan and
+        # muted non-TX slice with daxiq_channel cleared to "0".  Still require
+        # our recorded pan ID, our slice on that pan, and at least one other
+        # pan on the radio so we never touch an operator's pan.
+        reboot_restored = (
+            dax_now in (None, "", "0")
+            and sl is not None
+            and s.get("pan") == pan
+            and pan_count > 1
+            and s.get("audio_mute") == "1"
+            and s.get("tx") != "1"
+        )
         matched = bool(pan and p
-                       and ch is not None and str(p.get("daxiq_channel")) == str(ch)
+                       and (exact_dax or reboot_restored)
                        and (sl is None or s.get("pan") == pan))
         if not matched:
             log.info("Owned-pan record does not match the radio any more; forgetting it")
@@ -535,6 +562,7 @@ class OwnedPan:
         """Create our pan (and its slice), mute the slice, steer the centre."""
         with self._lock:
             self.require_snapshot()
+            pans_before = self.state.pan_ids()
             slices_before = self.state.slice_ids()
             with self.state.lock:
                 dax_before = {p: str(v.get("daxiq_channel") or "0") for p, v in self.state.pans.items()}
@@ -581,6 +609,15 @@ class OwnedPan:
                                     "(it was the only slice); WS Skim never changes that",
                                     slice_id)
             else:
+                if pan not in self.state.pan_ids():
+                    self.pan_id = None
+                    self.waterfall_id = None
+                    self._forget()
+                    if len(pans_before) >= 2:
+                        raise OwnedPanError(self.MAX_PANS_MESSAGE)
+                    raise OwnedPanError(
+                        "The radio closed WS Skim's panadapter right after creating it"
+                    )
                 log.warning("No slice came with panadapter 0x%08X; its centre may not steer", pan)
             self._check_displaced_dax(pan, dax_before)
             if rxant:
@@ -963,19 +1000,36 @@ class OwnedPan:
         return got
 
     def check(self, force: bool = False) -> None:
-        """Periodic: re-steer if someone else moved our pan's centre."""
+        """Periodic: re-steer if someone else moved our pan's centre, and
+        confirm if our panadapter disappeared from the radio."""
         with self._lock:
             if not self.pan_id or self.target_center_mhz is None:
                 return
             now = self._clock()
-            if not force and now - self._last_check < self.CHECK_INTERVAL_S:
+            interval = (self.GONE_RECHECK_INTERVAL_S
+                        if self._gone_checks > 0 else self.CHECK_INTERVAL_S)
+            if not force and now - self._last_check < interval:
                 return
             self._last_check = now
             if self.pan_id not in self.state.pan_ids():
-                # Gone from the radio (removed in SmartSDR?).  Never recreate
-                # silently; the source restart path handles it.
-                log.warning("WS Skim's panadapter 0x%08X is gone from the radio", self.pan_id)
-                return
+                # Confirm against the radio's live pan list before counting it gone.
+                self.refresh()
+                if self.pan_id not in self.state.pan_ids():
+                    self._gone_checks += 1
+                    if self._gone_checks < self.GONE_CONFIRM_CHECKS:
+                        log.warning(
+                            "WS Skim's panadapter 0x%08X is gone from the radio "
+                            "(check %d/%d); checking again before reconnecting",
+                            self.pan_id, self._gone_checks, self.GONE_CONFIRM_CHECKS,
+                        )
+                    else:
+                        log.warning(
+                            "WS Skim's panadapter 0x%08X is confirmed gone from the radio; "
+                            "rebuilding the Flex connection",
+                            self.pan_id,
+                        )
+                    return
+            self._gone_checks = 0
             got = self.verify_center()
             if got is None:
                 return
@@ -992,6 +1046,11 @@ class OwnedPan:
     def gone(self) -> bool:
         return bool(self.pan_id) and self.state.lines_seen > 0 and self.pan_id not in self.state.pan_ids()
 
+    @property
+    def confirmed_gone(self) -> bool:
+        """True once consecutive health checks confirmed our pan is gone."""
+        return bool(self.pan_id) and self._gone_checks >= self.GONE_CONFIRM_CHECKS
+
     def start_stream(self, rate: int) -> int:
         """Bind a free DAX IQ channel to our pan and create the stream."""
         with self._lock:
@@ -1000,7 +1059,22 @@ class OwnedPan:
             ch = pick_dax_channel(self.state.used_dax_channels())
             if ch is None:
                 raise OwnedPanError("All DAX IQ channels are in use")
-            self._send(f"dax iq set {ch} pan=0x{self.pan_id:08X}", retry=True)
+            try:
+                self._send(f"dax iq set {ch} pan=0x{self.pan_id:08X}", retry=True)
+            except RuntimeError as exc:
+                msg = str(exc)
+                if "0x50000029" in msg or "client stream id not found" in msg.lower():
+                    pan = self.pan_id
+                    other_pans = self.state.pan_ids() - {pan}
+                    self.pan_id = None
+                    self.slice_id = None
+                    self._forget()
+                    if len(other_pans) >= 2:
+                        raise OwnedPanError(self.MAX_PANS_MESSAGE) from exc
+                    raise OwnedPanError(
+                        "The radio closed WS Skim's panadapter before its IQ stream could start"
+                    ) from exc
+                raise
             self.dax_channel = ch
             self._save()
             resp = self._send(f"stream create daxiq={ch} ip={self.client_ip} port={self.udp_port}")
@@ -1054,13 +1128,17 @@ class OwnedPan:
                     log.debug("stream remove: %s", exc)
                 self.stream_id = None
             if self.pan_id:
-                try:
-                    self._send(f"display pan r 0x{self.pan_id:08X}", timeout=2.0)
-                    log.info("Removed panadapter 0x%08X", self.pan_id)
-                except RuntimeError as exc:
-                    ok = False
-                    log.warning("Could not remove panadapter 0x%08X: %s "
-                                "(it will be removed next start)", self.pan_id, exc)
+                if self.gone:
+                    log.info("Panadapter 0x%08X is already gone from the radio; "
+                             "clearing local record", self.pan_id)
+                else:
+                    try:
+                        self._send(f"display pan r 0x{self.pan_id:08X}", timeout=2.0)
+                        log.info("Removed panadapter 0x%08X", self.pan_id)
+                    except RuntimeError as exc:
+                        ok = False
+                        log.warning("Could not remove panadapter 0x%08X: %s "
+                                    "(it will be removed next start)", self.pan_id, exc)
             if ok:
                 self.pan_id = None
                 self.slice_id = None

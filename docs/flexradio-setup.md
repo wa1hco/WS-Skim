@@ -199,9 +199,16 @@ about 7 to 9 dB weaker than WS Skim did.
 You do not need to restart WS Skim or WSJT-X for WS Skim after the radio
 crashes, is switched off and on, or comes back on a new network address.
 
-- WS Skim keeps trying to reconnect. The log says why each try failed
-  (no radio yet, no SmartSDR or front-panel client yet, no panadapters
-  yet), and when it is connected again.
+- WS Skim keeps trying to reconnect, both when the radio closes its
+  connection and when WS Skim's own panadapter disappears while the radio
+  stays connected (for example if the front panel restarts during a
+  transmission). The log says why each try failed (no radio yet, no
+  SmartSDR or front-panel client yet, no panadapters yet), and when it is
+  connected again.
+- If the radio already has its maximum panadapters open after a restart
+  (for example two panadapters on an M-model) and closes WS Skim's new
+  panadapter right away, the Flex window tells you to close the extra
+  panadapter on the radio so WS Skim can open its own.
 - It waits for SmartSDR or the radio's front panel to be back before it
   makes its panadapter, so its slice belongs to the same station as your
   slices and the radio's CAT and DAX audio helpers can find it.

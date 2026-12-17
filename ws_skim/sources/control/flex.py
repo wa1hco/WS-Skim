@@ -71,12 +71,25 @@ def _connect_radio_client(self):
 #: quick, later ones back off so a radio that is off does not fill the log.
 RECONNECT_DELAYS_S = (1.0, 2.0, 5.0, 10.0, 30.0)
 
+#: Seconds to wait before reconnecting after WS Skim's own panadapter vanishes
+#: while the TCP connection stays up.  Backs off if it keeps disappearing
+#: within ``PAN_GONE_BACKOFF_WINDOW_S`` so WS Skim never hammers the radio.
+PAN_GONE_DELAYS_S = (2.0, 5.0, 15.0, 30.0, 60.0)
+PAN_GONE_BACKOFF_WINDOW_S = 120.0
+
 
 def reconnect_delay_s(failures: int) -> float:
     """Wait before the next attempt after ``failures`` failed ones in a row."""
     if failures <= 0:
         return 0.0
     return RECONNECT_DELAYS_S[min(failures, len(RECONNECT_DELAYS_S)) - 1]
+
+
+def pan_gone_delay_s(count: int) -> float:
+    """Wait before reconnecting after ``count`` pan-gone events in a row."""
+    if count <= 0:
+        return 0.0
+    return PAN_GONE_DELAYS_S[min(count, len(PAN_GONE_DELAYS_S)) - 1]
 
 
 def _start_radio_source(self) -> bool:
@@ -108,7 +121,7 @@ def _start_radio_source(self) -> bool:
         self._flex_failures = failures
         delay = reconnect_delay_s(failures)
         self._flex_retry_at = time.monotonic() + delay
-        self._flex_last_error = str(exc)[:80]
+        self._flex_last_error = str(exc)[:180]
         reason = str(exc)
         # Every new reason is logged (after a radio restart the reason moves
         # from "no radio" to "no GUI client" to "no panadapters"); a repeated
@@ -130,19 +143,40 @@ def _start_radio_source(self) -> bool:
 
 def _check_radio_connection(self) -> bool:
     """False (and the source stopped, ready to reconnect) when the radio has
-    closed WS Skim's connection.  Call from the radio thread."""
+    closed WS Skim's connection, or when WS Skim's own panadapter has
+    disappeared from the radio while TCP stayed up.  Call from the radio thread."""
     rc = self.radio_client
     if rc is None or not self._radio_started:
         return True
-    if not getattr(rc, 'connection_lost', False):
-        return True
-    logger.warning("The radio closed WS Skim's connection; reconnecting")
-    self._flex_lost_at = time.monotonic()     # wsjtx/cat_watch.py checks WSJT-X's CAT after this
-    self._flex_last_error = 'connection closed by the radio; reconnecting'
-    _stop_radio_source(self)
-    self._flex_failures = 0
-    self._flex_retry_at = 0.0              # first attempt straight away
-    return False
+    if getattr(rc, 'connection_lost', False):
+        logger.warning("The radio closed WS Skim's connection; reconnecting")
+        self._flex_lost_at = time.monotonic()     # wsjtx/cat_watch.py checks WSJT-X's CAT after this
+        self._flex_last_error = 'connection closed by the radio; reconnecting'
+        _stop_radio_source(self)
+        self._flex_failures = 0
+        self._flex_retry_at = 0.0              # first attempt straight away
+        return False
+    if getattr(rc, 'pan_gone', False):
+        now = time.monotonic()
+        prev = getattr(self, '_flex_pan_gone_at', None)
+        if prev is not None and now - prev <= PAN_GONE_BACKOFF_WINDOW_S:
+            count = int(getattr(self, '_flex_pan_gone_count', 0)) + 1
+        else:
+            count = 1
+        self._flex_pan_gone_count = count
+        self._flex_pan_gone_at = now
+        delay = pan_gone_delay_s(count)
+        logger.warning(
+            "WS Skim's panadapter disappeared on the radio; reconnecting in %.0f s",
+            delay,
+        )
+        self._flex_lost_at = now               # wsjtx/cat_watch.py checks WSJT-X's CAT after this
+        self._flex_last_error = "panadapter disappeared on the radio; reconnecting"
+        _stop_radio_source(self)
+        self._flex_failures = 0
+        self._flex_retry_at = now + delay
+        return False
+    return True
 
 
 def _stop_radio_source(self):

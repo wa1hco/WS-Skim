@@ -17,6 +17,26 @@ Test.50, test.51, test.18 and test.20 were added from their release notes.
 
 ### Fixed
 
+- **WS Skim now recovers by itself when its Flex panadapter disappears
+  while the radio stays connected.**  When the radio's front panel crashed
+  or restarted without closing the network connection, WS Skim used to log
+  that its panadapter was gone every ten seconds and stop decoding until
+  restarted by hand.  Now:
+  - Once two health checks in a row confirm WS Skim's panadapter is gone
+    from the radio, WS Skim rebuilds its Flex connection automatically,
+    waiting for SmartSDR or the radio's front panel and an operator
+    panadapter to be back before making its own panadapter again.
+  - Repeated panadapter losses back off instead of retrying tightly,
+    the saved receive level is restored once audio returns, and WSJT-X for
+    WS Skim is restarted automatically once its CAT port answers again.
+  - If a Flex reboot leaves WS Skim's previous panadapter and muted slice
+    on the radio with its DAX IQ channel cleared, WS Skim cleans up its
+    own leftover panadapter before making a fresh one.
+  - If the radio already has its maximum panadapters open (for example two
+    panadapters on an M-model) and immediately closes the new one, the
+    Flex window now explains in plain words to close the extra panadapter
+    on the radio instead of showing a raw hex error code.
+
 - **WS Skim and WSJT-X for WS Skim come back by themselves after the Flex
   restarts.**  On Dec 17, 2026 the radio crashed and came back on a new
   network address.  WS Skim reconnected, but WSJT-X for WS Skim stayed stuck

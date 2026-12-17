@@ -207,7 +207,8 @@ class CatWatch:
             return ""
         flex_up = (bool(getattr(app, "_radio_started", False))
                    and getattr(rc, "owned", None) is not None
-                   and not getattr(rc, "connection_lost", False))
+                   and not getattr(rc, "connection_lost", False)
+                   and not getattr(rc, "pan_gone", False))
         return self.step(sess, getattr(app, "_skim_link", None),
                          flex_lost_at=getattr(app, "_flex_lost_at", None), flex_up=flex_up)
 

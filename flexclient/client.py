@@ -285,6 +285,13 @@ class FlexDAXIQ:
         tcp = self._tcp
         return bool(tcp is not None and getattr(tcp, "connection_lost", False))
 
+    @property
+    def pan_gone(self) -> bool:
+        """WS Skim's own panadapter is confirmed gone from the radio while
+        the TCP connection is still up (e.g. front-panel crash/restart)."""
+        owned = self.owned
+        return bool(self.own_pan and owned is not None and owned.confirmed_gone)
+
     def _reset_for_start(self) -> None:
         """Forget a previous run's per-connection state so start() can be
         called again after stop() (reconnect, receiver switch): the owned-pan
@@ -607,8 +614,16 @@ class FlexDAXIQ:
                     self._dax_setup.pan_frequency_mhz = owned.reported_center_mhz
                 if owned.rate:
                     self._dax_setup.pan_bandwidth_hz = float(owned.rate)
-                self.owned_error = ("WS Skim's panadapter was removed on the radio"
-                                    if owned.gone else None)
+                if owned.confirmed_gone:
+                    self.owned_error = (
+                        "WS Skim's panadapter disappeared on the radio; reconnecting"
+                    )
+                elif owned.gone:
+                    self.owned_error = (
+                        "WS Skim's panadapter disappeared on the radio; checking"
+                    )
+                else:
+                    self.owned_error = None
             except Exception as e:      # keep the worker alive
                 log.warning(f"owned pan worker: {e}")
 

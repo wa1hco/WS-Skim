@@ -164,7 +164,9 @@ def setup_flex_window(self, view_action):
     _skim_timer.start()
     self._skim_wsjtx_timer = _skim_timer
 
-    radio_form.addRow("Status:",   _sl("_flex_status_val", "Idle", "#c76000"))
+    _flex_status_lbl = _sl("_flex_status_val", "Idle", "#c76000")
+    _flex_status_lbl.setWordWrap(True)
+    radio_form.addRow("Status:",   _flex_status_lbl)
     radio_form.addRow("Model:",    _sl("_flex_model_val"))
     radio_form.addRow("Serial:",   _sl("_flex_serial_val"))
     radio_form.addRow("Firmware:", _sl("_flex_firmware_val"))

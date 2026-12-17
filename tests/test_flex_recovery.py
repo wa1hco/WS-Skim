@@ -14,9 +14,12 @@ import pytest
 
 from flexclient import agc_cal
 from flexclient.client import FlexDAXIQ
+from flexclient.common import SMARTSDR_STATUS_MESSAGES, _format_status_detail
 from flexclient.models import FlexRadio
-from flexclient.owned_pan import OwnedPan, RadioState, same_handle
+from flexclient.owned_pan import OwnedPan, OwnedPanError, RadioState, same_handle
 from flexclient.radio_identity import identity, is_ip_key, parse_serial
+from tests.test_flex_owned_pan import FakeRadio, OP_PAN, OP_SLICE
+from ws_skim.sources.control import flex as ctl
 from ws_skim.wsjtx import cat_watch
 from ws_skim.wsjtx.skim_session import SkimSession
 
@@ -610,3 +613,279 @@ def test_step_app_ignores_skim_without_own_panadapter():
     w, clk = _watch([True])
     app = SimpleNamespace(radio_client=SimpleNamespace(own_pan=False), _skim_session=FakeSession())
     assert w.step_app(app) == ""
+
+
+# ── panadapter disappears while TCP stays up + max-panadapter handling ───────
+
+def test_status_0x50000029_is_mapped():
+    assert 0x50000029 in SMARTSDR_STATUS_MESSAGES
+    assert "Client stream ID not found" in _format_status_detail(0x50000029)
+
+
+def test_pan_gone_is_confirmed_across_two_checks_and_resets_if_back(caplog):
+    clock = [0.0]
+    radio = FakeRadio()
+    o = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 sleep=lambda _: None, clock=lambda: clock[0], settle_s=0.0)
+    pan = o.create(50.313)
+    assert not o.gone and not o.confirmed_gone
+
+    # Front panel crashes: our pan disappears while TCP stays open.
+    radio.pans.pop(pan)
+    radio.slices.pop(o.slice_id, None)
+    radio.state.feed(f"S0|display pan 0x{pan:08X} removed")
+    assert o.gone and not o.confirmed_gone
+
+    with caplog.at_level(logging.WARNING, logger="flexclient.owned_pan"):
+        clock[0] += o.CHECK_INTERVAL_S + 1
+        o.check()
+        assert not o.confirmed_gone          # 1/2: not confirmed yet
+
+        clock[0] += o.GONE_RECHECK_INTERVAL_S + 1
+        o.check()
+        assert o.confirmed_gone              # 2/2: confirmed gone -> reconnect
+
+    # Teardown skips display pan r when the pan is already gone from the radio.
+    before_cmds = list(radio.cmds)
+    o.teardown()
+    assert not any(c.startswith("display pan r") for c in radio.cmds[len(before_cmds):])
+    assert o.pan_id is None
+
+
+def test_pan_gone_check_resets_if_pan_reappears_before_second_check():
+    clock = [0.0]
+    radio = FakeRadio()
+    o = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 sleep=lambda _: None, clock=lambda: clock[0], settle_s=0.0)
+    pan = o.create(50.313)
+    saved_pan = radio.pans.pop(pan)
+    radio.state.feed(f"S0|display pan 0x{pan:08X} removed")
+
+    clock[0] += o.CHECK_INTERVAL_S + 1
+    o.check()
+    assert not o.confirmed_gone and o._gone_checks == 1
+
+    # Pan reappears before the confirmation check.
+    radio.pans[pan] = saved_pan
+    radio.dump()
+    clock[0] += o.GONE_RECHECK_INTERVAL_S + 1
+    o.check()
+    assert not o.confirmed_gone and o._gone_checks == 0
+
+
+def test_remove_leftover_cleans_up_reboot_restored_pan_with_cleared_dax(tmp_path):
+    radio = FakeRadio()
+    store = tmp_path / "owned.json"
+    o = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 store_path=str(store), radio_key="1234-5678",
+                 radio_aliases=("192.168.1.83",),
+                 sleep=lambda _: None, settle_s=0.0)
+    pan = o.create(50.313)
+    o.start_stream(96000)
+
+    # Simulate radio reboot with persistence: stream gone, daxiq_channel cleared
+    # to 0, but exact pan + muted non-TX slice remain alongside operator's pan.
+    radio.streams.clear()
+    radio.pans[pan]["daxiq_channel"] = 0
+    radio.state = RadioState()
+    radio.dump()
+
+    o2 = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                  store_path=str(store), radio_key="1234-5678",
+                  radio_aliases=("192.168.1.60",),
+                  sleep=lambda _: None, settle_s=0.0)
+    assert o2.remove_leftover() is True
+    assert set(radio.pans) == {OP_PAN}
+    assert OP_SLICE in radio.slices
+    assert not store.exists()
+
+
+def test_remove_leftover_never_removes_only_pan_or_unmuted_slice_on_reboot(tmp_path):
+    radio = FakeRadio()
+    store = tmp_path / "owned.json"
+    o = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 store_path=str(store), radio_key="1234-5678",
+                 sleep=lambda _: None, settle_s=0.0)
+    pan = o.create(50.313)
+    o.start_stream(96000)
+    # If the slice is unmuted (e.g. operator is using it), do NOT remove.
+    radio.streams.clear()
+    radio.pans[pan]["daxiq_channel"] = 0
+    radio.slices[o.slice_id]["audio_mute"] = 0
+    radio.state = RadioState()
+    radio.dump()
+
+    o2 = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                  store_path=str(store), radio_key="1234-5678",
+                  sleep=lambda _: None, settle_s=0.0)
+    assert o2.remove_leftover() is False
+    assert pan in radio.pans
+
+
+def test_create_reports_plain_english_when_max_panadapters_open(tmp_path):
+    radio = FakeRadio()
+    # Two pans already exist on the radio (e.g. M-model at its 2-pan limit).
+    second_pan = 0x40000001
+    radio.pans[second_pan] = {"center": 50.313, "daxiq_channel": 0, "rxant": "ANT1"}
+    radio.slices[1] = {"pan": second_pan, "freq": 50.313, "tx": 0, "audio_mute": 0, "dax": 0}
+    radio.dump()
+
+    def reject_third_pan(cmd, timeout=5.0):
+        if cmd.startswith("display pan c "):
+            # Radio returns a 3rd pan id, then SmartSDR-M closes it immediately
+            # (no slice, pan not in state.pans).
+            return "0x40000002,0x42000002"
+        return radio.send(cmd, timeout=timeout)
+
+    store = tmp_path / "owned.json"
+    o = OwnedPan(reject_third_pan, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 store_path=str(store), radio_key="1234-5678",
+                 sleep=lambda _: None, settle_s=0.0)
+    with pytest.raises(OwnedPanError, match="maximum panadapters open"):
+        o.create(50.313)
+    # Neither existing pan was touched, and no stale record remains.
+    assert set(radio.pans) == {OP_PAN, second_pan}
+    assert not any(c.startswith("display pan r") for c in radio.cmds)
+    assert o.pan_id is None and not store.exists()
+
+
+def test_start_stream_0x50000029_reports_plain_english_when_max_pans_open(tmp_path):
+    radio = FakeRadio()
+    second_pan = 0x40000005
+    radio.pans[second_pan] = {"center": 50.313, "daxiq_channel": 0, "rxant": "ANT1"}
+    radio.slices[5] = {"pan": second_pan, "freq": 50.313, "tx": 0, "audio_mute": 0, "dax": 0}
+    radio.dump()
+
+    o = OwnedPan(radio.send, radio.state, client_ip="127.0.0.1", udp_port=50000,
+                 store_path=str(tmp_path / "owned.json"), radio_key="1234-5678",
+                 sleep=lambda _: None, settle_s=0.0)
+    pan = o.create(50.313)
+    # Radio closes our pan just before dax iq set.
+    radio.pans.pop(pan)
+    radio.state.feed(f"S0|display pan 0x{pan:08X} removed")
+
+    def fail_dax(cmd, timeout=5.0):
+        if cmd.startswith("dax iq set "):
+            raise RuntimeError(
+                f"Radio rejected {cmd!r}: 0x50000029 (Client stream ID not found)"
+            )
+        return radio.send(cmd, timeout=timeout)
+
+    o._send_raw = fail_dax
+    with pytest.raises(OwnedPanError, match="maximum panadapters open"):
+        o.start_stream(96000)
+    assert o.pan_id is None
+    assert set(radio.pans) == {OP_PAN, second_pan}
+
+
+def test_pan_gone_triggers_reconnect_backoff_and_cat_watch(monkeypatch):
+    clk = Clock()
+    clk.t = 100.0
+    monkeypatch.setattr(ctl.time, "monotonic", clk)
+    monkeypatch.setattr(ctl, "_set_dual_pol", lambda self, on: None)
+    monkeypatch.setattr(ctl, "_clear_decode_panel_on_source_start", lambda self: None)
+    monkeypatch.setattr(ctl, "_reconcile_flex_pan_now", lambda self: None)
+
+    stops = []
+    client = SimpleNamespace(
+        connection_lost=False,
+        pan_gone=True,
+        own_pan=True,
+        owned=SimpleNamespace(confirmed_gone=True),
+        stop=lambda: stops.append(clk.t),
+        start=lambda: None,
+    )
+    app = SimpleNamespace(radio_client=client, _radio_started=True, _flex_last_error="")
+
+    # First pan-gone event: stops source, records _flex_lost_at, backs off 2 s.
+    assert ctl._check_radio_connection(app) is False
+    assert app._radio_started is False
+    assert len(stops) == 1
+    assert app._flex_lost_at == 100.0
+    assert app._flex_pan_gone_count == 1
+    assert app._flex_retry_at == 100.0 + ctl.PAN_GONE_DELAYS_S[0]
+    assert "panadapter disappeared" in app._flex_last_error
+
+    # Still backing off -> _start_radio_source does not hammer the radio.
+    assert ctl._start_radio_source(app) is False
+    clk.t = app._flex_retry_at + 0.1
+    assert ctl._start_radio_source(app) is True
+
+    # Second pan-gone within the backoff window -> longer delay (5 s).
+    assert ctl._check_radio_connection(app) is False
+    assert app._flex_pan_gone_count == 2
+    assert app._flex_retry_at == pytest.approx(clk.t + ctl.PAN_GONE_DELAYS_S[1])
+
+    # After a quiet period (> PAN_GONE_BACKOFF_WINDOW_S), backoff resets to 1.
+    clk.t += ctl.PAN_GONE_BACKOFF_WINDOW_S + 10.0
+    assert ctl._start_radio_source(app) is True
+    assert ctl._check_radio_connection(app) is False
+    assert app._flex_pan_gone_count == 1
+
+
+def test_pan_gone_waits_for_front_panel_then_recovers_agc_and_wsjtx(monkeypatch):
+    clk = Clock()
+    clk.t = 200.0
+    monkeypatch.setattr(ctl.time, "monotonic", clk)
+    monkeypatch.setattr(ctl, "_set_dual_pol", lambda self, on: None)
+    monkeypatch.setattr(ctl, "_clear_decode_panel_on_source_start", lambda self: None)
+    monkeypatch.setattr(ctl, "_reconcile_flex_pan_now", lambda self: None)
+
+    front_panel_back = [False]
+    recal_calls = []
+
+    class StubClient:
+        own_pan = True
+        connection_lost = False
+
+        def __init__(self):
+            self.pan_gone = True
+            self.owned = SimpleNamespace(confirmed_gone=True)
+
+        def stop(self):
+            self.owned = None
+            self.pan_gone = False
+
+        def start(self):
+            if not front_panel_back[0]:
+                raise RuntimeError(
+                    "No SmartSDR or radio front-panel client is on the radio yet; "
+                    "WS Skim makes its panadapter once one is there"
+                )
+            self.owned = SimpleNamespace(confirmed_gone=False)
+            self.pan_gone = False
+            recal_calls.append(clk.t)
+
+    rc = StubClient()
+    app = SimpleNamespace(radio_client=rc, _radio_started=True, _flex_last_error="")
+    watch = cat_watch.CatWatch(probe=lambda _p: front_panel_back[0], port_finder=lambda: 4533, clock=clk)
+    sess = FakeSession(started_at=10.0)
+    link = FakeLink()
+    app._skim_session = sess
+    app._skim_link = link
+
+    # 1. Pan disappears while TCP stays up -> cat_watch treats flex as down,
+    #    _check_radio_connection stops source and arms _flex_lost_at.
+    assert watch.step_app(app) == ""
+    assert ctl._check_radio_connection(app) is False
+    assert app._flex_lost_at == 200.0
+
+    # 2. Front panel is still crashed -> reconnect waits and backs off without
+    #    creating an unbound pan.
+    clk.t = app._flex_retry_at + 0.1
+    assert ctl._start_radio_source(app) is False
+    assert rc.owned is None
+    assert "No SmartSDR or radio front-panel client" in app._flex_last_error
+    assert watch.step_app(app) == ""
+    assert link.closed == 0
+
+    # 3. Front panel and operator pan return -> reconnect succeeds, receive
+    #    level calibration runs, and cat_watch restarts WSJT-X for WS Skim.
+    front_panel_back[0] = True
+    clk.t = app._flex_retry_at + 0.1
+    assert ctl._start_radio_source(app) is True
+    assert rc.owned is not None and len(recal_calls) == 1
+    assert watch.step_app(app) == "waiting for the radio"
+    clk.t += watch.FLEX_SETTLE_S + 1.0
+    assert watch.step_app(app) == "closing"
+    assert link.closed == 1
