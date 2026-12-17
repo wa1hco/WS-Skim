@@ -6,7 +6,7 @@
 # (at your option) any later version.
 """Glue between the roster, the transceiver and the operator's WSJT-X.
 
-Double-click a station in the roster → :func:`request`:
+Click a station in the roster → :func:`request`:
 
 * On the normal path, WS Skim retunes the existing transceiver through
   the hamlib NET rigctl server that WSJT-X already uses (frequency, and
@@ -452,23 +452,23 @@ def _result(call: str, ok: bool, message: str, **extra) -> dict:
 
 
 def request(app, body: dict) -> dict:
-    """Roster double-click.  Returns ``{"ok": bool, "message": str}``.
+    """Roster click.  Returns ``{"ok": bool, "message": str}``.
 
     Every call is logged on arrival, and every outcome (done, refused or
     failed) is logged once with its reason, so the log always says what a
-    double-click did.
+    click did.
     """
     call = str(body.get("call") or "").strip().upper() if isinstance(body, dict) else ""
     try:
         if not isinstance(body, dict):
             return _result(call, False, "That row has no call or frequency.")
-        log.info("Click-to-work %s: double-click received (%s, %s Hz)",
+        log.info("Click-to-work %s: click received (%s, %s Hz)",
                  call or "?", body.get("mode") or "?", body.get("freq_hz") or "?")
         return _request(app, body, call)
     except Exception:
         log.exception("Click-to-work %s failed", call or "?")
         return {"ok": False,
-                "message": ("WS Skim hit an unexpected problem with that double-click. "
+                "message": ("WS Skim hit an unexpected problem with that click. "
                             "Nothing was changed on the radio. The details are in WS Skim's log.")}
 
 

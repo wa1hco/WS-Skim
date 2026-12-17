@@ -1,4 +1,4 @@
-"""A double-click puts the call into WSJT-X's DX Call at once.
+"""A click puts the call into WSJT-X's DX Call at once.
 
 The Reply that selects the station goes out for the best decode WSJT-X has of it:
 a CQ / QRZ first, then a 73 / RR73, then any other message from it (a DX operator

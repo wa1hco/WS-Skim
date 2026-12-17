@@ -8,7 +8,7 @@
 
 WS Skim joins the multicast group that WSJT-X sends to and keeps the
 latest Status and recent Decodes from the instance whose id is
-``WSJT-X - Skim``.  Double-clicking a station in the roster calls
+``WSJT-X - Skim``.  Clicking a station in the roster calls
 :meth:`SkimLink.work`:
 
 1. the caller has already tuned WS Skim's slice to the station's dial
@@ -39,7 +39,7 @@ from .skim_wsjtx import APP_ID
 
 log = logging.getLogger("ws_skim.wsjtx.skim_link")
 
-#: How long a double-click keeps waiting for WSJT-X to decode the station.
+#: How long a click keeps waiting for WSJT-X to decode the station.
 PENDING_S = 150.0
 #: How recent a WSJT-X decode may be to answer right away.
 FRESH_S = 30.0
@@ -316,17 +316,17 @@ class SkimLink:
 
     # ── click-to-work ───────────────────────────────────────────────────
     def busy_reason(self) -> str:
-        """Why a double-click must not touch WSJT-X for WS Skim now, or ""."""
+        """Why a click must not touch WSJT-X for WS Skim now, or ""."""
         with self._lock:
             if not self.alive:
                 return ""
             st = self.status or {}
             if st.get("transmitting"):
                 return ("WSJT-X for WS Skim is transmitting. Wait until that transmission "
-                        "ends, then double-click again.")
+                        "ends, then click again.")
             if st.get("tx_enabled"):
                 return ("Enable Tx is on in WSJT-X for WS Skim. Turn it off before "
-                        "double-clicking a station.")
+                        "clicking a station.")
             return ""
 
     def work(self, call: str, mode: str | None = None, df_hz: int | None = None,

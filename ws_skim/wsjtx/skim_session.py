@@ -17,7 +17,7 @@ restores when contact mode".
   false), and WS Skim also answers the first message from a copy it started
   with Halt Tx (auto only).  Settings are not edited while it runs.
 * If it is closed or crashes, it is not started again by itself; the next
-  roster double-click starts it (with a note).
+  roster click starts it (with a note).
 * :meth:`SkimSession.show` brings the window back for a contact: WSJT-X's own
   "accepted UDP request restores window / brings to front" settings (set by
   Set up WSJT-X) act on the Configure / Reply WS Skim sends, and on X11 (or
@@ -155,12 +155,12 @@ class SkimSession:
                     self.note = ""
             elif not self.note:
                 self.note = ("WSJT-X for WS Skim was closed.  It starts again when you "
-                             "double-click a station.")
+                             "click a station.")
             return
         self.start(link)
 
     def for_contact(self, link=None, *, enabled: bool = True) -> str:
-        """Roster double-click.  Returns "" if it is running, "started" if
+        """Roster click.  Returns "" if it is running, "started" if
         WS Skim just started it, or a note why not."""
         if self.is_running(link):
             self.seen = True

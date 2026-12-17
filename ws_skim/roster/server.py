@@ -246,7 +246,7 @@ class RosterServer:
                         log.exception("Roster POST /api/work %s failed", call)
                         self._json({"ok": False,
                                     "message": "WS Skim hit an unexpected problem with that "
-                                               "double-click. The details are in WS Skim's log."}, 500)
+                                               "click. The details are in WS Skim's log."}, 500)
                         return
                     if not isinstance(res, dict):
                         res = {"ok": bool(res)}

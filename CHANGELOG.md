@@ -13,6 +13,19 @@ and the date is that tag's commit date.  An entry that was reworded later may si
 one release late.  The GitHub release page for each tag has its own short notes.
 Test.50, test.51, test.18 and test.20 were added from their release notes.
 
+## Unreleased
+
+### Changed
+
+- **One click on a roster station now works it, the same as WS Hub.**  Before,
+  the Roster needed a double-click, while WS Hub works a station on a single
+  click.  A single left click on a station in the Roster now asks WSJT-X to
+  work it.  If you double-click out of habit, the second click on the same
+  station within about six tenths of a second is ignored, so the station is not asked
+  for twice.  The row tooltip now says "Click to work <call>."  Clicking with
+  Ctrl, Shift, Alt or the right button still does nothing, and a click is
+  still acted on when the table refreshes between the press and the release.
+
 ## v0.1.4-test.56 — 2026-12-14
 
 ### Fixed

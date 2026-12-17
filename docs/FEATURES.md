@@ -240,7 +240,7 @@ restart and never opens a second window.
   "Choose log…". LoTW confirmations come from GridTracker's file when
   present. WS Skim only reads logs; it never writes them.
 
-Double-click a row to try to work that station; see
+Click a row to try to work that station; see
 [Work a station](#5-work-a-station).
 
 ---
@@ -249,7 +249,7 @@ Double-click a row to try to work that station; see
 
 ### 5.1 Same band, the normal way
 
-Double-click a station on your radio's band in the Roster. This works with
+Click a station on your radio's band in the Roster. This works with
 any radio your own WSJT-X already controls.
 
 - WS Skim retunes the radio through the hamlib server that WSJT-X already
@@ -272,7 +272,7 @@ any radio your own WSJT-X already controls.
 This path is **experimental** and needs
 [WS Skim's own panadapter and WSJT-X for WS Skim](#14-flexradio-follow-your-pan-or-let-ws-skim-make-its-own).
 
-- Double-click a roster station: WS Skim tunes its slice, fills DX Call,
+- Click a roster station: WS Skim tunes its slice, fills DX Call,
   and selects the station when that WSJT-X decodes it (a CQ is called as
   above; a station that only answers others is selected and Enable Tx is
   left to you). After each transmission,

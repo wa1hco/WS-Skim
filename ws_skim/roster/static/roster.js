@@ -420,12 +420,14 @@ function renderWork(s) {
 function rosWire() {
   if (_rosWired) return;
   _rosWired = true;
-  // Two presses of the left button on the same station within 600 ms count
-  // as a double-click.  The press is used, not the finished click: a click
-  // needs the press and the release on the same element, and a refresh of
-  // the table in between used to throw it away.  The station is remembered by
-  // its id, not by the row element, so a redraw cannot confuse it either.
-  let lastPress = {id: "", t: 0};
+  // One press of the left button on a station works it, like WS Hub.  The
+  // press is used, not the finished click: a click needs the press and the
+  // release on the same element, and a refresh of the table in between used
+  // to throw it away.  The station is remembered by its id, not by the row
+  // element, so a redraw cannot confuse it either.  A second press on the
+  // same station within 600 ms (a double-click out of habit) is ignored, so
+  // one station is not asked for twice.
+  let lastWork = {id: "", t: 0};
   $("ros-body").addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
     if (e.target.closest && e.target.closest("a, button, input, select, textarea, label")) return;
@@ -433,19 +435,12 @@ function rosWire() {
     if (!_workReady) return;
     const id = tr.dataset.row;
     const now = Date.now();
-    if (lastPress.id === id && now - lastPress.t < 600) {
-      lastPress = {id: "", t: 0};
+    if (lastWork.id === id && now - lastWork.t < 600) {
       e.preventDefault();          // no word-selection flash on the second press
-      rosWorkRow(id);
-    } else {
-      lastPress = {id, t: now};
-      const c = _rosRows.get(id);
-      if (c) {
-        _workNote = "Double-click to work " + c.call + ".";
-        _workNoteAt = Date.now();
-        renderWork(_state);
-      }
+      return;
     }
+    lastWork = {id, t: now};
+    rosWorkRow(id);
   });
   $("ros-head").addEventListener("click", (e) => {
     const th = e.target.closest("th"); if (!th) return;
@@ -547,8 +542,8 @@ function rosDraw() {
   if (oldFit) oldFit.remove();
   if (table) table.style.tableLayout = "auto";
   // Update the rows in place.  A row element that survives a refresh keeps
-  // the mouse press that started on it, so a double-click is never lost
-  // because the table was redrawn between the two halves of a click.
+  // the mouse press that started on it, so a click is never lost
+  // because the table was redrawn between the press and the release.
   const existing = new Map();
   for (const el of Array.from(body.children)) {
     if (el.dataset && el.dataset.row && !existing.has(el.dataset.row)) existing.set(el.dataset.row, el);
@@ -572,7 +567,7 @@ function rosDraw() {
     if (c.id) { tr.dataset.row = c.id; _rosRows.set(c.id, c); }
     else delete tr.dataset.row;
     let title = "";
-    if (workable) title = (c.need_reason ? c.need_reason + " " : "") + "Double-click to work " + c.call + ".";
+    if (workable) title = (c.need_reason ? c.need_reason + " " : "") + "Click to work " + c.call + ".";
     else if (c.need_reason) title = c.need_reason;
     if (tr.title !== title) tr.title = title;
     const html = vis.map(col => `<td class="${col.cls}">${col.cell(c)}</td>`).join("");

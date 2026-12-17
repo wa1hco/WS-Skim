@@ -740,7 +740,7 @@ def test_no_respawn_after_it_is_closed_until_next_double_click(tmp_path, monkeyp
     s.procs[0].rc = 0                                      # operator closed it / crash
     for _ in range(10):
         s.tick(ready=True, enabled=True, link=lk)
-    assert len(s.procs) == 1 and "starts again when you double-click" in s.note
+    assert len(s.procs) == 1 and "starts again when you click" in s.note
     assert "starts again" in click_to_work.state(app)["event"]
     res = click_to_work.request(app, {"call": "K1ABC", "mode": "FT8", "freq_hz": 24_916_000})
     assert res["ok"] and len(s.procs) == 2 and "Starting WSJT-X for WS Skim" in res["message"]

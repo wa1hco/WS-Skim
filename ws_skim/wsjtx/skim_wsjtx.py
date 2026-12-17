@@ -616,7 +616,7 @@ def summary(plan: SetupPlan, done: dict) -> str:
         "(\"Start WSJT-X for WS Skim with WS Skim\").  You can also start it from the "
         f"\"{LAUNCHER_NAME}\" launcher in your menu"
         + (" or on the desktop." if any("Desktop" in p for p in done.get("launchers", [])) else "."),
-        "Make its window small or minimise it; double-click a station in the WS Skim "
+        "Make its window small or minimise it; click a station in the WS Skim "
         "roster and it comes back to work the station.",
     ]
     return "\n".join(lines)

@@ -1,7 +1,7 @@
-"""Every roster double-click leaves a line in the log.
+"""Every roster click leaves a line in the log.
 
 The Flex own-pan path used to refuse (or fail) without writing anything, so
-a double-click that did nothing could not be diagnosed.  Fake sockets and a
+a click that did nothing could not be diagnosed.  Fake sockets and a
 fake radio client only.
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ def test_request_logs_arrival_and_success(monkeypatch, caplog):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is True
     lines = _lines(caplog)
-    assert any("KC8YOM: double-click received (FT8, 14076105 Hz)" in m for m in lines)
+    assert any("KC8YOM: click received (FT8, 14076105 Hz)" in m for m in lines)
     assert any("KC8YOM" in m and "slice → 14.074000 MHz" in m and "refused" not in m for m in lines)
     assert app.held == [14.074]
     # WSJT-X for WS Skim is told the audio offset (and nothing else) to listen at

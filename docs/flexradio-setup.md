@@ -15,7 +15,7 @@ WS Skim receives IQ from a FlexRadio 6000/8000-series radio over DAX IQ.
 
 ## Work a station from the roster (same band, the normal way)
 
-Double-click a roster station that is on the band your radio is on. WS Skim
+Click a roster station that is on the band your radio is on. WS Skim
 retunes your radio through the hamlib server your WSJT-X already uses, puts
 the station's call in that WSJT-X's DX Call, and, when that WSJT-X decodes
 the station's CQ, starts the call the way a double-click in WSJT-X would.
@@ -36,7 +36,7 @@ back (5 by default), and a **Return the radio now** button.
 - A click is refused while Enable Tx is on, while the radio is transmitting,
   when WSJT-X has not been heard, or for a station on another band. The
   reason stays on the roster's status line and is written to the log.
-- To start a contact, turn Enable Tx off, then double-click. WS Skim never
+- To start a contact, turn Enable Tx off, then click. WS Skim never
   turns Enable Tx on, never keys the radio and never sets transmit on a slice.
 
 ## WS Skim's own panadapter (experimental; FT8, FT4 and MSK144 at 96 kHz)
@@ -122,7 +122,7 @@ Then:
    remembers its own window size and place. (Untick **Start WSJT-X for
    WS Skim with WS Skim** in View → Flex Radio if you would rather start
    it yourself from its launcher.)
-3. In the roster, double-click a station (FT8 or FT4). WSJT-X for WS Skim
+3. In the roster, click a station (FT8 or FT4). WSJT-X for WS Skim
    comes back up on the screen, WS Skim tunes its slice to that station's
    frequency and, when WSJT-X for WS Skim decodes the station (usually
    the next period), tells it to call, just as if you had double-clicked
@@ -133,7 +133,7 @@ When WS Skim stops, or you untick **WS Skim makes its own panadapter**,
 WS Skim closes WSJT-X for WS Skim (it saves its settings as usual). Your
 other WSJT-X copies are never started or closed by WS Skim. If you close
 WSJT-X for WS Skim yourself (or it stops), WS Skim does not start it
-again straight away; it starts it the next time you double-click a
+again straight away; it starts it the next time you click a
 station, and the roster says so.
 
 Bringing the window back: Set up WSJT-X turns on WSJT-X's own settings

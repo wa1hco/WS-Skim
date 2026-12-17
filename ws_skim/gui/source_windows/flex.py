@@ -127,7 +127,7 @@ def setup_flex_window(self, view_action):
     self._skim_wsjtx_btn.setStyleSheet(f"QPushButton {{ font-family: {_FONT}; font-size: {_FSZ}; }}")
     self._skim_wsjtx_btn.setToolTip(
         "Makes a separate WSJT-X, \"WSJT-X for WS Skim\", that runs on WS Skim's own\n"
-        "slice, and a launcher for it.  Then double-click a station in the roster\n"
+        "slice, and a launcher for it.  Then click a station in the roster\n"
         "and that WSJT-X calls it.  Your other WSJT-X copies are not changed.\n"
         "Experimental. Needs the own-panadapter box above, plus nCAT and nDAX for WS Skim's slice.")
     self._skim_wsjtx_btn.clicked.connect(lambda: _on_set_up_wsjtx(self))
@@ -144,8 +144,8 @@ def setup_flex_window(self, view_action):
         "On: once WS Skim's own panadapter is up, WS Skim starts WSJT-X for WS Skim\n"
         "and leaves it running (with Enable Tx off) until WS Skim stops or the\n"
         "panadapter box is unticked, then closes it.  Make its window small or\n"
-        "minimise it; when you double-click a station in the roster it comes back.\n"
-        "If you close it, it starts again on your next double-click.\n"
+        "minimise it; when you click a station in the roster it comes back.\n"
+        "If you close it, it starts again on your next click.\n"
         "Your other WSJT-X copies are never started or closed.\n\n"
         "Off: start WSJT-X for WS Skim yourself from its launcher.")
 
