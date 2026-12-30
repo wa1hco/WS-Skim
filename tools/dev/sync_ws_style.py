@@ -4,10 +4,8 @@
 """Check or refresh WS Skim's shared look against a WS Hub checkout.
 
 Compares ``ws_skim/gui/ws_style.py`` (launcher colours, fonts and sizes) with
-the Hub launcher sources, and the roster's copy of ``wims.css`` with
-Hub's console stylesheet.  With ``--write``, the roster CSS is updated
-and the WS Skim appendix is kept.  Style constants are checked, not
-rewritten (they are a curated mapping).
+the Hub launcher sources.  Style constants are checked, not rewritten
+(they are a curated mapping).
 
 This is a developer tool.  Operators never need it.
 """
@@ -81,19 +79,6 @@ def discover_hub(explicit: Path | None, *, start: Path = ROOT) -> Path | None:
     return hubs[0] if hubs else None
 
 
-def _split_css(text: str) -> tuple[str, str]:
-    """Return (Hub prefix, Skim appendix including the mark)."""
-    mark = style.CSS_APPENDIX_MARK
-    idx = text.find(mark)
-    if idx < 0:
-        return text.rstrip() + "\n", ""
-    prefix = text[:idx].rstrip() + "\n"
-    appendix = text[idx:]
-    if not appendix.endswith("\n"):
-        appendix += "\n"
-    return prefix, appendix
-
-
 def check_launcher(hub: Path) -> list[str]:
     """Problems with colours, fonts or sizes vs the Hub launcher sources."""
     problems: list[str] = []
@@ -129,70 +114,6 @@ def check_launcher(hub: Path) -> list[str]:
     return problems
 
 
-def check_css(hub: Path, skim_css: Path) -> list[str]:
-    """Problems with the vendored console stylesheet."""
-    problems: list[str] = []
-    hub_css = hub / style.HUB_CONSOLE_CSS
-    if not hub_css.is_file():
-        return [f"missing {hub_css}"]
-    if not skim_css.is_file():
-        return [f"missing {skim_css}"]
-    hub_text = hub_css.read_text(encoding="utf-8")
-    skim_text = skim_css.read_text(encoding="utf-8")
-    skim_prefix, appendix = _split_css(skim_text)
-    if style.CSS_APPENDIX_MARK not in skim_text:
-        problems.append(
-            f"{skim_css.relative_to(ROOT)} has no {style.CSS_APPENDIX_MARK!r} mark"
-        )
-    elif not appendix.strip():
-        problems.append("roster CSS appendix is empty")
-    # Compare body of the Hub file to the Skim prefix.  Skim's copy may
-    # add a one-line note under the title comment; allow that by
-    # comparing from the first ":root" (or first non-comment rule).
-    if _css_body(hub_text) != _css_body(skim_prefix):
-        problems.append(
-            f"{skim_css.relative_to(ROOT)} is behind Hub {style.HUB_CONSOLE_CSS}"
-        )
-    return problems
-
-
-def _css_body(text: str) -> str:
-    """Stylesheet from the first ``:root`` onwards, normalised newlines."""
-    idx = text.find(":root")
-    body = text[idx:] if idx >= 0 else text
-    return body.replace("\r\n", "\n").rstrip() + "\n"
-
-
-def write_css(hub: Path, skim_css: Path) -> None:
-    """Copy Hub's wims.css and put the existing Skim appendix back."""
-    hub_text = (hub / style.HUB_CONSOLE_CSS).read_text(encoding="utf-8")
-    current = skim_css.read_text(encoding="utf-8") if skim_css.is_file() else ""
-    _prefix, appendix = _split_css(current)
-    if not appendix:
-        appendix = (
-            f"{style.CSS_APPENDIX_MARK}\n"
-            "/* Skim-only rules go here. */\n"
-        )
-    # Keep the short "Copied into WS Skim..." note if Hub's header
-    # does not already have it.
-    note = " * Copied into WS Skim from WS Hub for the roster page (light theme).\n"
-    if "Copied into WS Skim" not in hub_text:
-        # Insert after the opening " * WS Hub" line if present.
-        lines = hub_text.splitlines(keepends=True)
-        out: list[str] = []
-        inserted = False
-        for line in lines:
-            out.append(line)
-            if not inserted and line.startswith(" * WS Hub"):
-                out.append(note)
-                inserted = True
-        hub_text = "".join(out)
-    text = hub_text.rstrip() + "\n\n" + appendix.lstrip("\n")
-    if not text.endswith("\n"):
-        text += "\n"
-    skim_css.write_text(text, encoding="utf-8")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check or refresh WS Skim's shared look against a WS Hub checkout."
@@ -201,11 +122,6 @@ def main(argv: list[str] | None = None) -> int:
         "--hub",
         type=Path,
         help="Path to a WS Hub checkout (otherwise a neighbour of this tree is used).",
-    )
-    parser.add_argument(
-        "--write",
-        action="store_true",
-        help="Update the roster copy of wims.css from Hub; keep the Skim appendix.",
     )
     args = parser.parse_args(argv)
     hub = discover_hub(args.hub)
@@ -220,12 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Not a WS Hub checkout: {hub}", file=sys.stderr)
         return 2
 
-    skim_css = ROOT / style.SKIM_CONSOLE_CSS
     problems = check_launcher(hub)
-    if args.write:
-        write_css(hub, skim_css)
-        print(f"updated {skim_css.relative_to(ROOT)} from {hub / style.HUB_CONSOLE_CSS}")
-    problems.extend(check_css(hub, skim_css))
     if problems:
         print(f"Against {hub}:", file=sys.stderr)
         for item in problems:

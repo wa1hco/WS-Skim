@@ -6,7 +6,6 @@
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
-"_calling_ch_idx": 0,
 "_ch_buf": [
 "nd",
 [
@@ -2287,7 +2286,6 @@ true
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
-"_calling_ch_idx": 0,
 "_ch_buf": [
 "nd",
 [
@@ -4607,7 +4605,6 @@ true
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
-"_calling_ch_idx": 0,
 "_ch_buf": [
 "nd",
 [
@@ -5793,7 +5790,6 @@ false
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
-"_calling_ch_idx": 0,
 "_ch_buf": [
 "nd",
 [
@@ -7876,7 +7872,6 @@ false
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
-"_calling_ch_idx": 0,
 "_ch_buf": [
 "nd",
 [

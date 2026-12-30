@@ -16,14 +16,14 @@
 
 Durable consumer of :class:`DecodeEventStream` from
 :class:`DecoderBlock`.  Wraps the existing
-:class:`ws_skim.output.reporting.Reporter` (PSKReporter IPFIX uploads +
-DX cluster + WSJT-X UDP broadcast) so it slots into the block-pipeline
+:class:`ws_skim.output.reporting.Reporter` (outbound WSJT-X UDP
+publishing to WS Hub) so it slots into the block-pipeline
 graph without changing any of the network protocol code.
 
 Per design doc §9 #8: Reporter consumes a *durable* event stream
 (POLICY_BLOCK on overflow, not POLICY_DROP_OLDEST).  Losing a decode
 spot is worse than letting the stream backpressure briefly — operators
-want every successful decode to reach PSKReporter exactly once.  In
+want every successful decode to reach WS Hub exactly once.  In
 practice the inner Reporter has its own queue + worker threads, so the
 block's tick is a thin forwarder; backpressure on this block's input
 is rare in real operation.
@@ -40,8 +40,7 @@ What the block does
   forwarded from ``extract_and_decode``'s queue.put dicts).
 - Forwards via ``reporter.report_decode(decode_dict)``.
 
-Settings (callsign, dial frequency, PSKReporter / DX-cluster enables,
-WSJT-X UDP host/port) are applied via :meth:`apply_settings` and
+Settings (callsign, dial frequency, WSJT-X UDP enable and host/port) are applied via :meth:`apply_settings` and
 :meth:`set_dial_freq` before the block runs.  These are session-level
 config that the GUI populates from QSettings; we don't try to wire
 them through ``BlockConfig`` because they change at runtime via UI
@@ -79,7 +78,7 @@ class ReporterBlockConfig(BlockConfig):
 
 
 class ReporterBlock(Block):
-    """Forward decoded-event spots to PSKReporter / DXcluster / WSJT-X UDP.
+    """Forward decoded-event spots to WS Hub over outbound WSJT-X UDP.
 
     Inputs
     ------
@@ -150,12 +149,10 @@ class ReporterBlock(Block):
         # won't have anything enabled.
         self._reporter.start()
         log.info(
-            "%s: started.  my_call=%r wsjtx=%s pskreporter=%s dx=%s",
+            "%s: started.  my_call=%r wsjtx=%s",
             self.name,
             getattr(self._reporter, "my_call", ""),
             getattr(self._reporter, "wsjtx_enabled", False),
-            getattr(self._reporter, "pskreporter_enabled", False),
-            getattr(self._reporter, "dx_enabled", False),
         )
 
     def on_stop(self) -> None:
@@ -253,8 +250,7 @@ class ReporterBlock(Block):
         """Forward to ``self._reporter.apply_settings``.
 
         Accepts the same kwargs the legacy Reporter does:
-        my_call, my_grid, wsjtx_enabled, wsjtx_host, wsjtx_port,
-        pskreporter_enabled, dx_enabled, dx_host, dx_port.
+        my_call, my_grid, wsjtx_enabled, wsjtx_host, wsjtx_port.
 
         Safe to call before configure() — kwargs get buffered and
         replayed inside configure() once the wrapped Reporter exists.
@@ -297,9 +293,5 @@ class ReporterBlock(Block):
         if self._reporter is not None:
             base.update({
                 "reporter_udp_sent":     getattr(self._reporter, "stat_udp_sent", 0),
-                "reporter_psk_uploaded": getattr(self._reporter, "stat_psk_uploaded", 0),
-                "reporter_psk_queued":   getattr(self._reporter, "stat_psk_queued", 0),
-                "reporter_dx_sent":      getattr(self._reporter, "stat_dx_sent", 0),
-                "reporter_dx_status":    getattr(self._reporter, "stat_dx_status", "?"),
             })
         return base

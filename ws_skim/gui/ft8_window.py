@@ -304,7 +304,7 @@ MSK144_ON_TIP = ("Decode MSK144 (meteor scatter) on 6 m, 2 m and 1.25 m.\n"
                  "With FT8 or FT4 on, MSK144 is decoded beside them from the same receiver\n"
                  "when it is 96 kHz wide (the SDR Manager slice). On a 48 kHz receiver,\n"
                  "uncheck FT8 and FT4 to decode MSK144 on its own.\n"
-                 "MSK144 decodes go to the Roster, Band Activity, WSJT-X and PSKReporter;\n"
+                 "MSK144 decodes go to Band Activity and to WS Hub over WSJT-X UDP;\n"
                  "the MSK144 Fast Graph, Tone Detection SNR and Sync Detection windows show it.\n"
                  "The status bar says when MSK144 is running, or why not.")
 

@@ -197,16 +197,13 @@ def closeEvent(self, event):
         (getattr(self, '_cand_map_win',   None), 'cand_map_geometry',   'cand_map_visible'),
         (getattr(self, '_iq_nb_win',      None), 'iq_nb_geometry',      'iq_nb_visible'),
         (getattr(self, '_reporting_win',  None), 'reporting_geometry',  'reporting_visible'),
-        (getattr(self, '_trx_win',        None), 'trx_geometry',        'trx_visible'),
         (getattr(self, '_map65_win',      None), 'map65_geometry',      'map65_visible'),
         (getattr(self, '_band_map_win',   None), 'band_map_geometry',   'band_map_visible'),
-        (getattr(self, '_roster_win',     None), 'roster_geometry',     'roster_visible'),
         (getattr(self, '_band_activity_win', None), 'band_activity_geometry', None),
         (getattr(self, '_sdrmanager_win', None), 'sdrmanager_geometry', None),
         (getattr(self, '_screenshot_win', None), 'screenshot_geometry', None),
     ]:
         if win is not None:
-            # The browser Roster has no Qt geometry; it saves its own.
             if hasattr(win, 'saveGeometry'):
                 _SETTINGS.setValue(geo_key, win.saveGeometry())
             if vis_key is not None:
@@ -221,13 +218,6 @@ def closeEvent(self, event):
     print("Shutting down...")
     self.running = False
 
-    # WSJT-X for WS Skim lives for the WS Skim session; close it (only it).
-    try:
-        from .wsjtx import click_to_work
-        click_to_work.stop(self)
-    except Exception as exc:
-        print(f"Could not close WSJT-X for WS Skim: {exc}", flush=True)
-
     if hasattr(self, 'update_timer'):
         self.update_timer.stop()
 
@@ -241,7 +231,7 @@ def closeEvent(self, event):
             self.client_thread.terminate()
             self.client_thread.wait()
 
-    # Stop reporter (flushes pending PSKReporter spots, closes UDP socket)
+    # Stop reporter (closes the WSJT-X UDP socket)
     rpt = getattr(self, 'reporter', None)
     if rpt is not None:
         rpt.stop()

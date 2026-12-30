@@ -165,7 +165,7 @@ def test_engine_at_96k_decodes_ft4_7_0475_next_to_ft8_7_074(tmp_path, monkeypatc
     recv.bind(("127.0.0.1", 0))
     recv.settimeout(2.0)
     rpt = Reporter()
-    rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", recv.getsockname()[1], False)
+    rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", recv.getsockname()[1])
     rpt.set_context(source="sdrmanager", center_hz=7_074_000, bandwidth_hz=fs)
     rpt.start()
     try:

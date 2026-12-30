@@ -84,8 +84,7 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   details.
   Ctrl + and Ctrl − zoom the status text (Ctrl 0 resets it); the window
   can be resized, and long lines wrap.
-  Every decode is listed in **View → Roster**, newest first; click a column
-  title to sort. On the MSK144 Fast Graph, click a detection marker to open
+  On the MSK144 Fast Graph, click a detection marker to open
   it in the MSK144 Analysis Window.
   False FT8/FT4 decodes (a priori guesses, impossible callsigns, grids on
   the wrong continent, duplicates) are filtered out before they are shown
@@ -103,9 +102,10 @@ under the **File** menu. Reporting is set up under **View → Reporting**.
   Costas sections, candidate bars and decode labels by DT. A 15-second IQ window is passed to the decoder when a
   channel exceeds the threshold. Saved IQ files can be replayed from
   the **File** menu.
-- Reporting of decodes to PSKReporter, GridTracker, N1MM Logger+,
-  JTAlert, and DX cluster nodes via the WSJT-X UDP protocol (plus
-  PSKReporter IPFIX and DX cluster telnet).
+- Outbound reporting of decodes to WS Hub over the WSJT-X UDP protocol
+  (224.0.0.73:2237). WS Skim is receive-only: the call roster, logs,
+  click-to-work and external spot reporting (PSKReporter, DX cluster)
+  belong to WS Hub.
 - FlexRadio DAX IQ, USRP B210 and SDRplay (through SDRconnect) radio sources.
 - A B210 audio/IQ router (`scripts/run-router.sh` / `scripts/windows/run-router.bat`) that
   feeds selected WSJT-X dials as virtual audio, with optional MAP65 /
@@ -121,7 +121,7 @@ marked Latest is the current installer.
 
 ### Do I need WS Hub?
 
-If you are one operator on one radio, WS Skim alone is enough. It decodes the whole band, shows the stations you need, and tunes that radio when you click one.
+If you are one operator on one radio, WS Skim alone is enough. It decodes the whole band and publishes the decodes to WS Hub, which shows the stations you need.
 
 Run WS Hub alongside WS Skim when you want one screen for more than that:
 

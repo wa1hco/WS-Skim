@@ -12,9 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Reporting — WSJT-X UDP export and PSKReporter upload for decoded spots.
-
-Two output protocols mirror what WSJT-X produces:
+"""Reporting: outbound WSJT-X UDP publishing of decoded spots to WS Hub.
 
 WSJT-X UDP (224.0.0.73:2237 by default, the WS Hub multicast group)
     One emulated WSJT-X instance per active region (source, band, mode,
@@ -30,35 +28,21 @@ WSJT-X UDP (224.0.0.73:2237 by default, the WS Hub multicast group)
     ingests these datagrams the same way it ingests a real WSJT-X
     instance.
 
-PSKReporter (https://pskreporter.info)
-    Spots are accumulated and uploaded via HTTPS POST to
-    https://www.pskreporter.info/cgi-bin/pskr/upload every
-    PSKREPORTER_INTERVAL_S seconds (default 300 / 5 minutes).  The upload
-    uses the PSKReporter simple XML format accepted by the REST endpoint.
-
-Message parsing
-    MSK144 messages follow the same free-text format as WSJT-X:
-        CQ <CALL> <GRID>        — CQ with optional grid
-        <DE> <TO> <GRID|report> — standard exchange
-        <DE> <TO> RRR | 73 | RR73
-    _parse_msk144() extracts (de_call, to_call, grid) best-effort.
-    Unparseable messages are still reported via UDP with message=raw text
-    and de_call='' so GridTracker can display them.
+    Publishing is strictly outbound: WS Skim is receive-only and never
+    listens for or controls WSJT-X.  External spot reporting (PSKReporter,
+    DX cluster) belongs to WS Hub.
 
 Usage
-    reporter = Reporter(settings)          # settings: QSettings-like dict
+    reporter = Reporter()
     reporter.start()                       # opens UDP socket, starts threads
     reporter.report_decode(decode_dict)    # from displays.py decode drain
-    reporter.stop()                        # flush PSKReporter, close socket
+    reporter.stop()                        # close instances and UDP socket
 """
 
 import queue
-import re
 import socket
-import struct
 import threading
 import time
-from datetime import datetime, timezone
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
@@ -88,179 +72,12 @@ def idle_limit_s(mode: str | None) -> float:
     return IDLE_PERIODS * IDLE_PERIOD_S.get(mode_name(mode), IDLE_DEFAULT_PERIOD_S)
 
 
-PSKREPORTER_INTERVAL_S  = 300   # 5 minutes — pskreporter asks for ≥5 min
-DX_DUPE_INTERVAL_S      = 1200  # 20 minutes — informal DX cluster etiquette
-DX_FREQ_CHANGE_KHZ      = 3.0   # re-spot if station moved ≥ this far (kHz)
-
-PSKREPORTER_HOST = "report.pskreporter.info"
-PSKREPORTER_PORT = 4739
-PSKREPORTER_ENTERPRISE  = 30351
-PSKREPORTER_SENDER_TMPL = 0x50e3   # template ID for spot data sets
-PSKREPORTER_RECV_TMPL   = 0x50e2   # template ID for receiver options set
-
-
-# ── MSK144 message parser ────────────────────────────────────────────────────
-
-_CALL_RE  = r'[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z](?:/[A-Z0-9]+)?'
-_GRID_RE  = r'[A-R]{2}[0-9]{2}(?:[A-X]{2})?'
-_REPORT_RE = r'[+-][0-9]{2}|RRR|RR73|73|RR'
-
-_CQ_RE  = re.compile(
-    rf'^CQ\s+(?:DX\s+)?({_CALL_RE})(?:\s+({_GRID_RE}))?$', re.IGNORECASE)
-_STD_RE = re.compile(
-    rf'^({_CALL_RE})\s+({_CALL_RE})(?:\s+({_GRID_RE}|{_REPORT_RE}))?$',
-    re.IGNORECASE)
-
-
-def _parse_msk144(message: str):
-    """Return (de_call, to_call, grid) from an MSK144 message string.
-
-    de_call is the transmitting station, to_call is the addressed station.
-    grid may be None.  Returns ('', '', None) if unparseable.
-    """
-    msg = message.strip().upper()
-    m = _CQ_RE.match(msg)
-    if m:
-        return m.group(1), 'CQ', m.group(2)   # de=caller, to=CQ, grid=optional
-
-    m = _STD_RE.match(msg)
-    if m:
-        to_call, de_call = m.group(1), m.group(2)
-        grid_or_rpt = m.group(3) if m.lastindex >= 3 else None
-        grid = grid_or_rpt if (grid_or_rpt and re.match(_GRID_RE, grid_or_rpt)) else None
-        return de_call, to_call, grid
-
-    return '', '', None
-
-
-# ── PSKReporter XML builder ───────────────────────────────────────────────────
-
-# ── PSKReporter IPFIX helpers ─────────────────────────────────────────────────
-
-def _ipfix_varlen(data: bytes) -> bytes:
-    """IPFIX variable-length field: 1-byte length prefix (or 3-byte if ≥255)."""
-    n = len(data)
-    if n < 255:
-        return struct.pack('B', n) + data
-    return struct.pack('>BH', 255, n) + data
-
-
-def _ipfix_ef(ie_id: int, length: int) -> bytes:
-    """Enterprise field specifier: IE id with enterprise bit + length + enterprise number."""
-    return struct.pack('>HHI', ie_id | 0x8000, length, PSKREPORTER_ENTERPRISE)
-
-
-def _ipfix_sf(ie_id: int, length: int) -> bytes:
-    """Standard IANA field specifier: IE id + length (no enterprise number)."""
-    return struct.pack('>HH', ie_id, length)
-
-
-def _ipfix_header(total_len: int, export_time: int, seq: int, obs_id: int) -> bytes:
-    return struct.pack('>HHIII', 10, total_len, export_time, seq, obs_id)
-
-
-def _ipfix_pad(body: bytes) -> bytes:
-    """Pad body to 4-byte boundary."""
-    rem = len(body) % 4
-    return body + bytes((4 - rem) % 4)
-
-
-def _build_psk_datagram(spots: list, my_call: str, my_grid: str,
-                         obs_id: int, seq: int,
-                         send_templates: bool = True,
-                         software: str = "map144") -> bytes:
-    """Build a single IPFIX UDP datagram matching WSJT-X PSKReporter.cpp exactly.
-
-    Structure (all in one datagram):
-        IPFIX header
-        [optional] Sender template set   (set ID 2)
-        [optional] Receiver options template set (set ID 3)
-        Receiver data set                (template ID 0x50e2)
-        Sender data set                  (template ID 0x50e3)
-
-    Key details from WSJT-X source:
-        - informationSource = 1 (REPORTER_SOURCE_AUTOMATIC)
-        - Receiver options template scope field count = 0
-        - All sets in one datagram so PSKReporter can correlate templates/data
-    """
-    VARLEN = 0xFFFF
-    payload = b''
-
-    if send_templates:
-        # Sender template set (set ID 2)
-        sender_tmpl = (
-            struct.pack('>HH', PSKREPORTER_SENDER_TMPL, 7)  # link_id, field_count
-            + _ipfix_ef(0x0001, VARLEN)   # senderCallsign
-            + _ipfix_ef(0x0005, 5)        # frequency (5 bytes)
-            + _ipfix_ef(0x0006, 1)        # sNR (1 byte signed)
-            + _ipfix_ef(0x000a, VARLEN)   # mode
-            + _ipfix_ef(0x0003, VARLEN)   # senderLocator
-            + _ipfix_ef(0x000b, 1)        # informationSource
-            + _ipfix_sf(150, 4)           # dateTimeSeconds (IANA IE 150)
-        )
-        sender_set = struct.pack('>HH', 2, 0) + sender_tmpl
-        sender_set = _ipfix_pad(sender_set)
-        sender_set = struct.pack('>HH', 2, len(sender_set)) + sender_set[4:]
-
-        # Receiver options template set (set ID 3), scope field count = 0
-        recv_tmpl = (
-            struct.pack('>HHH', PSKREPORTER_RECV_TMPL, 5, 0)  # link_id, field_count, scope_count=0
-            + _ipfix_ef(0x0002, VARLEN)   # receiverCallsign
-            + _ipfix_ef(0x0004, VARLEN)   # receiverLocator
-            + _ipfix_ef(0x0008, VARLEN)   # decodingSoftware
-            + _ipfix_ef(0x0009, VARLEN)   # antennaInformation
-            + _ipfix_ef(0x000d, VARLEN)   # rigInformation
-        )
-        recv_tmpl_set = struct.pack('>HH', 3, 0) + recv_tmpl
-        recv_tmpl_set = _ipfix_pad(recv_tmpl_set)
-        recv_tmpl_set = struct.pack('>HH', 3, len(recv_tmpl_set)) + recv_tmpl_set[4:]
-
-        payload += sender_set + recv_tmpl_set
-
-    # Receiver data set (our station info)
-    recv_data = (
-        _ipfix_varlen(my_call.encode('ascii', errors='replace'))
-        + _ipfix_varlen(my_grid.encode('ascii', errors='replace'))
-        + _ipfix_varlen(software.encode('ascii'))
-        + _ipfix_varlen(b'')   # antennaInformation
-        + _ipfix_varlen(b'')   # rigInformation
-    )
-    recv_set = struct.pack('>HH', PSKREPORTER_RECV_TMPL, 0) + recv_data
-    recv_set = _ipfix_pad(recv_set)
-    recv_set = struct.pack('>HH', PSKREPORTER_RECV_TMPL, len(recv_set)) + recv_set[4:]
-    payload += recv_set
-
-    # Sender data set (spots)
-    records = b''
-    for sp in spots:
-        call = sp['de_call'].encode('ascii', errors='replace')
-        freq = struct.pack('>Q', int(sp['freq_hz']))[-5:]   # high 5 bytes big-endian
-        snr  = max(-127, min(127, int(sp.get('snr') or 0)))
-        mode = sp.get('mode', 'MSK144').encode('ascii')
-        grid = (sp.get('de_grid') or '').encode('ascii', errors='replace')
-        utc  = int(sp['utc_epoch'])
-        records += (
-            _ipfix_varlen(call)
-            + freq
-            + struct.pack('b', snr)
-            + _ipfix_varlen(mode)
-            + _ipfix_varlen(grid)
-            + struct.pack('B', 1)        # informationSource = 1 (REPORTER_SOURCE_AUTOMATIC)
-            + struct.pack('>I', utc)
-        )
-    sender_set = struct.pack('>HH', PSKREPORTER_SENDER_TMPL, 0) + records
-    sender_set = _ipfix_pad(sender_set)
-    sender_set = struct.pack('>HH', PSKREPORTER_SENDER_TMPL, len(sender_set)) + sender_set[4:]
-    payload += sender_set
-
-    now = int(time.time())
-    return _ipfix_header(16 + len(payload), now, seq, obs_id) + payload
 
 
 # ── Reporter class ────────────────────────────────────────────────────────────
 
 class Reporter:
-    """Manages WSJT-X UDP broadcast and PSKReporter uploads.
+    """Publishes decodes as outbound WSJT-X UDP (Heartbeat, Status, Decode) for WS Hub.
 
     Instantiate once, call start(), feed report_decode() from the GUI
     decode-drain loop, call stop() on shutdown.
@@ -275,27 +92,7 @@ class Reporter:
         self.wsjtx_host    = WSJTX_DEFAULT_HOST
         self.wsjtx_port    = WSJTX_DEFAULT_PORT
 
-        self.pskreporter_enabled = False
         self.dial_freq_hz        = 0    # updated by report_freq()
-
-        self.dx_enabled = False
-        self.dx_host    = 'dxc.ve7cc.net'
-        self.dx_port    = 7373
-
-        # PSKReporter IPFIX state
-        import random
-        self._psk_obs_id  = random.randint(1, 0xFFFFFFFF)
-        self._psk_seq     = 0
-        self._psk_sock    = None
-
-        # DX cluster state
-        self._dx_sock     = None
-        self._dx_lock     = threading.Lock()
-        self._dx_logged_in = False
-        self._dx_connect_inflight = False  # only mutated under _dx_lock
-        self._dx_dupe_cache: dict[str, tuple[float, float]] = {}  # call → (last_time, last_freq_khz)
-        from ..decode.msk144_detection import production_output_dir
-        self._dx_log_path = production_output_dir() / 'dx_spots.log'
 
         # Emulated WSJT-X instances: id -> {dial_hz, mode, rx_df, last_decode}
         # One per active region (source, band, mode, dial): added on its
@@ -310,17 +107,8 @@ class Reporter:
         self._sock       = None
         self._running    = False
         self._decode_q   = queue.SimpleQueue()
-        self._psk_spots  = []           # pending PSKReporter spots
-        self._psk_lock   = threading.Lock()
-        self._last_psk_upload = time.time()  # don't upload until first spots arrive
-
         # Stats (read by the UI)
         self.stat_udp_sent      = 0
-        self.stat_psk_uploaded  = 0
-        self.stat_psk_queued    = 0
-        self.stat_last_psk_time = ''
-        self.stat_dx_status     = 'disabled'
-        self.stat_dx_sent       = 0
         self.stat_last_error    = ''
 
         self._hb_thread   = None
@@ -329,32 +117,12 @@ class Reporter:
     # ── Public API ────────────────────────────────────────────────────────────
 
     def apply_settings(self, my_call: str, my_grid: str,
-                       wsjtx_enabled: bool, wsjtx_host: str, wsjtx_port: int,
-                       pskreporter_enabled: bool,
-                       dx_enabled: bool = False, dx_host: str = 'dxc.ve7cc.net',
-                       dx_port: int = 7373):
+                       wsjtx_enabled: bool, wsjtx_host: str, wsjtx_port: int):
         self.my_call   = my_call.strip().upper()
         self.my_grid   = my_grid.strip().upper()
         self.wsjtx_enabled = wsjtx_enabled
         self.wsjtx_host    = wsjtx_host.strip()
         self.wsjtx_port    = int(wsjtx_port)
-        self.pskreporter_enabled = pskreporter_enabled
-
-        # Reconnect DX cluster if settings changed
-        dx_changed = (dx_enabled != self.dx_enabled or
-                      dx_host.strip() != self.dx_host or
-                      int(dx_port) != self.dx_port)
-        self.dx_enabled = dx_enabled
-        self.dx_host    = dx_host.strip()
-        self.dx_port    = int(dx_port)
-        if dx_changed:
-            self._dx_disconnect()
-        if self.dx_enabled and self.my_call:
-            # Run on a daemon thread — _dx_connect blocks on banner / login
-            # recv() and would otherwise stall whichever thread called
-            # apply_settings (typically the GUI thread).
-            threading.Thread(target=self._dx_connect,
-                             daemon=True, name='dx-connect').start()
 
         self._open_udp_socket(reopen=True)
         self._send_all_heartbeats()
@@ -392,10 +160,6 @@ class Reporter:
             except Exception:
                 log.debug('%s: ignored error', 'stop', exc_info=True)
             self._sock = None
-        self._dx_disconnect()
-        # Final PSKReporter flush
-        if self.pskreporter_enabled and self.my_call:
-            self._upload_pskreporter()
 
     def report_decode(self, decode: dict):
         """Called from the GUI decode-drain loop for every successful decode."""
@@ -462,111 +226,6 @@ class Reporter:
             return list(self._instances)
 
     # ── Internal threads ──────────────────────────────────────────────────────
-
-    def _dx_connect(self):
-        """Open TCP connection to DX cluster and log in with callsign.
-
-        Performs the slow banner / login I/O *outside* `_dx_lock` so other
-        threads (including the GUI) can call `_dx_disconnect()` or check
-        state without waiting for a stalled remote.
-        """
-        # Pre-check: skip if already connected or another connect is running.
-        with self._dx_lock:
-            if self._dx_sock is not None or self._dx_connect_inflight:
-                return
-            self._dx_connect_inflight = True
-            self.stat_dx_status = f"connecting: {self.dx_host}:{self.dx_port}"
-
-        s = None
-        err = None
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(10)
-            s.connect((self.dx_host, self.dx_port))
-            # Bounded timeout across banner / login round-trip so a slow
-            # cluster server cannot hang us indefinitely; switch to blocking
-            # mode after login for the read loop.
-            s.settimeout(10)
-            s.recv(4096)  # banner (may include login prompt)
-            s.sendall((self.my_call + '\r\n').encode('ascii'))
-            s.recv(4096)  # login response
-            s.settimeout(None)
-        except Exception as e:
-            err = e
-            if s is not None:
-                try: s.close()
-                except Exception: pass
-                s = None
-
-        with self._dx_lock:
-            self._dx_connect_inflight = False
-            if not self.dx_enabled:
-                # User disabled DX cluster while we were connecting — discard.
-                if s is not None:
-                    try: s.close()
-                    except Exception: pass
-                self.stat_dx_status = 'disabled'
-                return
-            if err is not None:
-                self.stat_dx_status = f"error: {err}"
-                self.stat_last_error = f"DX cluster: {err}"
-                self._dx_sock = None
-                self._dx_logged_in = False
-                return
-            self._dx_sock = s
-            self._dx_logged_in = True
-            self.stat_dx_status = f"connected: {self.dx_host}:{self.dx_port}"
-        print(f"[reporter] DX cluster: connected to {self.dx_host}:{self.dx_port}", flush=True)
-
-    def _dx_disconnect(self):
-        with self._dx_lock:
-            if self._dx_sock is not None:
-                try:
-                    self._dx_sock.close()
-                except Exception:
-                    log.debug('%s: ignored error', '_dx_disconnect', exc_info=True)
-                self._dx_sock = None
-                self._dx_logged_in = False
-            self.stat_dx_status = 'disabled'
-
-    def _dx_log(self, tag: str, detail: str):
-        """Append one line to the recordings dx_spots.log.
-
-        Best-effort: any I/O error is swallowed so logging never disrupts
-        the reporting thread.
-        """
-        try:
-            self._dx_log_path.parent.mkdir(parents=True, exist_ok=True)
-            ts = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-            with open(self._dx_log_path, 'a') as f:
-                f.write(f"{ts} {tag} {detail}\n")
-        except Exception:
-            log.debug('%s: ignored error', '_dx_log', exc_info=True)
-
-    def _dx_send_spot(self, freq_khz: float, dx_call: str, comment: str):
-        """Send one DX spot. Reconnects once if the connection has dropped."""
-        if not (self.dx_enabled and self.my_call):
-            return
-        cmd = f"DX {freq_khz:.3f} {dx_call} {comment}\r\n"
-        for attempt in range(2):
-            with self._dx_lock:
-                if self._dx_sock is None:
-                    break
-                try:
-                    self._dx_sock.sendall(cmd.encode('ascii'))
-                    self.stat_dx_sent += 1
-                    self._dx_log('SENT', cmd.rstrip())
-                    return
-                except OSError:
-                    try:
-                        self._dx_sock.close()
-                    except Exception:
-                        log.debug('%s: ignored error', '_dx_send_spot', exc_info=True)
-                    self._dx_sock = None
-                    self._dx_logged_in = False
-                    self.stat_dx_status = 'reconnecting...'
-            if attempt == 0:
-                self._dx_connect()
 
     def _open_udp_socket(self, reopen: bool = False):
         """Create (or recreate) the datagram socket.  Multicast destinations
@@ -714,12 +373,6 @@ class Reporter:
 
     def _work_loop(self):
         while self._running:
-            # PSKReporter upload timer
-            now = time.time()
-            if (self.pskreporter_enabled and self.my_call
-                    and now - self._last_psk_upload >= PSKREPORTER_INTERVAL_S):
-                self._upload_pskreporter()
-
             self._retire_idle()
             try:
                 decode = self._decode_q.get(timeout=5.0)
@@ -731,12 +384,8 @@ class Reporter:
             self._handle_decode(decode)
 
     def _handle_decode(self, decode: dict):
-        msg       = decode.get('message', '')
         radio_khz = float(decode.get('radio_khz', 0.0))
         freq_hz   = int(round(radio_khz * 1000))
-        snr       = decode.get('jt9_snr')
-
-        de_call, to_call, grid = _parse_msk144(msg)
         mode = mode_name(decode.get("mode") or "MSK144")
 
         # ── WSJT-X UDP ────────────────────────────────────────────────────────
@@ -764,96 +413,3 @@ class Reporter:
             payload.setdefault("mode", mode)
             self._udp_send(build_decode(payload, self.my_call, dial_hz, id=mid))
             self._send_status(mid, decoding=False)
-
-        # ── PSKReporter ───────────────────────────────────────────────────────
-        # Skip self-spots and spots without a grid (PSKReporter requires both)
-        if (self.pskreporter_enabled and self.my_call and de_call
-                and de_call.upper() != self.my_call.upper()
-                and grid):
-            spot = {
-                'de_call':   de_call,
-                'de_grid':   grid,
-                'freq_hz':   freq_hz,
-                'snr':       snr,
-                'mode':      decode.get('mode', 'MSK144'),
-                'utc_epoch': int(time.time()),
-            }
-            with self._psk_lock:
-                self._psk_spots.append(spot)
-                self.stat_psk_queued = len(self._psk_spots)
-
-        # ── DX Cluster ────────────────────────────────────────────────────────
-        # Skip self-spots; suppress duplicates within DX_DUPE_INTERVAL_S (20 min)
-        # to respect the informal DX cluster etiquette against flooding with the
-        # same callsign every 15-30 seconds when a local station is running CQ.
-        if (self.dx_enabled and self.my_call and de_call
-                and de_call.upper() != self.my_call.upper()):
-            _now      = time.time()
-            _key      = de_call.upper()
-            _last_t, _last_f = self._dx_dupe_cache.get(_key, (0.0, 0.0))
-            _freq_moved = abs(radio_khz - _last_f) >= DX_FREQ_CHANGE_KHZ
-            if _now - _last_t >= DX_DUPE_INTERVAL_S or _freq_moved:
-                freq_khz = radio_khz
-                snr_str  = f"{snr:+d}dB" if snr is not None else ""
-                grid_str = grid or ""
-                comment  = f"{decode.get('mode', 'MSK144')} {grid_str} {snr_str}".strip()
-                self._dx_send_spot(freq_khz, de_call, comment)
-                self._dx_dupe_cache[_key] = (_now, radio_khz)
-            else:
-                # Dedup fired — record the would-be spot so we can confirm
-                # the cluster is NOT seeing duplicates from us.
-                age = int(_now - _last_t)
-                self._dx_log('SUPPRESSED',
-                             f"DX {radio_khz:.3f} {de_call} (age={age}s)")
-                # Prune stale entries so the cache doesn't grow unbounded
-                # during a long session with many unique callsigns.
-                if len(self._dx_dupe_cache) > 500:
-                    cutoff = _now - DX_DUPE_INTERVAL_S
-                    self._dx_dupe_cache = {
-                        k: v for k, v in self._dx_dupe_cache.items()
-                        if v[0] >= cutoff
-                    }
-
-    def _psk_next_seq(self) -> int:
-        self._psk_seq += 1
-        return self._psk_seq
-
-    def _upload_pskreporter(self):
-        with self._psk_lock:
-            if not self._psk_spots:
-                return
-            spots = list(self._psk_spots)
-            self._psk_spots.clear()
-            self.stat_psk_queued = 0
-
-        self._last_psk_upload = time.time()
-        try:
-            if self._psk_sock is None:
-                self._psk_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-
-            host = socket.gethostbyname(PSKREPORTER_HOST)
-
-            # Always send templates in the same datagram as data — UDP has no
-            # ordering guarantee and we only upload every 5 min, so the overhead
-            # is negligible and PSKReporter always gets templates before data.
-            dgram = _build_psk_datagram(spots, self.my_call, self.my_grid,
-                                         self._psk_obs_id, self._psk_next_seq(),
-                                         send_templates=True)
-            self._psk_sock.sendto(dgram, (host, PSKREPORTER_PORT))
-
-            self.stat_psk_uploaded += len(spots)
-            self.stat_last_psk_time = datetime.now(timezone.utc).strftime('%H:%M:%S')
-            print(f"[reporter] PSKReporter: sent {len(spots)} spots via IPFIX UDP", flush=True)
-            for sp in spots:
-                print(f"  spot: {sp['de_call']:12s}  {sp['freq_hz']:12d} Hz  "
-                      f"{sp.get('mode','?'):8s}  SNR {sp.get('snr','?'):>4}  "
-                      f"grid {sp.get('de_grid') or '----'}  "
-                      f"t={datetime.fromtimestamp(sp['utc_epoch'], tz=timezone.utc).strftime('%H:%M:%S')}",
-                      flush=True)
-        except Exception as e:
-            self.stat_last_error = f"PSKReporter: {e}"
-            print(f"[reporter] PSKReporter upload failed: {e}", flush=True)
-            # Re-queue spots so they're not lost
-            with self._psk_lock:
-                self._psk_spots = spots + self._psk_spots
-                self.stat_psk_queued = len(self._psk_spots)

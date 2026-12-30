@@ -17,7 +17,7 @@
 The router's :class:`~ws_skim.decode.decoder_router.RouterDecode` becomes a
 :class:`SpotDecode` (an ``ft8_decode.Decode``), and
 :func:`ws_skim.decode.ft8_engine.publish_decodes` sends it where FT8, FT4 and
-MSK144 decodes go: the decode queue (Roster, Band Activity and the reporter
+MSK144 decodes go: the decode queue (decode list, Band Activity and the reporter
 that sends WSJT-X UDP to WS Hub), and ``decodes.jsonl`` (Band Map).
 
 Conventions, as WSJT-X does them:

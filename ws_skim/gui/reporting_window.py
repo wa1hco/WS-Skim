@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Reporting panel window — My Station settings, WSJT-X UDP and PSKReporter controls."""
+"""Reporting panel window: My Station settings and outbound WSJT-X UDP to WS Hub."""
 
 from PyQt5 import QtWidgets, QtCore
 
@@ -24,7 +24,7 @@ def setup_reporting_window(self, view_action):
     from ..output.reporting import Reporter
 
     win = _PanelWindow("WS Skim — Reporting", view_action, self, 'reporting_geometry')
-    win.setMinimumSize(360, 480)
+    win.setMinimumSize(360, 360)
     layout = QtWidgets.QVBoxLayout(win)
     layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(6)
@@ -53,7 +53,7 @@ def setup_reporting_window(self, view_action):
     layout.addWidget(stn_grp)
 
     # ── WSJT-X UDP ────────────────────────────────────────────────────────────
-    udp_grp  = QtWidgets.QGroupBox("WSJT-X UDP  (GridTracker / N1MM / JTAlert)")
+    udp_grp  = QtWidgets.QGroupBox("WSJT-X UDP → WS Hub")
     udp_form = QtWidgets.QFormLayout(udp_grp)
     udp_form.setVerticalSpacing(4)
     udp_form.setHorizontalSpacing(8)
@@ -98,55 +98,6 @@ def setup_reporting_window(self, view_action):
 
     layout.addWidget(udp_grp)
 
-    # ── Advisory: avoid double-spotting via downstream tools ─────────────────
-    note = QtWidgets.QLabel(
-        "If GridTracker (or similar) is already spotting to DX Cluster "
-        "or PSKReporter, leave those disabled here to avoid duplicate spots."
-    )
-    note.setWordWrap(True)
-    note.setStyleSheet("QLabel { color: #555; font-style: italic; }")
-    layout.addWidget(note)
-
-    # ── DX Cluster ───────────────────────────────────────────────────────────
-    dx_grp  = QtWidgets.QGroupBox("DX Cluster")
-    dx_form = QtWidgets.QFormLayout(dx_grp)
-    dx_form.setVerticalSpacing(4)
-    dx_form.setHorizontalSpacing(8)
-
-    self._rpt_dx_cb = QtWidgets.QCheckBox("Enable")
-    self._rpt_dx_cb.setChecked(_SETTINGS.value('reporting_dx_enabled', False, type=bool))
-    self._rpt_dx_cb.stateChanged.connect(lambda: _on_enable_changed(self))
-    dx_form.addRow("", self._rpt_dx_cb)
-
-    self._rpt_dx_host = QtWidgets.QLineEdit(
-        str(_SETTINGS.value('reporting_dx_host', 'dxc.ve7cc.net'))
-    )
-    dx_form.addRow("Host:", self._rpt_dx_host)
-
-    self._rpt_dx_port = QtWidgets.QSpinBox()
-    self._rpt_dx_port.setRange(1, 65535)
-    try:
-        self._rpt_dx_port.setValue(int(_SETTINGS.value('reporting_dx_port', 7373)))
-    except (ValueError, TypeError):
-        self._rpt_dx_port.setValue(7373)
-    dx_form.addRow("Port:", self._rpt_dx_port)
-
-    layout.addWidget(dx_grp)
-
-    # ── PSKReporter ───────────────────────────────────────────────────────────
-    psk_grp  = QtWidgets.QGroupBox("PSKReporter")
-    psk_form = QtWidgets.QFormLayout(psk_grp)
-    psk_form.setVerticalSpacing(4)
-    psk_form.setHorizontalSpacing(8)
-
-    self._rpt_psk_cb = QtWidgets.QCheckBox("Enable")
-    self._rpt_psk_cb.setChecked(_SETTINGS.value('reporting_psk_enabled', False, type=bool))
-    self._rpt_psk_cb.stateChanged.connect(lambda: _on_enable_changed(self))
-    psk_form.addRow("", self._rpt_psk_cb)
-    psk_form.addRow("Protocol:", QtWidgets.QLabel("IPFIX UDP → report.pskreporter.info:4739"))
-
-    layout.addWidget(psk_grp)
-
     # ── Apply button ──────────────────────────────────────────────────────────
     apply_btn = QtWidgets.QPushButton("Apply")
     apply_btn.clicked.connect(lambda: _on_reporting_apply(self))
@@ -165,21 +116,13 @@ def setup_reporting_window(self, view_action):
         return lbl
 
     stat_form.addRow("UDP packets sent:", _slbl("_rpt_udp_sent_val"))
-    stat_form.addRow("PSK spots queued:", _slbl("_rpt_psk_queued_val"))
-    stat_form.addRow("PSK spots uploaded:", _slbl("_rpt_psk_uploaded_val"))
-    stat_form.addRow("Last PSK upload:", _slbl("_rpt_psk_time_val"))
-    stat_form.addRow("DX cluster:", _slbl("_rpt_dx_status_val", "disabled"))
-    stat_form.addRow("DX spots sent:", _slbl("_rpt_dx_sent_val"))
     stat_form.addRow("Last error:", _slbl("_rpt_error_val", "none"))
     layout.addWidget(stat_grp)
 
     layout.addStretch()
 
     # ── Instantiate Reporter and apply saved settings ────────────────────────
-    # Defer the apply via singleShot(0): apply_settings() may trigger a
-    # synchronous DX-cluster TCP connect with blocking recv() that can stall
-    # for tens of seconds.  Doing it inline blocks setup_ui and the event
-    # loop, leaving the GUI invisible during the wait.
+    # Defer the apply via singleShot(0) so setup_ui is not held up.
     self.reporter = Reporter()
     QtCore.QTimer.singleShot(0, lambda: (_on_reporting_apply(self),
                                           self.reporter.start()))
@@ -189,17 +132,12 @@ def _on_enable_changed(self):
     """Save enable checkboxes immediately and push to Reporter — no Apply needed."""
     from .visualizer import _SETTINGS
     wsjtx_en = self._rpt_wsjtx_cb.isChecked()
-    psk_en   = self._rpt_psk_cb.isChecked()
-    dx_en    = self._rpt_dx_cb.isChecked()
     _SETTINGS.setValue('reporting_wsjtx_enabled', wsjtx_en)
-    _SETTINGS.setValue('reporting_psk_enabled',   psk_en)
-    _SETTINGS.setValue('reporting_dx_enabled',    dx_en)
     rpt = getattr(self, 'reporter', None)
     if rpt is not None:
         rpt.apply_settings(
             rpt.my_call, rpt.my_grid,
             wsjtx_en, rpt.wsjtx_host, rpt.wsjtx_port,
-            psk_en, dx_en, rpt.dx_host, rpt.dx_port,
         )
 
 
@@ -212,25 +150,16 @@ def _on_reporting_apply(self):
     wsjtx_en = self._rpt_wsjtx_cb.isChecked()
     wsjtx_h  = self._rpt_wsjtx_host.text().strip()
     wsjtx_p  = self._rpt_wsjtx_port.value()
-    psk_en   = self._rpt_psk_cb.isChecked()
-    dx_en    = self._rpt_dx_cb.isChecked()
-    dx_h     = self._rpt_dx_host.text().strip()
-    dx_p     = self._rpt_dx_port.value()
 
     _SETTINGS.setValue('reporting_mycall',          my_call)
     _SETTINGS.setValue('reporting_mygrid',           my_grid)
     _SETTINGS.setValue('reporting_wsjtx_enabled',    wsjtx_en)
     _SETTINGS.setValue('reporting_wsjtx_host',       wsjtx_h)
     _SETTINGS.setValue('reporting_wsjtx_port',       wsjtx_p)
-    _SETTINGS.setValue('reporting_psk_enabled',      psk_en)
-    _SETTINGS.setValue('reporting_dx_enabled',       dx_en)
-    _SETTINGS.setValue('reporting_dx_host',          dx_h)
-    _SETTINGS.setValue('reporting_dx_port',          dx_p)
 
     rpt = getattr(self, 'reporter', None)
     if rpt is not None:
-        rpt.apply_settings(my_call, my_grid, wsjtx_en, wsjtx_h, wsjtx_p,
-                           psk_en, dx_en, dx_h, dx_p)
+        rpt.apply_settings(my_call, my_grid, wsjtx_en, wsjtx_h, wsjtx_p)
 
 
 def update_reporting_window(self):
@@ -250,11 +179,6 @@ def update_reporting_window(self):
         ids = getter()
     _set('_rpt_instance_ids', ", ".join(ids) if ids else "—")
     _set('_rpt_udp_sent_val',    f"{rpt.stat_udp_sent:,}")
-    _set('_rpt_psk_queued_val',  str(rpt.stat_psk_queued))
-    _set('_rpt_psk_uploaded_val',f"{rpt.stat_psk_uploaded:,}")
-    _set('_rpt_psk_time_val',    rpt.stat_last_psk_time or "—")
-    _set('_rpt_dx_status_val',   rpt.stat_dx_status)
-    _set('_rpt_dx_sent_val',     f"{rpt.stat_dx_sent:,}")
     err = rpt.stat_last_error or "none"
     lbl = getattr(self, '_rpt_error_val', None)
     if lbl is not None:

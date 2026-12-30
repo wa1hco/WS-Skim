@@ -89,7 +89,6 @@ def setup_ui(self):
     from .source_windows.iq_nb import setup_iq_nb_window
     from .source_windows.sdrmanager import setup_sdrmanager_window
     from .reporting_window import setup_reporting_window
-    from .transceiver_window import setup_transceiver_window
     from .map65_window import setup_map65_window
     from .screenshot_window import setup_screenshot_window
     from .band_map_window import setup_band_map_window
@@ -109,10 +108,8 @@ def setup_ui(self):
     sdrmanager_action = _menus["sdrmanager_action"]
     map65_action = _menus["map65_action"]
     reporting_action = _menus["reporting_action"]
-    roster_action = _menus["roster_action"]
     screenshot_action = _menus["screenshot_action"]
     sync_det_action = _menus["sync_det_action"]
-    trx_action = _menus["trx_action"]
 
     build_band_toolbar(self)
 
@@ -379,7 +376,7 @@ def setup_ui(self):
         bar.setFixedHeight(54)
         return bar
 
-    # ── Central widget: program status (decodes are in View → Roster) ──────
+    # ── Central widget: program status ──────
     # ── Panel window: Fast Graph ──────────────────────────────────────────────
     iq_sliders = _make_slider_bar(
         "IQ Color Scale",
@@ -472,11 +469,11 @@ def setup_ui(self):
     # ── Panel windows: source-specific ───────────────────────────────────────
     setup_iq_nb_window(self,      iq_nb_action)
     setup_reporting_window(self,  reporting_action)
-    setup_transceiver_window(self, trx_action)
     setup_map65_window(self,      map65_action)
     setup_band_map_window(self,   band_map_action)
-    from .roster_window import setup_roster_window
-    setup_roster_window(self,     roster_action)
+    # In-memory decode list (decode rates on the main window, saved-burst history).
+    from ..decode_list import DecodeList
+    self.decode_panel = DecodeList()
     setup_sdrmanager_window(self, sdrmanager_action)
     setup_screenshot_window(self, screenshot_action)
 
@@ -498,9 +495,6 @@ def setup_ui(self):
     )
     reporting_action.triggered.connect(
         lambda checked: self._reporting_win.show() if checked else self._reporting_win.hide()
-    )
-    trx_action.triggered.connect(
-        lambda checked: self._trx_win.show() if checked else self._trx_win.hide()
     )
     map65_action.triggered.connect(
         lambda checked: self._map65_win.show() if checked else self._map65_win.hide()
@@ -526,7 +520,6 @@ def setup_ui(self):
         (self._sync_detect_win,'sync_detect_geometry',QtCore.QRect(480, 1075,850, 350)),
         (self._iq_nb_win,      'iq_nb_geometry',      QtCore.QRect(50,  870, 380, 420)),
         (self._reporting_win,  'reporting_geometry',  QtCore.QRect(820, 870, 380, 500)),
-        (self._trx_win,        'trx_geometry',        QtCore.QRect(50,  400, 400, 420)),
         (self._map65_win,      'map65_geometry',      QtCore.QRect(820, 470, 380, 380)),
         (self._band_map_win,   'band_map_geometry',   QtCore.QRect(820, 100, 780, 560)),
         (self._sdrmanager_win, 'sdrmanager_geometry', QtCore.QRect(450, 100, 400, 480)),
@@ -556,7 +549,6 @@ def setup_ui(self):
     cand_map_visible = _SETTINGS.value('cand_map_visible',    True, type=bool)
     iq_nb_visible      = _SETTINGS.value('iq_nb_visible',       True,  type=bool)
     reporting_visible  = _SETTINGS.value('reporting_visible',    True,  type=bool)
-    trx_visible        = _SETTINGS.value('trx_visible',          False, type=bool)
     map65_visible      = _SETTINGS.value('map65_visible',        False, type=bool)
     band_map_visible   = _SETTINGS.value('band_map_visible',     False, type=bool)
     fg_action.setChecked(fg_visible)
@@ -565,7 +557,6 @@ def setup_ui(self):
     cand_map_action.setChecked(cand_map_visible)
     iq_nb_action.setChecked(iq_nb_visible)
     reporting_action.setChecked(reporting_visible)
-    trx_action.setChecked(trx_visible)
     map65_action.setChecked(map65_visible)
     band_map_action.setChecked(band_map_visible)
     if fg_visible:         self._fast_graph_win.show()
@@ -574,8 +565,6 @@ def setup_ui(self):
     if cand_map_visible:   self._cand_map_win.show()
     if iq_nb_visible:      self._iq_nb_win.show()
     if reporting_visible:  self._reporting_win.show()
-    if trx_visible:        self._trx_win.show()
-    else:                  self._trx_win.hide()
     if map65_visible:      self._map65_win.show()
     else:                  self._map65_win.hide()
     if band_map_visible:   self._band_map_win.show()
@@ -591,9 +580,6 @@ def setup_ui(self):
     # saved mode, which also picks that mode's blanker.
     from .ft8_window import setup_ft8
     setup_ft8(self, menu_bar, view_menu)
-    # View → Roster sits right under Band Activity.
-    _acts = view_menu.actions()
-    view_menu.insertAction(_acts[1] if len(_acts) > 1 else None, roster_action)
 
     # ── Status rows (value labels written by displays.py) ─────────────────────
     self._receiver_label    = QtWidgets.QLabel("—")

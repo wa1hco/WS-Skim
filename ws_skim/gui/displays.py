@@ -123,10 +123,8 @@ def _cand_map_brush(epoch_samples: float, coherence):
 
 
 def _handle_decoded(self, result: dict, calling_mhz: float) -> None:
-    """One successful decode (either receiver) → Roster, Band Activity, reporter."""
-    # View → Roster (the WAV path, if any, is kept for its
-    # right-click "Open in Analysis Window").
-    from ..roster.model import add_queue_record
+    """One successful decode (either receiver) → decode list, Band Activity, reporter."""
+    from ..decode_list import add_queue_record
     add_queue_record(self.decode_panel, result, calling_mhz)
     # MSK144 pings → View → Band Activity (FT8/FT4 come from
     # their period results there).  Receiver 2 has its own pane.
@@ -134,9 +132,9 @@ def _handle_decoded(self, result: dict, calling_mhz: float) -> None:
     if _ba is not None:
         from .band_activity_window import note_decode_record
         note_decode_record(_ba, result)
-    # Forward to reporter (WSJT-X UDP + PSKReporter).
+    # Forward to the reporter (outbound WSJT-X UDP to WS Hub).
     # Suppress reporting when replaying a WAV file — test signals
-    # and simulations must not appear on PSKReporter or DX cluster.
+    # and simulations must not be published as live spots.
     rpt = getattr(self, 'reporter', None)
     if rpt is not None and getattr(self, 'source_mode', 'wav') != 'wav':
         rpt.report_decode(result)
@@ -389,7 +387,7 @@ def update_displays(self):
             if outcome == 'decoded' or result.get('decoded'):
                 _handle_decoded(self, result, self.calling_freq_mhz)
 
-    # MSK144 alongside FT8/FT4 (its own 48 kHz slice): same Roster / Band
+    # MSK144 alongside FT8/FT4 (its own 48 kHz slice): same Band
     # Activity / reporting, offsets measured from the MSK144 calling frequency.
     if getattr(self, "_msk_companion", None) is not None:
         from ..decode.msk_alongside import drain_decodes as drain_msk_alongside

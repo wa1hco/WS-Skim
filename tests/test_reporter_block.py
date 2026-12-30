@@ -7,8 +7,7 @@
 # (at your option) any later version.
 """Tests for ``ws_skim.blocks.ReporterBlock`` (Phase 4 #12).
 
-The wrapped :class:`Reporter` does real network I/O (PSKReporter
-IPFIX, DX cluster TCP, WSJT-X UDP).  These tests substitute a fake
+The wrapped :class:`Reporter` does real network I/O (WSJT-X UDP).  These tests substitute a fake
 Reporter so we can verify the block's filtering + dict-conversion
 behaviour without opening sockets.
 
@@ -244,8 +243,7 @@ class TestSettingsForwarding(unittest.TestCase):
         # Apply BEFORE start so the reporter has settings when start fires.
         h.blk.apply_settings(my_call="WA1HCO", my_grid="FN42",
                              wsjtx_enabled=True,
-                             wsjtx_host="127.0.0.1", wsjtx_port=2237,
-                             pskreporter_enabled=True)
+                             wsjtx_host="127.0.0.1", wsjtx_port=2237)
         h.start_and_wait_ready()
         try:
             self.assertEqual(len(h.fake.applied_settings), 1)
@@ -253,7 +251,6 @@ class TestSettingsForwarding(unittest.TestCase):
             self.assertEqual(settings["my_call"], "WA1HCO")
             self.assertEqual(settings["my_grid"], "FN42")
             self.assertTrue(settings["wsjtx_enabled"])
-            self.assertTrue(settings["pskreporter_enabled"])
             self.assertEqual(h.fake.my_call, "WA1HCO")
         finally:
             h.stop_and_unpatch(timeout_s=1.0)
@@ -302,16 +299,14 @@ class TestStats(unittest.TestCase):
     def test_stats_include_reporter_passthroughs(self):
         h = _Harness()
         h.fake.stat_udp_sent = 7
-        h.fake.stat_psk_uploaded = 3
-        h.fake.stat_dx_status = "connected"
         h.start_and_wait_ready()
         try:
             stats = h.blk.stats()
         finally:
             h.stop_and_unpatch(timeout_s=1.0)
         self.assertEqual(stats["reporter_udp_sent"], 7)
-        self.assertEqual(stats["reporter_psk_uploaded"], 3)
-        self.assertEqual(stats["reporter_dx_status"], "connected")
+        self.assertNotIn("reporter_psk_uploaded", stats)
+        self.assertNotIn("reporter_dx_status", stats)
 
 
 class TestLifecycle(unittest.TestCase):

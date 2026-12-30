@@ -4,7 +4,7 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-"""Status-only main window, the Roster window, and MSK144 band limits."""
+"""Status-only main window, the in-memory decode list, and MSK144 band limits."""
 from __future__ import annotations
 
 import os
@@ -62,14 +62,11 @@ def test_iq_health_levels():
 def test_reporting_rows():
     rpt = SimpleNamespace(
         wsjtx_enabled=True, wsjtx_host="224.0.0.73", wsjtx_port=2237, stat_udp_sent=1234,
-        instance_ids=lambda: ["SKIM-FLEX-20m-FT8-74"], pskreporter_enabled=False,
-        dx_enabled=True, stat_dx_status="connected: dxc.ve7cc.net:7373", stat_dx_sent=7,
-        stat_psk_uploaded=0, stat_psk_queued=0, stat_last_psk_time="", stat_last_error="")
+        instance_ids=lambda: ["SKIM-FLEX-20m-FT8-74"], stat_last_error="")
     rows = sp.reporting_rows(rpt)
-    assert rows["udp"].value == "on ↔ 224.0.0.73:2237 · 1,234 sent"
+    assert rows["udp"].value == "on → 224.0.0.73:2237 · 1,234 sent"
     assert rows["udp"].level == sp.OK and "SKIM-FLEX-20m-FT8-74" in rows["udp"].tip
-    assert rows["psk"].value == "off" and rows["psk"].level == sp.OFF
-    assert rows["dx"].level == sp.OK and "7 spots" in rows["dx"].value
+    assert set(rows) == {"udp", "error"}
     assert rows["error"].value == "none"
     rpt.stat_last_error = "UDP send: network unreachable"
     rows = sp.reporting_rows(rpt)
@@ -315,10 +312,10 @@ def test_status_zoom_shortcuts_fonts_and_persist(qapp, monkeypatch):
     eng2.hide()
 
 
-# ── Roster (in-memory list + View → Roster server) ─────────────────────────
+# ── Decode list (in-memory) ─────────────────────────
 
 def _list():
-    from ws_skim.roster.model import DecodeList
+    from ws_skim.decode_list import DecodeList
     return DecodeList()
 
 
@@ -330,7 +327,7 @@ def _add(t, epoch, snr, msg="CQ K1ABC FN42", mode="FT8", khz=14075.0, df=1000):
 
 
 def test_decode_list_counts_and_trim():
-    from ws_skim.roster.model import DecodeList
+    from ws_skim.decode_list import DecodeList
     t = DecodeList(max_rows=3)
     _add(t, T0, 0)
     assert t.recent_count(40, now=T0 + 10) == 1
@@ -345,8 +342,8 @@ def test_decode_list_counts_and_trim():
     assert len(t) == 0 and t.recent_count(40, now=T0 + 60) == 0
 
 
-def test_roster_queue_records():
-    from ws_skim.roster.model import add_queue_record
+def test_decode_list_queue_records():
+    from ws_skim.decode_list import add_queue_record
     t = _list()
     add_queue_record(t, {"mode": "FT8", "message": "CQ K1ABC FN42", "radio_khz": 14075.5,
                             "audio_hz": 1500.0, "jt9_snr": -7, "utc_time": "22:13:30",
@@ -359,33 +356,6 @@ def test_roster_queue_records():
     assert by_mode["MSK144"].df_hz == 400
     assert by_mode["MSK144"].theta_deg == 45.0
     assert by_mode["MSK144"].wav_path == "/x/y.wav" and by_mode["FT8"].wav_path is None
-    assert by_mode["FT8"].call == "K1ABC" and by_mode["MSK144"].call == "K2AA"
-
-
-def test_roster_window_visibility_setting(qapp, monkeypatch):
-    from PyQt5 import QtWidgets
-    import ws_skim.gui.visualizer as vis
-    from ws_skim.gui import roster_window as rw
-    for saved, shown in (({}, True), ({rw.VISIBLE_KEY: "false"}, False)):
-        monkeypatch.setattr(vis, "_SETTINGS", _Settings(saved))
-        eng = QtWidgets.QMainWindow()
-        act = QtWidgets.QAction("Roster", eng, checkable=True)
-        try:
-            rw.setup_roster_window(eng, act)
-            assert type(eng.decode_panel).__name__ == "DecodeList"
-            assert eng.decode_panel is eng._roster_session.decodes
-            assert eng._roster_win.isVisible() is shown and act.isChecked() is shown
-            assert eng._roster_win.windowTitle() == "WS Skim — Roster"
-            assert eng._roster_server.port not in (8787, 8790)
-            assert eng._roster_server.url.startswith("http://127.0.0.1:")
-        finally:
-            timer = getattr(eng, "_roster_watch_timer", None)
-            if timer is not None:
-                timer.stop()
-            if getattr(eng, "_roster_server", None) is not None:
-                eng._roster_server.stop()
-            eng.deleteLater()
-            qapp.processEvents()
 
 
 # ── MSK144 bands ───────────────────────────────────────────────────────────
@@ -513,9 +483,9 @@ _SMOKE = textwrap.dedent('''
     out = {
         "central": sorted(w._status_widgets),
         "view": menus["View"],
-        "roster": type(w.decode_panel).__name__,
-        "roster_port": w._roster_server.port,
-        "roster_visible": w._roster_win.isVisible(),
+        "decode_list": type(w.decode_panel).__name__,
+        "has_roster": hasattr(w, "_roster_server") or hasattr(w, "_roster_win"),
+        "has_trx": hasattr(w, "_trx_win"),
         "size": [w.width(), w.height()],
         "band": w._band_combo.currentText(),
         "modes": {m: cb.isChecked() for m, cb in w._mode_checkboxes.items()},
@@ -546,10 +516,11 @@ def test_real_main_window_is_status_only(tmp_path):
     import json
     r = json.loads(line[7:])
     assert r["central"] == sorted(k for k, _t, _tip in sp.ROWS if k not in ("band", "utc"))
-    assert r["view"][:2] == ["Band Activity", "Roster"]
+    assert r["view"][0] == "Band Activity"
+    assert not any(x in r["view"] for x in ("Roster", "Transceiver and WSJT-X"))
     assert "Waterfall" not in r["view"]
-    assert r["roster"] == "DecodeList" and r["roster_visible"]
-    assert r["roster_port"] not in (8787, 8790)
+    assert r["decode_list"] == "DecodeList"
+    assert not r["has_roster"] and not r["has_trx"]
     assert r["size"][1] < 800                          # old tall geometry: position only
     assert r["band"]
     assert r["modes"] == {"FT8": True, "FT4": True, "MSK144": True}

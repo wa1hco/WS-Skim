@@ -187,17 +187,17 @@ def test_banner_states():
     assert lvl == "ok" and "SDR Manager is connected" in txt and "6 m" in txt
 
 
-def test_udp_row_bidirectional_and_click_to_work():
+def test_udp_row_is_outbound_to_ws_hub():
     rpt = SimpleNamespace(
         wsjtx_enabled=True, wsjtx_host="224.0.0.73", wsjtx_port=2237, stat_udp_sent=42,
-        instance_ids=lambda: ["SKIM-FLEX-6m-FT8"], pskreporter_enabled=False,
-        dx_enabled=False, stat_dx_status="", stat_dx_sent=0,
-        stat_psk_uploaded=0, stat_psk_queued=0, stat_last_psk_time="", stat_last_error="",
+        instance_ids=lambda: ["SKIM-FLEX-6m-FT8"], stat_last_error="",
     )
-    eng = SimpleNamespace(_skim_link=object())
-    rows = sp.reporting_rows(rpt, eng=eng)
-    assert "↔" in rows["udp"].value
-    assert "click-to-work" in rows["udp"].value
+    rows = sp.reporting_rows(rpt)
+    assert rows["udp"].value == "on → 224.0.0.73:2237 · 42 sent"
+    assert "↔" not in rows["udp"].value and "click-to-work" not in rows["udp"].value
+    assert set(rows) == {"udp", "error"}
+    assert "psk" not in {k for k, _t, _tip in sp.ROWS} and "dx" not in {k for k, _t, _tip in sp.ROWS}
+    assert "audio" not in {k for k, _t, _tip in sp.ROWS}
 
 
 def test_build_release_rows_and_updates_section_interactions(qapp, monkeypatch):

@@ -18,12 +18,3 @@ scipy
 # 0.59–0.65 is the working range against numpy 1.26, on the Python
 # versions in pyproject.toml requires-python (3.10–3.12).
 numba>=0.59,<0.66
-
-# sounddevice (PortAudio) — Windows/macOS WSJT-X audio bridge (#45).  Optional
-# on Linux (PipeWire/paplay path).  Lazy-imported only when the PortAudio
-# transport is selected.
-sounddevice>=0.4.6
-
-# websockets — SDRplay (SDRconnect) source talks to SDRconnect's WebSocket API.
-# Pure Python; the sync client is used (>= 13 has recv(timeout=)).
-websockets>=13

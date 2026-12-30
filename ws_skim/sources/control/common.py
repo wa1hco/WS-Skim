@@ -21,7 +21,6 @@ as their first argument and are called from ``ws_skim.runtime`` and the
 GUI.
 """
 
-from ... import env as _ws_env
 import logging
 import numpy as np
 
@@ -102,73 +101,3 @@ def _set_dual_pol(self, enabled: bool):
         self.spectrogram_data_v = np.full((self.max_history, self.fft_size), -130.0)
         self.spec_staging_v     = np.full((self.max_history, self.fft_size), -130.0)
     print(f"[source] dual_pol={'ON' if enabled else 'OFF'}", flush=True)
-
-
-def _setup_wsjtx_audio_export(self, dual: bool):
-    """Create the MAP144 -> WSJT-X audio exports for the B210 RF ports.
-
-    Default-on for the B210: one export per RF port
-        map144.RF0.rx   <- RX0 calling channel
-        map144.RF1.rx   <- RX1 calling channel   (dual-channel only)
-    Labels are RF0/RF1 (hardware ports), NOT H/V -- the antenna/polarization on
-    each port is operator-dependent and may change.
-
-    Transport is platform-specific (PipeWire null-sink on Linux; PortAudio into
-    VB-CABLE / BlackHole on Windows/macOS — see wsjtx_audio_export.py).  Opt out
-    with MAP144_WSJTX_AUDIO=0.  Never raises: a failed port disables that export
-    but must not block source start.
-    """
-    if getattr(self, '_wsjtx_exports', None):
-        return                                      # already built this session
-    if _ws_env.getenv("WSJTX_AUDIO", "1") == "0":
-        return                                      # explicit opt-out
-    from ...wsjtx.wsjtx_audio_export import WsjtxAudioExporter
-    n_ports = 2 if dual else 1
-    exports = {}
-    for rf in range(n_ports):
-        # Programmatic name: dotted machine token (never shown in a GUI; matches
-        # the `flex.sliceA.tx` convention).  Description: the spaced human label
-        # WSJT-X/pavucontrol actually show on Linux -> the operator records
-        # "Monitor of <description>".  On Windows/macOS the PortAudio device
-        # name is what WSJT-X lists (CABLE Output / BlackHole).  RF0/RF1 =
-        # hardware ports, not H/V.
-        sink   = f"map144.RF{rf}.rx"
-        desc   = f"MAP144 RF{rf} RX -> WSJT-X"
-        stream = f"RF{rf} RX 12k->48k feed -> {sink}"
-        try:
-            exports[rf] = WsjtxAudioExporter(
-                sink_name=sink, label=f"RF{rf}",
-                description=desc, stream_name=stream,
-                index=rf, rf=rf)
-        except Exception as exc:                    # never break source start
-            logger.warning("[wsjtx-audio] RF%d sink '%s' disabled: %s",
-                           rf, sink, exc)
-    self._wsjtx_exports = exports
-    for rf in sorted(exports):
-        exp = exports[rf]
-        hint = getattr(getattr(exp, "_transport", None), "wsjtx_input_hint", None)
-        if hint:
-            logger.info("[wsjtx-audio] RF%d ready -> in WSJT-X set Audio Input = %s",
-                        rf, hint)
-        else:
-            logger.info("[wsjtx-audio] RF%d ready -> in WSJT-X set "
-                        "Audio Input = 'Monitor of MAP144 RF%d RX -> WSJT-X'",
-                        rf, rf)
-
-
-def _teardown_wsjtx_audio_export(self):
-    """Close the B210 RF-port audio exporters (on source stop / switch away).
-
-    Each exporter's close() also unloads its null sink, so the bridge's
-    device disappears from WSJT-X when the B210 is no longer the active
-    source (rather than lingering as a silent monitor).
-    """
-    exports = getattr(self, '_wsjtx_exports', None)
-    if not exports:
-        return
-    for exp in exports.values():
-        try:
-            exp.close()
-        except Exception:
-            logger.debug('%s: ignored error', '_teardown_wsjtx_audio_export', exc_info=True)
-    self._wsjtx_exports = {}

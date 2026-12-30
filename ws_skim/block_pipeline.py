@@ -39,7 +39,7 @@ def _make_engine_bridge_sink_class():
 
     The bridge consumes ``Event(kind="decode")`` records from the DecoderBlock
     and pushes the payload into ``engine._decode_queue`` in the legacy dict
-    shape, so the GUI decode panel and PSKReporter / WSJT-X UDP / DXcluster
+    shape, so the GUI decode list and WSJT-X UDP publishing to WS Hub
     reporting work unchanged.  Heatmap launch-marker correlation is not
     carried yet (block decodes have no matching ``_jt9_markers`` entry).
     """

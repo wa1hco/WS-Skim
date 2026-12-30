@@ -30,7 +30,7 @@ map (downsampled for display), candidates, and ~2.8 kHz jt9 sections — is
 published as soon as the search ends.  The same worker then runs jt9 on each
 section (:mod:`ft8_decode`) and publishes a second ``PeriodResult`` with the
 decodes.  Each decode also goes to ``engine._decode_queue`` (the main decode
-panel, WSJT-X UDP and PSKReporter, as for MSK144) and to ``decodes.jsonl``.
+list and WSJT-X UDP, as for MSK144) and to ``decodes.jsonl``.
 
 FT8 and FT4 can run together (``engine.period_modes``): each has its own
 period clock, decode history and worker thread, and its results go to

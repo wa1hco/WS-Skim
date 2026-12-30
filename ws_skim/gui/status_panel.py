@@ -73,8 +73,6 @@ ROWS = (
     ("centre", "Centre frequency", "Where the receiver is tuned (the middle of its span)."),
     ("iq", "IQ data", "Radio samples arriving per second, against the rate expected. "
                       "Green when at least 95% arrive."),
-    ("audio", "Audio to WSJT-X", "12 kHz audio streams WS Skim makes for WSJT-X "
-                                 "(USRP B210 only)."),
     ("decodes", "Decodes", "Decodes per minute for each mode over the last minute "
                            "(MSK144: decodes in the last 10 minutes)."),
     ("averaging", "Q65 / JT65 / JT4", "Detections offered to the decoder, and messages "
@@ -83,11 +81,8 @@ ROWS = (
                                       "hover for the running totals."),
     ("filtered", "Filtered", "FT8/FT4 decodes set aside as false since start "
                              "(kept in rejected.jsonl in the output folder)."),
-    ("udp", "WSJT-X UDP", "Bidirectional WSJT-X UDP: sends decodes to WS Hub, GridTracker, "
-                          "JTAlert and others, and listens for click-to-work from WSJT-X "
+    ("udp", "WSJT-X UDP", "Outbound WSJT-X UDP: sends decodes to WS Hub "
                           "(View → Reporting)."),
-    ("psk", "PSKReporter", "Spots uploaded to pskreporter.info (View → Reporting)."),
-    ("dx", "DX cluster", "Spots sent to a DX cluster node (View → Reporting)."),
     ("channels", "MSK144 channels", "IF channels the MSK144 detector watches, kHz from "
                                     "the centre."),
     ("error", "Last error", "The most recent reporting error, if any."),
@@ -212,10 +207,10 @@ def filtered_text(eng) -> tuple[str, str, str]:
         "By reason: " + ft8_engine.filter_detail(eng))
 
 
-def reporting_rows(rpt, eng=None) -> dict[str, Row]:
-    """UDP / PSKReporter / DX cluster / last-error rows from the Reporter."""
+def reporting_rows(rpt) -> dict[str, Row]:
+    """WSJT-X UDP and last-error rows from the Reporter."""
     if rpt is None:
-        return {k: Row(k, "not started", OFF) for k in ("udp", "psk", "dx")} | {
+        return {"udp": Row("udp", "not started", OFF),
             "error": Row("error", "none", OK)}
     err = str(getattr(rpt, "stat_last_error", "") or "")
     out = {}
@@ -229,40 +224,13 @@ def reporting_rows(rpt, eng=None) -> dict[str, Row]:
             except Exception:
                 ids = []
         level = ERR if err.startswith("UDP") else OK
-        base = f"on ↔ {dest} · {rpt.stat_udp_sent:,} sent"
-        if eng is not None and getattr(eng, "_skim_link", None) is not None:
-            base += " · listening for WSJT-X - Skim (click-to-work)"
+        base = f"on → {dest} · {rpt.stat_udp_sent:,} sent"
         tip = "Instances: " + (", ".join(ids) if ids else "none yet")
         out["udp"] = Row("udp", base, level, tip)
     else:
         out["udp"] = Row("udp", "off", OFF)
-    if getattr(rpt, "pskreporter_enabled", False):
-        last = rpt.stat_last_psk_time or "none yet"
-        level = ERR if err.startswith("PSKReporter") else OK
-        out["psk"] = Row("psk", f"on · {rpt.stat_psk_uploaded:,} uploaded · last {last}"
-                         f"{' UTC' if rpt.stat_last_psk_time else ''}", level,
-                         f"{rpt.stat_psk_queued} waiting for the next upload")
-    else:
-        out["psk"] = Row("psk", "off", OFF)
-    if getattr(rpt, "dx_enabled", False):
-        st = str(rpt.stat_dx_status or "")
-        level = OK if st.startswith("connected") else ERR if st.startswith("error") else WARN
-        out["dx"] = Row("dx", f"{st} · {rpt.stat_dx_sent:,} spots", level)
-    else:
-        out["dx"] = Row("dx", "off", OFF)
     out["error"] = Row("error", err or "none", ERR if err else OK)
     return out
-
-
-def audio_text(eng) -> tuple[str, str, str]:
-    exports = getattr(eng, "_wsjtx_exports", None) or {}
-    if not exports:
-        return "off", OFF, ""
-    names = ", ".join(str(getattr(e, "label", k)) for k, e in sorted(exports.items()))
-    dropped = sum(int(getattr(e, "_dropped", 0) or 0) for e in exports.values())
-    return (f"{len(exports)} stream{'s' if len(exports) > 1 else ''} ({names})"
-            + (f" · {dropped:,} dropped" if dropped else ""),
-            WARN if dropped else OK, "")
 
 
 def status_rows(eng, now: float | None = None) -> dict[str, Row]:
@@ -280,15 +248,13 @@ def status_rows(eng, now: float | None = None) -> dict[str, Row]:
     if error:
         rows["iq"] = Row("iq", error, ERR, error)
         rows["receiver"] = Row("receiver", None, ERR, error)
-    a_txt, a_level, a_tip = audio_text(eng)
-    rows["audio"] = Row("audio", a_txt, a_level, a_tip)
     d_txt, d_level = decodes_text(eng)
     rows["decodes"] = Row("decodes", d_txt, OFF if src == "idle" else d_level)
     av_txt, av_level, av_tip = averaging_text(eng)
     rows["averaging"] = Row("averaging", av_txt, av_level, av_tip)
     f_txt, f_level, f_tip = filtered_text(eng)
     rows["filtered"] = Row("filtered", f_txt, f_level, f_tip)
-    rows.update(reporting_rows(getattr(eng, "reporter", None), eng=eng))
+    rows.update(reporting_rows(getattr(eng, "reporter", None)))
     msk = "MSK144" in _modes(eng)
     rows["channels"] = Row("channels", None, OK if msk else OFF)
     rows["utc"] = Row("utc", None, OK)
@@ -569,7 +535,7 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     ver, build = version_text()
     tip = ("Wideband FT8 / FT4 / MSK144 skimmer for one radio.\n"
            f"Build: {build}\n"
-           "Decodes: View → Roster.  Band picture: View → Band Activity.")
+           "Band picture: View → Band Activity.")
 
     # ── Header ────────────────────────────────────────────────────────────────
     head_row = QtWidgets.QHBoxLayout()
@@ -673,7 +639,7 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     rx_lay.addLayout(rx_ctrl)
 
     rx_grid = _make_row_grid()
-    for i, key in enumerate(("receiver", "iq", "audio")):
+    for i, key in enumerate(("receiver", "iq")):
         _add_status_row(rx_grid, i, key, external, self._status_widgets, font)
     rx_lay.addLayout(rx_grid)
     v.addWidget(rx_group)
@@ -767,11 +733,11 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     # ── 4. Spots and reporting ────────────────────────────────────────────────
     rpt_group, rpt_lay = _make_section(
         "Spots and reporting",
-        "Where WS Skim sends spots and listens for WSJT-X click-to-work (View → Reporting).",
+        "Where WS Skim sends decodes: outbound WSJT-X UDP to WS Hub (View → Reporting).",
         "reportingGroup",
     )
     rpt_grid = _make_row_grid()
-    for i, key in enumerate(("udp", "psk", "dx", "error")):
+    for i, key in enumerate(("udp", "error")):
         _add_status_row(rpt_grid, i, key, external, self._status_widgets, font)
     rpt_lay.addLayout(rpt_grid)
     v.addWidget(rpt_group)
@@ -787,7 +753,7 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     self._section_groups.append(upd_group)
 
     # ── Footer hint ───────────────────────────────────────────────────────────
-    hint = QtWidgets.QLabel("Decodes: View → Roster  ·  Band picture: View → Band Activity")
+    hint = QtWidgets.QLabel("Band picture: View → Band Activity")
     hint.setProperty("role", "hint")
     hint.setFont(ui_font(HINT_PT))
     hint.setWordWrap(True)
@@ -827,7 +793,7 @@ def update_status_panel(self, now: float | None = None) -> None:
             f"\n\nStatus: {LEVEL_WORDS[row.level]}"
         for x in (dot, name, value):
             x.setToolTip(full)
-        visible = not (key in ("channels", "averaging", "audio") and row.level == OFF)
+        visible = not (key in ("channels", "averaging") and row.level == OFF)
         for x in (dot, name, value):
             x.setVisible(visible)
 

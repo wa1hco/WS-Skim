@@ -52,7 +52,7 @@ _LIVE_ENGINES: weakref.WeakSet = weakref.WeakSet()
 #       WAVs / decodes.jsonl / launches.jsonl to the legacy location
 #       (``MSK144/detections/``), and pushes decode dicts into
 #       ``engine._decode_queue`` so the existing GUI decode panel +
-#       PSKReporter + WSJT-X UDP + DXcluster reporting keep working.
+#       WSJT-X UDP reporting to WS Hub keeps working.
 #
 #   ``WS_SKIM_USE_BLOCKS=0`` (default) → legacy detect+decode owns the
 #       run, no Block runtime is started.  Used as a kill-switch
@@ -267,17 +267,6 @@ class Engine:
         self._ch_buf_end = 0
         self._ch_buf_v = np.zeros((N_CHANNELS, _ch_buf_cap), dtype=np.complex64)
         self._ch_buf_v_end = 0
-
-        # --- live audio export to WSJT-X (per-RF-port PipeWire sinks) --------
-        # Read-only tap of each RF port's calling channel (row 0).  The exporters
-        # are created by sources.control.common._setup_wsjtx_audio_export when the B210 starts
-        # (default-on on Linux), keyed by RF-port index:
-        #     0 -> ch_out   (RX0)        sink 'map144_RF0'
-        #     1 -> ch_out_v (RX1)        sink 'map144_RF1'  (dual-channel only)
-        # Empty for sources/platforms where the bridge isn't active.  See
-        # wsjtx_audio_export.py.
-        self._calling_ch_idx = 0          # ch_signed=0 = calling channel = row 0
-        self._wsjtx_exports  = {}         # {rf_port_idx: WsjtxAudioExporter}
 
         # Metric history (rolling 25th-percentile baseline) — independent per pol
         self._metric_hist_buf   = np.zeros((_METRIC_HIST_DEPTH, N_CHANNELS), dtype=np.float32)

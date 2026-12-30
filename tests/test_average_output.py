@@ -204,17 +204,16 @@ def test_q65_instances_idle_after_eight_minutes():
     assert reporting.idle_limit_s("FT8") == 120.0 and reporting.idle_limit_s("FT4") == 60.0
 
 
-# ── Roster / decode panel and Band Activity ──────────────────────────────
+# ── Decode list and Band Activity ──────────────────────────────
 
-def test_roster_and_decode_panel_take_the_record():
-    from ws_skim.roster.model import RosterSession
-    sess = RosterSession(my_call="WA1HCO", my_grid="FN42", log_path="")
-    from ws_skim.roster.model import add_queue_record
+def test_decode_list_takes_the_record():
+    from ws_skim.decode_list import DecodeList, add_queue_record
+    decodes = DecodeList()
     rec = fe.decode_record(ao.to_decode(_rd(), CENTER_HZ))
-    row = add_queue_record(sess.decodes, rec, 144.174)
+    row = add_queue_record(decodes, rec, 144.174)
     assert row.mode == "Q65" and row.snr == -24 and row.message == "K1ABC W9XYZ EN37"
     assert row.df_hz == int(round(rec["audio_hz"]))
-    assert sess.decodes.recent_count(3600, "Q65", now=P0 + 10) == 1
+    assert decodes.recent_count(3600, "Q65", now=P0 + 10) == 1
 
 
 def test_band_activity_marks_q65_and_jt65_by_period_and_submode():

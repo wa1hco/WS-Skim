@@ -663,7 +663,7 @@ class _LayoutMixin:
         self._report_btn = QtWidgets.QPushButton("Report All Decodes")
         self._report_btn.setEnabled(self._reporter is not None and self._callsigns_wav)
         _report_tip = (
-            "Report all successful decodes in the list to PSKReporter and WSJT-X UDP.\n"
+            "Report all successful decodes in the list to WS Hub over WSJT-X UDP.\n"
             "WAV decodes are not reported automatically."
             if self._callsigns_wav else
             "Reporting disabled — this WAV was generated without real callsigns."

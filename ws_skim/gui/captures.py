@@ -106,10 +106,8 @@ def _restore_decode_history(self, n: int = 200) -> None:
     on the item so the context-menu lookup works for restored entries
     too.
 
-    Restored rows keep the decode's own time (status counts and right-click
-    use it) but are NOT fed to the live roster: they were heard in an earlier
-    session, and stamping them with this launch's clock made old, often false,
-    calls show up as a few seconds old after every restart.
+    Restored rows keep the decode's own time (status counts use it) rather
+    than this launch's clock.
     """
     import json
     import re

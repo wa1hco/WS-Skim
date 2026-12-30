@@ -24,7 +24,7 @@ This block consumes both:
     :class:`MSK144DetectorBlock`)
 
 …and emits a :class:`DecodeEventStream` for downstream consumers
-(:class:`ReporterBlock` for PSKReporter / DXcluster, the future
+(:class:`ReporterBlock` for WSJT-X UDP publishing, the future
 Decode-panel sub-feature of :class:`DisplayBlock`).
 
 Build history
@@ -137,7 +137,7 @@ class DecoderBlockConfig(BlockConfig):
 
     # Receiver tuned-centre frequency (MHz) for log/dial reporting.
     # Combined with the detection event's fc_hz to compute the on-air
-    # carrier frequency for decode logging and PSKReporter spotting.
+    # carrier frequency for decode logging and WSJT-X UDP spotting.
     center_freq_mhz: float = 50.260
 
     # Dual-polarisation flag.  When True the ring is expected to carry

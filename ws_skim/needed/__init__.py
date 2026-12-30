@@ -13,4 +13,4 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Needed-station logic for the WS Skim roster (adapted from WS Hub)."""
+"""Amateur band labels (adapted from WS Hub)."""

@@ -259,7 +259,7 @@ class AnalysisWindow(_LayoutMixin, _RenderMixin, _DecodeMixin, QtWidgets.QWidget
 
 
     def _on_report_selected(self):
-        """Report all successful decodes in the list to PSKReporter / WSJT-X UDP."""
+        """Report all successful decodes in the list to WS Hub over WSJT-X UDP."""
         if self._reporter is None:
             return
         reported = []

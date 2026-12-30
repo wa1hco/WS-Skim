@@ -142,38 +142,12 @@ self._n1mm_empty_lbl = tk.Label(..., fg="{st.DIM}")
     return tmp_path
 
 
-def test_sync_tool_check_and_write(tmp_path, monkeypatch):
+def test_sync_tool_check(tmp_path, monkeypatch):
     import sync_ws_style as sync  # pythonpath includes tools/dev
 
     hub = _fake_hub(tmp_path / "hub")
-    dest = tmp_path / "wims.css"
-    # Prefix behind Hub, plus the Skim appendix.
-    dest.write_text(
-        ":root { --bg:#old; }\n\n"
-        f"{st.CSS_APPENDIX_MARK}\n"
-        "#log-line {{ color: var(--dim); }}\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(sync, "ROOT", tmp_path)
-    # Point SKIM path used by the tool at dest: patch module attribute used
-    # as ROOT / SKIM_CONSOLE_CSS by passing dest through write_css/check_css.
     problems = sync.check_launcher(hub)
     assert problems == [], problems
-    css_problems = sync.check_css(hub, dest)
-    assert css_problems and any("behind" in p for p in css_problems)
-    sync.write_css(hub, dest)
-    text = dest.read_text(encoding="utf-8")
-    assert ":root { --bg:#f6f8fa;" in text
-    assert st.CSS_APPENDIX_MARK in text
-    assert "#log-line" in text
-    assert sync.check_css(hub, dest) == []
-
-    # End-to-end main() with --hub.  Redirect ROOT so --write hits dest.
-    # Instead, call main after planting a skim tree layout.
-    skim_css = tmp_path / st.SKIM_CONSOLE_CSS
-    skim_css.parent.mkdir(parents=True)
-    skim_css.write_text(dest.read_text(encoding="utf-8"), encoding="utf-8")
-    monkeypatch.setattr(sync, "ROOT", tmp_path)
     assert sync.main(["--hub", str(hub)]) == 0
     # Missing checkout.
     assert sync.main(["--hub", str(tmp_path / "nope")]) == 2
@@ -193,12 +167,6 @@ def test_sync_tool_discovers_neighbour(tmp_path):
     assert sync.discover_hub(None, start=isolated) is None
 
 
-def test_roster_css_has_appendix():
-    css = (ROOT / st.SKIM_CONSOLE_CSS).read_text(encoding="utf-8")
-    assert st.CSS_APPENDIX_MARK in css
-    assert "#log-line" in css
-
-
 def test_style_matches_nearby_hub_if_present():
     """If a neighbouring Hub checkout is current, the constants must match it.
 
@@ -210,9 +178,7 @@ def test_style_matches_nearby_hub_if_present():
     hubs = sync.discover_hubs(start=ROOT)
     if not hubs:
         pytest.skip("no neighbouring WS Hub checkout")
-    css = ROOT / st.SKIM_CONSOLE_CSS
-    matched = [hub for hub in hubs
-               if not (sync.check_launcher(hub) + sync.check_css(hub, css))]
+    matched = [hub for hub in hubs if not sync.check_launcher(hub)]
     if matched:
         return
     pytest.skip(

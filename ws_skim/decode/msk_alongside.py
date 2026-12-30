@@ -15,7 +15,7 @@ centred on its calling frequency, decoded by a second, bare
 pattern as receiver 2 and the extra KiwiSDR slots.  So the MSK144 detector,
 channelizer and decoder run unchanged at 48 kHz and search only their own
 sub-band (MSK144 operators keep to their segment), and the decodes join the
-same Roster, Band Activity, WSJT-X UDP and PSKReporter with their true RF.
+same Band Activity and WSJT-X UDP with their true RF.
 
 Pan layout (:func:`fit_center_mhz`): the receiver centre is picked so the
 MSK144 slice (calling frequency ± :data:`~ws_skim.dsp.msk_subband.SLICE_HALF_KHZ`)

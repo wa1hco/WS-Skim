@@ -272,7 +272,7 @@ def test_reporter_emits_one_instance_per_mode_and_sends_close(tmp_path):
     port = recv.getsockname()[1]
 
     rpt = Reporter()
-    rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", port, False)
+    rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", port)
     rpt.set_context(source="sdrmanager", center_hz=144_160_000, bandwidth_hz=48_000)
     rpt.start()
     try:

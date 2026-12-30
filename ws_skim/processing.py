@@ -1290,10 +1290,9 @@ def _stage_channelize(self, rec: ChunkRecord, blk: BlankedChunk) -> ChannelChunk
     # are batched over 2×N_CHANNELS rows instead of two separate passes.
     # FT8/FT4 search the wideband IQ ring and never read the channels, so
     # skip the channelizer (a third of the per-chunk CPU) unless MSK144 runs
-    # (only at 48 kHz) or the B210 WSJT-X audio bridge taps channel 0.
-    _need_channels = ((getattr(self, 'mode', 'MSK144') == 'MSK144'
-                       and int(self.sample_rate) == BASE_RATE)
-                      or bool(getattr(self, '_wsjtx_exports', None)))
+    # (only at 48 kHz).
+    _need_channels = (getattr(self, 'mode', 'MSK144') == 'MSK144'
+                      and int(self.sample_rate) == BASE_RATE)
     if not _need_channels:
         ch_out = np.zeros((N_CHANNELS, 0), dtype=np.complex64)
         ch_out_v = ch_out if dual_pol else None
@@ -1306,20 +1305,6 @@ def _stage_channelize(self, rec: ChunkRecord, blk: BlankedChunk) -> ChannelChunk
     else:
         ch_out   = apply_channelizer(cleaned, self._ch_state, lp_taps=self._ch_taps)
         ch_out_v = None
-
-    # Live audio export to WSJT-X (read-only tap; no-op unless the B210 bridge
-    # is active).  One PipeWire sink per RF port, fed from that port's calling
-    # channel (row 0) every chunk so each WSJT-X soundcard stream stays gap-free
-    # and real-time-paced: RF0 <- ch_out (RX0), RF1 <- ch_out_v (RX1).
-    _wx_exports = getattr(self, '_wsjtx_exports', None)
-    if _wx_exports:
-        _idx = self._calling_ch_idx
-        _exp0 = _wx_exports.get(0)
-        if _exp0 is not None:
-            _exp0.feed(ch_out[_idx])
-        _exp1 = _wx_exports.get(1)
-        if _exp1 is not None and ch_out_v is not None:
-            _exp1.feed(ch_out_v[_idx])
 
     # ── 3. Per-channel detection ──────────────────────────────────────────────
     # Post-TX settling gate — discard channelizer output and skip detection for

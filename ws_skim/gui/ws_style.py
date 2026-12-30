@@ -21,11 +21,8 @@ that opens when you start WS Hub).  Values below are taken from:
   ``_set_banner``
 * ``src/wims/launcher/home_panel.py`` — section frames and body labels
 
-The roster page follows the WS Hub *console* stylesheet
-(``src/wims/server/static/wims.css``), copied into
-``ws_skim/roster/static/wims.css``.  ``tools/dev/sync_ws_style.py``
-checks these constants against a Hub checkout and can refresh that
-copy.
+``tools/dev/sync_ws_style.py`` checks these constants against a Hub
+checkout.
 
 Icon branding (not used as the launcher background) is the WIMS blue
 rounded square, RGB 11, 92, 173.
@@ -84,16 +81,8 @@ WIMS_BLUE = "#0b5cad"
 OK, WARN, ERR, OFF = "ok", "warn", "err", "off"
 LEVEL_COLORS = {OK: LEVEL_OK, WARN: LEVEL_WARN, ERR: LEVEL_ERR, OFF: LEVEL_OFF}
 
-# Roster CSS: everything after this comment is WS Skim's own appendix.
-# ``tools/dev/sync_ws_style.py`` keeps the Hub prefix in sync and leaves
-# this block in place.
-CSS_APPENDIX_MARK = "/* WS Skim roster page extras */"
-
-# Hub files that define the launcher look (paths inside a Hub checkout).
 HUB_LAUNCHER_APP = "src/wims/launcher/app.py"
 HUB_LAUNCHER_HOME = "src/wims/launcher/home_panel.py"
-HUB_CONSOLE_CSS = "src/wims/server/static/wims.css"
-SKIM_CONSOLE_CSS = "ws_skim/roster/static/wims.css"
 
 
 def resolved_family() -> str:

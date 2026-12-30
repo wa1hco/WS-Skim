@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Where decodes go: WSJT-X UDP / PSKReporter reporting, the spot bus, MAP65 export, geography.
+"""Where decodes go: outbound WSJT-X UDP reporting, the spot bus, MAP65 export, geography.
 
 See docs/plan/modularization-finish.md for the module map.
 """

@@ -37,7 +37,7 @@ period is due, the new period is skipped and logged.
 Results land on ``eng._average_results[mode]`` as a list of
 :class:`~ws_skim.decode.decoder_router.RouterDecode` (and ``eng._average_result``
 is the most recent), and every decode goes out the way FT8 / FT4 / MSK144
-decodes do (:mod:`ws_skim.decode.average_output`: decode panel, Roster, Band
+decodes do (:mod:`ws_skim.decode.average_output`: decode list, Band
 Activity, Band Map, WSJT-X UDP).  Each finished period is also counted
 on ``eng._average_count_log`` for the status panel (detections offered
 to the decoder, and messages decoded).

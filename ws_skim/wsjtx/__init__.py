@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""WSJT-X integration: UDP protocol, WSJT-X for WS Skim, click-to-work, rigctl and audio export.
+"""WSJT-X UDP protocol: outbound Heartbeat, Status and Decode publishing to WS Hub.
 
 See docs/plan/modularization-finish.md for the module map.
 """

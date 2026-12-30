@@ -65,7 +65,7 @@ def enabled_modes(app=None) -> tuple[str, ...]:
     msk = str(getattr(app, "mode", "") or "") == "MSK144" and not period
     if period and not msk:
         # MSK144 running alongside FT8/FT4 is a mode like the others (it has
-        # its own decodes in the Roster and Band Activity).
+        # its own decodes in Band Activity).
         from ...decode import msk_alongside
         try:
             msk = (getattr(app, "_msk_companion", None) is not None

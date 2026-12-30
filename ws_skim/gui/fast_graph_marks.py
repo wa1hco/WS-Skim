@@ -165,8 +165,7 @@ def marker_near(comp, plot, window: str, x_sec: float, y_mhz: float):
 def open_detection(eng, comp, marker) -> None:
     """Open a detection in the Analysis Window (the existing MSK144 examination).
 
-    A decoded ping opens its saved burst WAV, as View -> Roster's right-click
-    "Open in Analysis Window" does.  Any other detection opens the 15 s of the
+    A decoded ping opens its saved burst WAV in the Analysis Window.  Any other detection opens the 15 s of the
     MSK144 engine's IQ around it, saved to the captures folder like a
     Fast Graph capture.
     """

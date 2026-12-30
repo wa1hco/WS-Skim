@@ -377,8 +377,8 @@ def test_enabled_modes_and_filtered_legend():
     assert ba_modes.enabled_modes(Msk()) == ("MSK144",)
 
 
-def test_msk144_alongside_is_a_roster_mode():
-    """The Roster's mode boxes include MSK144 while it runs beside FT8/FT4."""
+def test_msk144_alongside_is_a_band_activity_mode():
+    """Band Activity counts MSK144 as a mode while it runs beside FT8/FT4."""
     class App:
         period_modes = ("FT8", "FT4")
         mode = "FT8"

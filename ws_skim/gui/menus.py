@@ -60,16 +60,12 @@ def build_menus(self):
     cand_map_action   = QtWidgets.QAction("MSK144 Sync Candidate Map",  self)
     iq_nb_action      = QtWidgets.QAction("Noise Blanker",              self)
     reporting_action  = QtWidgets.QAction("Reporting",                  self)
-    trx_action        = QtWidgets.QAction("Transceiver and WSJT-X",     self)
     map65_action      = QtWidgets.QAction("MAP65 Export",               self)
     band_map_action   = QtWidgets.QAction("Band Map",                   self)
-    roster_action     = QtWidgets.QAction("Roster",                     self)
-    roster_action.setCheckable(True)
-    roster_action.setToolTip("Needed-station roster in a browser window (filters, badges, Ctrl +/- zoom)")
     sdrmanager_action = QtWidgets.QAction("SDR Manager",                self)
     # Toggle-style View entries — checked state mirrors window visibility.
     for act in (fg_action, det_action, sync_det_action, cand_map_action, iq_nb_action,
-                reporting_action, trx_action, map65_action, band_map_action,
+                reporting_action, map65_action, band_map_action,
                 sdrmanager_action):
         act.setCheckable(True)
         act.setChecked(True)
@@ -150,8 +146,6 @@ def build_menus(self):
         "sdrmanager_action": sdrmanager_action,
         "map65_action": map65_action,
         "reporting_action": reporting_action,
-        "roster_action": roster_action,
         "screenshot_action": screenshot_action,
         "sync_det_action": sync_det_action,
-        "trx_action": trx_action,
     }
