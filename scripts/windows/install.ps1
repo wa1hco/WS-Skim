@@ -361,28 +361,6 @@ if ($wantGpu) {
     }
 }
 
-# -- 5. Ettus UHD + B210 firmware (for router / USRP) -------------------
-if (-not $SkipUhd) {
-    Write-Host ""
-    Write-Host "Installing / verifying Ettus UHD + B210 firmware ..." -ForegroundColor Cyan
-    $uhdHelper = Join-Path $RepoDir 'scripts\windows\Install-UhdWindows.ps1'
-    if (-not (Test-Path -LiteralPath $uhdHelper)) {
-        Write-Host "WARNING: $uhdHelper missing; skipping UHD install." -ForegroundColor Yellow
-    } else {
-        $uhdProc = Start-Process -FilePath 'powershell.exe' `
-            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$uhdHelper`"") `
-            -Wait -PassThru
-        if ($uhdProc.ExitCode -ne 0) {
-            Write-Host "WARNING: UHD / B210 firmware install failed (exit $($uhdProc.ExitCode))." -ForegroundColor Yellow
-            Write-Host "  Router/B210 will not work until UHD is installed." -ForegroundColor Yellow
-            Write-Host "  Retry: powershell -ExecutionPolicy Bypass -File scripts\windows\Install-UhdWindows.ps1" -ForegroundColor Yellow
-            Write-Host "  Or use the offline kit: scripts\windows\install-b210.bat" -ForegroundColor Yellow
-        }
-    }
-} else {
-    Write-Host "Skipping Ettus UHD install (-SkipUhd)." -ForegroundColor Yellow
-}
-
 # -- 6. Verify jt9 discovery --------------------------------------------
 Write-Host "Verifying jt9 discovery ..." -ForegroundColor Cyan
 $jt9Path = & $VenvPython -c "from ws_skim.decode.msk144_detection import find_jt9; p = find_jt9(); print(p if p else '')"
@@ -404,9 +382,5 @@ Write-Host "WS Skim v$WsSkimVersion ready." -ForegroundColor Green
 Write-Host "To run:"
 Write-Host "    cd $RepoDir"
 Write-Host "    .\scripts\windows\run.bat"
-Write-Host "Router (needs UHD firmware above + a Python with 'import uhd'):"
-Write-Host "    .\scripts\windows\run-router.bat"
-Write-Host "  B210 Python bindings: use kit env\ or conda install -c conda-forge uhd"
-Write-Host "  (pip .venv alone cannot import uhd on Windows)."
 Write-Host ""
 Write-Host "The first launch may take ~10 s while numba JIT-compiles its hot paths."

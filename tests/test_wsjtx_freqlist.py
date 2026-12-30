@@ -2,16 +2,14 @@
 #
 # Licensed under GPL-3.0-or-later.
 """WSJT-X for WS Skim's frequency list (Settings > Frequencies, "Pref" column)
-read from its ini, and the home dial taken from it."""
+read from its ini."""
 from __future__ import annotations
 
 import os
 import struct
-from types import SimpleNamespace
 
 import pytest
 
-from ws_skim.sources import flex_pan
 from ws_skim.wsjtx import wsjtx_freqlist as fl
 from ws_skim.wsjtx.wsjtx_udp import band_label
 
@@ -130,47 +128,3 @@ def test_reread_when_the_file_changes_and_never_written(tmp_path):
     p.write_text(ini_text([(7_074_000, "FT8", True)]))
     os.utime(p, ns=(2_000_000_000, 2_000_000_000))
     assert _pref(fl.read_entries(p), "FT8", 7.074) == 7.074
-
-
-# ── the home dial ────────────────────────────────────────────────────────────
-
-def _eng(mode="FT8", pm=("FT8", "FT4"), calling=7.056):
-    return SimpleNamespace(mode=mode, period_modes=pm, calling_freq_mhz=calling)
-
-
-def _ini(monkeypatch, tmp_path, items):
-    p = tmp_path / "WSJT-X - Skim.ini"
-    p.write_text(ini_text(items))
-    monkeypatch.setattr(flex_pan, "pref_ini_path", lambda: p)
-    return p
-
-
-def test_home_dial_is_the_pref_ft8_over_the_last_used_dial(monkeypatch, tmp_path):
-    _ini(monkeypatch, tmp_path, JEFF)
-    assert flex_pan.home_dial_mhz(_eng(calling=7.056)) == 7.074     # last used 7.056, Pref 7.074
-    assert flex_pan.home_dial_mhz(_eng(mode="FT4", pm=("FT4",), calling=7.074)) == 7.0475
-    assert flex_pan.home_dial_mhz(_eng(calling=14.074)) == 14.074
-
-
-def test_home_dial_falls_back_when_nothing_is_preferred(monkeypatch, tmp_path):
-    _ini(monkeypatch, tmp_path, [(7_074_000, "FT8", False), (7_052_000, "ALL", True)])
-    assert flex_pan.home_dial_mhz(_eng(calling=7.0745)) == 7.0745   # the stored dial
-    assert flex_pan.home_dial_mhz(_eng(calling=14.074)) == 14.074
-
-
-def test_home_dial_without_a_wsjtx_ini_is_the_stored_dial():
-    assert flex_pan.home_dial_mhz(_eng(calling=7.074)) == 7.074     # conftest: no ini
-
-
-def test_home_dial_follows_a_changed_list(monkeypatch, tmp_path):
-    p = _ini(monkeypatch, tmp_path, [(7_056_000, "FT8", True)])
-    os.utime(p, ns=(1_000_000_000, 1_000_000_000))
-    assert flex_pan.home_dial_mhz(_eng(calling=7.074)) == 7.056
-    p.write_text(ini_text([(7_074_000, "FT8", True)]))
-    os.utime(p, ns=(2_000_000_000, 2_000_000_000))
-    assert flex_pan.home_dial_mhz(_eng(calling=7.074)) == 7.074
-
-
-def test_msk144_alone_has_no_home_dial(monkeypatch, tmp_path):
-    _ini(monkeypatch, tmp_path, JEFF)
-    assert flex_pan.home_dial_mhz(_eng(mode="MSK144", pm=(), calling=50.260)) is None

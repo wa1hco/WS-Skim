@@ -66,11 +66,7 @@ def _on_fast_graph_click(self, x_sec, y_mhz, modifiers, window='current'):
     src_wav = getattr(self, 'selected_wav_path', None)
     is_test = mode == 'wav'
     _source_labels = {
-        'radio':  'Flex Radio',
-        'airspy': 'Airspy HF+',
-        'rtlsdr': 'RTL-SDR',
-        'usrp':   'USRP B210',
-        'sdrconnect': 'SDRplay (SDRconnect)',
+        'sdrmanager': 'SDR Manager',
     }
     if mode == 'wav' and src_wav:
         from pathlib import Path as _Path

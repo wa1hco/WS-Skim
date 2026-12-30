@@ -19,7 +19,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from ws_skim.gui import band_activity_window as ba  # noqa: E402
 from ws_skim.gui.band_activity import axis as ba_axis  # noqa: E402
 from ws_skim.gui.band_activity import detections as ba_detections  # noqa: E402
-from ws_skim.gui.band_activity import kiwi_drag as ba_kiwi_drag  # noqa: E402
 from ws_skim.gui.band_activity import markers as ba_markers  # noqa: E402
 from ws_skim.gui.band_activity import modes as ba_modes  # noqa: E402
 from ws_skim.gui.band_activity import settings as ba_settings  # noqa: E402
@@ -91,7 +90,7 @@ def _window(qapp, monkeypatch, settings=None, **eng_attrs):
         period_modes = ("FT8", "FT4")
         sample_rate = FS
         center_freq_mhz = CENTER
-        source_mode = "radio"
+        source_mode = "sdrmanager"
         _ft8_result = None
 
     eng = Eng()
@@ -543,82 +542,6 @@ def test_band_noise_is_drawn_as_visible_tint_not_white():
     assert abs(lo_flat - lo) < 1.5
 
 
-# ── Drag a Kiwi waterfall to retune its slot ─────────────────────────────────
-
-def test_kiwi_drag_target_moves_the_centre_only_for_a_pan():
-    f0, f1 = 14.0726, 14.0846                  # a slot centred on 14.0786
-    assert ba_kiwi_drag.kiwi_drag_target(f0, f1, f0, f1) is None             # nothing moved
-    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.00003, f1 + 0.00003, f0, f1) is None   # < 50 Hz
-    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.003, f1 + 0.003, f0, f1) == 14.0816
-    assert ba_kiwi_drag.kiwi_drag_target(f0 - 0.0021, f1 - 0.0021, f0, f1) == 14.0765
-    # Zoomed in or out: the view changed, not the slot.
-    assert ba_kiwi_drag.kiwi_drag_target(f0 + 0.002, f1 - 0.002, f0, f1) is None
-    assert ba_kiwi_drag.kiwi_drag_target(f0 - 0.01, f1 + 0.01, f0, f1) is None
-
-
-def test_dragging_a_kiwi_pane_retunes_the_slot_and_the_kiwi_window(qapp, monkeypatch):
-    from ws_skim.sources.control import kiwi as kiwi_ctl
-    from ws_skim.gui.source_windows import kiwi as sw_kiwi
-    from ws_skim.sources.kiwi_slots import KiwiSlotPlan
-    saved, reconciled = [], []
-    monkeypatch.setattr(kiwi_ctl, "_save_kiwi_plan", lambda app, plan: saved.append(plan))
-    monkeypatch.setattr(kiwi_ctl, "_reconcile_kiwi_slots", lambda app: reconciled.append(1))
-    plan = KiwiSlotPlan()
-    plan.set_enabled(3, True)                         # the 20 m slot
-    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
-    eng._kiwi_plan = plan
-    win._ba_kiwi_index = 3
-    _fill_waterfall(win._ba_wf, T0, 5.0)
-    f0, f1 = win._ba_wf.span_mhz()
-    assert plan.slots[3].freq_mhz == 14.0786
-    vb = win._ba_plot.getViewBox()
-    vb.setXRange(f0 + 0.0030, f1 + 0.0030, padding=0)         # user drags right
-    ba_kiwi_drag._kiwi_drag_settle(win)
-    centre = (f0 + f1) / 2.0 + 0.0030
-    assert plan.slots[3].freq_mhz == pytest.approx(round(centre, 4))
-    assert saved and reconciled                        # saved and the Kiwi retuned
-    assert win._ba_x_key is None                       # view refits on the new data
-    # A zoom changes the view only.
-    before = plan.slots[3].freq_mhz
-    vb.setXRange(f0 + 0.004, f1 - 0.004, padding=0)
-    ba_kiwi_drag._kiwi_drag_settle(win)
-    assert plan.slots[3].freq_mhz == before
-    # A pane that is not a Kiwi slot never retunes anything.
-    win._ba_kiwi_index = None
-    vb.setXRange(f0 + 0.01, f1 + 0.01, padding=0)
-    ba_kiwi_drag._kiwi_drag_settle(win)
-    assert plan.slots[3].freq_mhz == before
-    assert sw_kiwi.retune_kiwi_slot(eng, 3, before) is True      # no change is fine
-    assert sw_kiwi.retune_kiwi_slot(eng, 3, 50.313) is False     # out of range
-
-
-def test_kiwi_panes_added_while_running_are_filled_with_waterfall_rows(qapp, monkeypatch):
-    """A pane made for a slot enabled after start-up held a waterfall that was
-    never marked wanted, so its engine never pushed a row: no noise, no signals."""
-    from types import SimpleNamespace
-    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
-    slot_engs = [SimpleNamespace(rx_id=11 + i, center_freq_mhz=f)
-                 for i, f in enumerate((10.1396, 14.0786))]
-    views = [(0, eng, 7.0756)] + [(1 + i, e, e.center_freq_mhz)
-                                  for i, e in enumerate(slot_engs)]
-    monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main: views)
-    ba._sync_kiwi_panes(eng, win)
-    panes = win._ba_kiwi_panes
-    assert len(panes) == 2
-    for pane, slot_eng in zip(panes, slot_engs):
-        assert pane._ba_wf.wanted is True
-        assert slot_eng._band_wf is pane._ba_wf          # the engine fills this one
-    # A third slot enabled later is wanted too; Waterfall off stops them all.
-    views.append((3, SimpleNamespace(rx_id=14, center_freq_mhz=18.1036), 18.1036))
-    ba._sync_kiwi_panes(eng, win)
-    assert len(win._ba_kiwi_panes) == 3
-    assert all(p._ba_wf.wanted for p in win._ba_kiwi_panes)
-    win._ba_wf_cb.setChecked(False)
-    assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)
-    ba._sync_kiwi_panes(eng, win)
-    assert not any(p._ba_wf.wanted for p in win._ba_kiwi_panes)
-
-
 def test_resample_image_averages_when_shrinking_and_interpolates_when_stretching():
     """A 0/1 row pattern must not survive as thick streaks at a new height."""
     rows = np.zeros((100, 32), np.float32)
@@ -722,9 +645,8 @@ def test_color_levels_put_the_noise_at_the_requested_shade():
 
 def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatch):
     """One toolbar slider sets the noise shade on every pane, live, and is remembered."""
-    from types import SimpleNamespace
     from PyQt5 import QtCore
-    eng, win, settings = _window(qapp, monkeypatch, source_mode="kiwi")
+    eng, win, settings = _window(qapp, monkeypatch, source_mode="sdrmanager")
     sl = win._ba_noise_slider
     assert sl.orientation() == QtCore.Qt.Horizontal
     assert sl.minimum() == int(round(ba_settings.NOISE_SHADE_MIN * 100))
@@ -735,12 +657,7 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
     assert "white" in tip and "dark" in tip
     assert "every band" in tip or "one setting" in tip
 
-    slot_eng = SimpleNamespace(rx_id=11, center_freq_mhz=10.1396)
-    views = [(0, eng, 7.0756), (1, slot_eng, 10.1396)]
-    monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main: views)
-    ba._sync_kiwi_panes(eng, win)
     _fill_waterfall(win._ba_wf, T0, 30.0)
-    _fill_waterfall(win._ba_kiwi_panes[0]._ba_wf, T0, 30.0)
     win.show()
 
     def _item_shade(item, wf):
@@ -753,30 +670,16 @@ def test_noise_slider_is_shared_saved_and_applied_to_every_pane(qapp, monkeypatc
     ba.redraw(win, now=T0 + 30)
     assert settings[ba_settings.NOISE_SHADE_KEY] == pytest.approx(0.10)
     assert ba_settings._noise_shade(win) == pytest.approx(0.10)
-    assert ba_settings._noise_shade(win._ba_kiwi_panes[0]) == pytest.approx(0.10)
     assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.10, abs=0.08)
-    assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.10, abs=0.08)
 
     sl.setValue(65)
     ba.redraw(win, now=T0 + 30)
     assert settings[ba_settings.NOISE_SHADE_KEY] == pytest.approx(0.65)
     assert _item_shade(win._ba_img, win._ba_wf) == pytest.approx(0.65, abs=0.08)
-    assert _item_shade(win._ba_kiwi_panes[0]._ba_img, win._ba_kiwi_panes[0]._ba_wf) == pytest.approx(0.65, abs=0.08)
 
-    _eng2, win2, _ = _window(qapp, monkeypatch, settings, source_mode="kiwi")
+    _eng2, win2, _ = _window(qapp, monkeypatch, settings, source_mode="sdrmanager")
     assert win2._ba_noise_slider.value() == 65
     assert ba_settings._noise_shade(win2) == pytest.approx(0.65)
-
-
-def _kiwi_slot_views(eng, n):
-    """``n`` enabled Kiwi slots: the first is the main pane, the rest extras."""
-    from types import SimpleNamespace
-    freqs = (3.573, 7.074, 10.136, 14.074, 18.100, 21.074, 24.915)
-    views = [(0, eng, freqs[0])]
-    for i in range(1, n):
-        slot = SimpleNamespace(rx_id=10 + i, center_freq_mhz=freqs[i])
-        views.append((i, slot, freqs[i]))
-    return views
 
 
 def _visible_activity_panes(win):
@@ -784,9 +687,6 @@ def _visible_activity_panes(win):
     p2 = getattr(win, "_ba_pane2", None)
     if p2 is not None and not p2._ba_box.isHidden():
         out.append(p2)
-    for pane in getattr(win, "_ba_kiwi_panes", None) or []:
-        if not pane._ba_box.isHidden():
-            out.append(pane)
     return out
 
 
@@ -800,33 +700,30 @@ def test_every_waterfall_has_a_description_line_below_it(qapp, monkeypatch):
     """
     from PyQt5 import QtCore
 
-    eng, win, _s = _window(qapp, monkeypatch, source_mode="kiwi")
+    eng, win, _s = _window(qapp, monkeypatch, source_mode="sdrmanager")
     sizes = ((800, 600), (1000, 900), (700, 500))
-    for n in (1, 3, 7):
-        views = _kiwi_slot_views(eng, n)
-        monkeypatch.setattr("ws_skim.sources.kiwi_rx.slot_views", lambda main, v=views: v)
-        ba._sync_kiwi_panes(eng, win)
-        for width, height in sizes:
-            win.setMinimumSize(0, 0)
-            win.resize(width, height)
-            win.show()
-            qapp.processEvents()
-            ba.redraw(win, now=T0 + 30)
-            qapp.processEvents()
-            panes = _visible_activity_panes(win)
-            assert len(panes) == n
-            wr = QtCore.QRect(0, 0, win.width(), win.height())
-            for i, pane in enumerate(panes):
-                lab, plot = pane._ba_status, pane._ba_plot
-                assert lab.isVisible()
-                assert lab.height() > 0, f"pane {i}/{n} label has no height at {width}x{height}"
-                lt = lab.mapTo(win, QtCore.QPoint(0, 0))
-                lb = lab.mapTo(win, QtCore.QPoint(max(lab.width() - 1, 0),
-                                                  max(lab.height() - 1, 0)))
-                pb = plot.mapTo(win, QtCore.QPoint(0, plot.height()))
-                assert wr.contains(lt) and wr.contains(lb), (
-                    f"pane {i}/{n} label not inside the window at {width}x{height} "
-                    f"(actual {win.width()}x{win.height()}): "
-                    f"{lt.x()},{lt.y()}–{lb.x()},{lb.y()}")
-                assert lt.y() >= pb.y() - 1, (
-                    f"pane {i}/{n} label is not below its waterfall at {width}x{height}")
+    n = 1
+    for width, height in sizes:
+        win.setMinimumSize(0, 0)
+        win.resize(width, height)
+        win.show()
+        qapp.processEvents()
+        ba.redraw(win, now=T0 + 30)
+        qapp.processEvents()
+        panes = _visible_activity_panes(win)
+        assert len(panes) == n
+        wr = QtCore.QRect(0, 0, win.width(), win.height())
+        for i, pane in enumerate(panes):
+            lab, plot = pane._ba_status, pane._ba_plot
+            assert lab.isVisible()
+            assert lab.height() > 0, f"pane {i}/{n} label has no height at {width}x{height}"
+            lt = lab.mapTo(win, QtCore.QPoint(0, 0))
+            lb = lab.mapTo(win, QtCore.QPoint(max(lab.width() - 1, 0),
+                                              max(lab.height() - 1, 0)))
+            pb = plot.mapTo(win, QtCore.QPoint(0, plot.height()))
+            assert wr.contains(lt) and wr.contains(lb), (
+                f"pane {i}/{n} label not inside the window at {width}x{height} "
+                f"(actual {win.width()}x{win.height()}): "
+                f"{lt.x()},{lt.y()}–{lb.x()},{lb.y()}")
+            assert lt.y() >= pb.y() - 1, (
+                f"pane {i}/{n} label is not below its waterfall at {width}x{height}")

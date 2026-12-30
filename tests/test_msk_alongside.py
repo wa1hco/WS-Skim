@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from ws_skim.sources import flex_pan, rates
+from ws_skim.sources import rates
 from ws_skim.decode import msk_alongside
 from ws_skim.dsp import msk_subband
 
@@ -91,19 +91,17 @@ def test_block_boundaries_are_invisible():
 
 # ── rate rule ─────────────────────────────────────────────────────────────
 
-def _eng(mode="FT8", pm=("FT8",), src="radio", own=True, along=True,
+def _eng(mode="FT8", pm=("FT8",), src="sdrmanager", along=True,
          calling=50.313, rate=FS):
     return SimpleNamespace(mode=mode, period_modes=pm, source_mode=src,
-                           _flex_own_pan=own, _msk144_alongside=along,
+                           _msk144_alongside=along,
                            calling_freq_mhz=calling, sample_rate=rate)
 
 
 def test_rates_wide_with_ft8_and_msk144_alongside_is_96k():
     assert rates.wanted_rate(_eng()) == rates.WIDE_RATE
-    assert rates.wanted_rate(_eng(src="sdrconnect", own=False)) == rates.WIDE_RATE
-    # Not wide: 48 kHz as before.
-    assert rates.wanted_rate(_eng(own=False)) == rates.BASE_RATE
-    assert rates.wanted_rate(_eng(src="usrp")) == rates.BASE_RATE
+    # Not wide: WAV playback stays at 48 kHz.
+    assert rates.wanted_rate(_eng(src="wav")) == rates.BASE_RATE
     # MSK144 on its own: 48 kHz as before.
     assert rates.wanted_rate(_eng(mode="MSK144", pm=(), calling=50.260)) == rates.BASE_RATE
 
@@ -134,20 +132,6 @@ def test_plan_notes_are_plain_text():
     assert "6 m and 2 m" in msk_alongside.plan(_eng(calling=14.074)).note
     assert msk_alongside.plan(_eng(along=False)) == msk_alongside.Plan(False)
     assert not msk_alongside.plan(_eng(mode="MSK144", pm=(), calling=50.260)).active
-
-
-def test_flex_centre_uses_layout_and_the_stream_rate():
-    e = _eng(pm=("FT8", "FT4"))
-    c = flex_pan.wanted_center_mhz(e, FS)
-    assert c == msk_alongside.fit_center_mhz(50.260, [50.313, 50.318], FS)
-    # The radio granted only 48 kHz: FT8/FT4 layout, not the 96 kHz one.
-    rc = SimpleNamespace(owned=SimpleNamespace(rate=48_000))
-    assert flex_pan.stream_rate(rc, FS) == 48_000
-    assert flex_pan.wanted_center_mhz(e, flex_pan.stream_rate(rc, FS)) != c
-    assert flex_pan.stream_rate(SimpleNamespace(owned=None), FS) == FS
-    # Off: the old FT8/FT4 centre.
-    e2 = _eng(pm=("FT8", "FT4"), along=False)
-    assert flex_pan.wanted_center_mhz(e2, FS) != c
 
 
 # ── how much of the MSK144 segment is searched ────────────────────────────
@@ -252,7 +236,7 @@ def test_msk144_decodes_from_96k_stream_with_true_rf(tmp_path, monkeypatch):
     x96 = x96 + 0.05 * _tone((50.3145 - center) * 1e6, n)          # FT8 at 50.3145
 
     e = Engine(center_freq_mhz=center, calling_freq_mhz=50.313, sample_rate=FS)
-    e.source_mode = "radio"
+    e.source_mode = "sdrmanager"
     e.set_blanker("Bypass")
     e.set_mode("FT8")
     e._msk144_alongside = True
@@ -286,25 +270,10 @@ def test_msk144_decodes_from_96k_stream_with_true_rf(tmp_path, monkeypatch):
     assert getattr(e, "_msk_companion", None) is None
 
 
-def test_sdrconnect_output_centre_moves_for_the_layout_and_band_change_resets_it():
-    from ws_skim.sources.sdrconnect_source import SDRconnectSource
-    src = SDRconnectSource(calling_freq_mhz=50.313, control_tuning=False)
-    src.device_rate = 2_000_000.0
-    src.device_center_hz = 50_800_000.0
-    src.set_center(50.2807)
-    src._update_offset()
-    assert src.center_freq_mhz == pytest.approx(50.2807)
-    assert src.offset_hz == pytest.approx(50_280_700 - 50_800_000)
-    src.retune(50.313)
-    assert src.center_freq_mhz == pytest.approx(50.313)
-    src._update_offset()
-    assert src.offset_hz == pytest.approx(50_313_000 - 50_800_000)
-
-
 # ── start-up drops, batching, detections visible ──────────────────────────
 
 def _stub_main():
-    return SimpleNamespace(source_mode="radio", _msk144_blanker="Bypass")
+    return SimpleNamespace(source_mode="sdrmanager", _msk144_blanker="Bypass")
 
 
 def _wide_noise(n, seed=0):
@@ -627,7 +596,7 @@ def test_pings_across_the_whole_6m_segment_are_decoded_once_each(tmp_path, monke
     x96 = x96 * _tone((50.260 + shift_khz / 1000.0 - center) * 1e6, n)
 
     e = Engine(center_freq_mhz=center, calling_freq_mhz=50.313, sample_rate=FS)
-    e.source_mode = "radio"
+    e.source_mode = "sdrmanager"
     e.set_blanker("Bypass")
     e.set_mode("FT8")
     e._msk144_alongside = True

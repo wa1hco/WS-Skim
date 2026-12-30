@@ -31,20 +31,15 @@ BASE_RATE = 48_000
 #: The rate used whenever FT8/FT4 run, on sources that can deliver it
 #: (with or without MSK144 alongside).
 WIDE_RATE = 96_000
-#: Sources whose rate can switch between the two at run time.  The Flex
-#: ("radio") joins them only when WS Skim makes its own panadapter (then it
-#: owns the DAX IQ stream and may set its rate); following the operator's
-#: SmartSDR panadapter it stays at 48 kHz.  The others restart to change
-#: rate and stay at 48 kHz for now.
-WIDE_SOURCES = ("sdrconnect",)
+#: Sources whose rate can switch between the two at run time.  WAV playback
+#: stays at 48 kHz.
+WIDE_SOURCES = ("sdrmanager",)
 
 
 def is_wide_source(eng, source: str | None = None) -> bool:
     """True when ``source`` can run ``eng`` at 96 kHz right now."""
     src = source if source is not None else getattr(eng, "source_mode", "")
-    if src in WIDE_SOURCES:
-        return True
-    return src == "radio" and bool(getattr(eng, "_flex_own_pan", False))
+    return src in WIDE_SOURCES
 
 
 def needs_base_rate(eng) -> bool:

@@ -7,18 +7,21 @@ never came.  Fake sockets and a fake roster session only.
 from __future__ import annotations
 
 import logging
+
+import pytest
 from types import SimpleNamespace
 
 from ws_skim.needed.adif import Qso
 from ws_skim.roster.model import RosterSession
 from ws_skim.roster.server import STATIC
-from ws_skim.wsjtx import click_to_work, skim_session, wsjtx_udp as wu
-from ws_skim.wsjtx.skim_link import SkimLink
+from ws_skim.wsjtx import click_to_work, wsjtx_udp as wu
+from ws_skim.wsjtx.operator_link import OperatorLink
 
-from test_skim_wsjtx import Clock, FakeSock, WSJTX, _decode, _status
+from wsjtx_helpers import Clock, FakeRigctl, FakeSock, WSJTX, _decode, op_status
+
+OP = "WSJT-X"
 
 T0 = 1_700_000_000.0
-REC = {"letter": "B", "udp_group": "224.0.0.73", "udp_port": 2237}
 # What the roster sent for VP2MAA: no grid, FT8 at 10.136712 MHz.
 VP2MAA = {"call": "VP2MAA", "mode": "FT8", "freq_hz": 10_136_712, "band": "30m", "grid": None}
 
@@ -58,16 +61,31 @@ def test_known_grid_never_guesses_from_another_call():
     assert sess.known_grid("W9XYZ")[0] == "EN52"
 
 
-def _own_pan_app(monkeypatch, sess=None):
-    monkeypatch.setattr(click_to_work, "load_record", lambda: REC)
-    rc = SimpleNamespace(
-        owned=SimpleNamespace(target_center_mhz=10.136, HOLD_MAX_OFFSET_KHZ=40.0),
-        own_pan=True, own_slice_letter="B", hold_slice=lambda mhz: None)
+@pytest.fixture
+def rig():
+    s = FakeRigctl(freq=10_136_000)
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def _operator_app(rig, sess=None):
     clk, sock = Clock(), FakeSock()
-    lk = SkimLink(clock=clk, sock=sock)
-    lk.feed(_status(mode="FT8"), WSJTX)
-    app = SimpleNamespace(radio_client=rc, _skim_link=lk, _roster_session=sess)
-    app._skim_session = skim_session.SkimSession(running=lambda: True, record_loader=lambda: REC)
+    lk = OperatorLink(clock=clk, sock=sock)
+    lk.feed(op_status(mode="FT8", dial=10_136_000, mid=OP), WSJTX)
+    app = SimpleNamespace(
+        _operator_link=lk,
+        _roster_session=sess,
+        _trx_rigctl_host=rig.host,
+        _trx_rigctl_port=rig.port,
+        _trx_wsjtx_id="",
+        _trx_digital_mode="PKTUSB",
+        _trx_restore_minutes=5,
+        _trx_settings_loaded=True,
+        _trx_clock=clk,
+        _trx_restore=None,
+    )
     sock.sent.clear()
     return app, lk, clk, sock
 
@@ -76,11 +94,11 @@ def _configure(sock):
     return [wu.parse(d) for d, _a in sock.sent if wu.parse(d)["type"] == wu.MSG_CONFIGURE][0]
 
 
-def test_click_fills_the_grid_from_an_earlier_decode_when_the_row_has_none(monkeypatch, caplog):
+def test_click_fills_the_grid_from_an_earlier_decode_when_the_row_has_none(rig, caplog):
     sess = _session()
     _add(sess, "CQ VP2MAA FK68", khz=10136.7, t=T0)
     sess._entries.clear()                                     # row gone, history kept
-    app, lk, clk, sock = _own_pan_app(monkeypatch, sess)
+    app, lk, clk, sock = _operator_app(rig, sess)
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(VP2MAA))
     assert res["ok"]
@@ -89,25 +107,25 @@ def test_click_fills_the_grid_from_an_earlier_decode_when_the_row_has_none(monke
                for r in caplog.records)
 
 
-def test_click_without_any_known_grid_sends_none_and_says_nothing_false(monkeypatch):
-    app, lk, clk, sock = _own_pan_app(monkeypatch, _session())
+def test_click_without_any_known_grid_sends_none_and_says_nothing_false(rig):
+    app, lk, clk, sock = _operator_app(rig, _session())
     assert click_to_work.request(app, dict(VP2MAA))["ok"]
     assert not _configure(sock)["dx_grid"]
 
 
-def test_the_rows_own_grid_is_used_as_before(monkeypatch):
-    app, lk, clk, sock = _own_pan_app(monkeypatch, _session())
+def test_the_rows_own_grid_is_used_as_before(rig):
+    app, lk, clk, sock = _operator_app(rig, _session())
     assert click_to_work.request(app, {**VP2MAA, "grid": "FK68"})["ok"]
     assert _configure(sock)["dx_grid"] == "FK68"
 
 
 # ── VP2MAA: no CQ, no grid ─────────────────────────────────────────────────
 
-def test_vp2maa_click_selects_the_station_from_its_answer_to_a_caller(monkeypatch):
+def test_vp2maa_click_selects_the_station_from_its_answer_to_a_caller(rig):
     """The decode WSJT-X had at the click (ALL.TXT 054930-055030 UTC): '<...> VP2MAA -13'."""
-    app, lk, clk, sock = _own_pan_app(monkeypatch)
-    lk.feed(_decode("7X2KF VP2MAA -13", t=53_370_000, df=712, snr=11), WSJTX)
-    lk.feed(_decode("<...> VP2MAA -13", t=53_430_000, df=712, snr=6), WSJTX)
+    app, lk, clk, sock = _operator_app(rig)
+    lk.feed(_decode("7X2KF VP2MAA -13", t=53_370_000, df=712, mid=OP, snr=11), WSJTX)
+    lk.feed(_decode("<...> VP2MAA -13", t=53_430_000, df=712, mid=OP, snr=6), WSJTX)
     res = click_to_work.request(app, dict(VP2MAA))
     assert res["ok"]
     types = [wu.parse(d)["type"] for d, _a in sock.sent]
@@ -119,13 +137,13 @@ def test_vp2maa_click_selects_the_station_from_its_answer_to_a_caller(monkeypatc
     assert "has not sent CQ" in res["message"] and "Enable Tx" in res["message"]
 
 
-def test_vp2maa_click_waits_when_nothing_is_decoded_yet_then_selects(monkeypatch):
-    app, lk, clk, sock = _own_pan_app(monkeypatch)
+def test_vp2maa_click_waits_when_nothing_is_decoded_yet_then_selects(rig):
+    app, lk, clk, sock = _operator_app(rig)
     assert click_to_work.request(app, dict(VP2MAA))["ok"]
     assert lk.pending["call"] == "VP2MAA"
     sock.sent.clear()
     clk.t += 20
-    lk.feed(_decode("HK1E VP2MAA R+07", t=53_490_000, df=712), WSJTX)
+    lk.feed(_decode("HK1E VP2MAA R+07", t=53_490_000, df=712, mid=OP), WSJTX)
     assert [wu.parse(d)["type"] for d, _a in sock.sent] == [wu.MSG_REPLY]
     assert lk.pending is None
 

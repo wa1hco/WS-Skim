@@ -44,6 +44,3 @@ def build_band_toolbar(self):
     self._band_combo.setCurrentIndex(_saved_band_idx)
     self._band_combo.blockSignals(False)
     self._band_combo.currentIndexChanged.connect(self.on_band_changed)
-    # RSPduo Tuner 2 (shown only for the SDRplay source).
-    from .rx2_controls import setup as _setup_rx2
-    _setup_rx2(self, None)

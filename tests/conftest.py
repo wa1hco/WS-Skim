@@ -88,20 +88,6 @@ def _never_start_real_wsjtx(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_real_wsjtx_frequency_list(monkeypatch, tmp_path_factory):
-    """WS Skim's home dial reads the Pref flags from WSJT-X for WS Skim's ini;
-    a test must never read the developer's real one."""
-    try:
-        from ws_skim.sources import flex_pan
-    except Exception:
-        yield
-        return
-    nowhere = tmp_path_factory.getbasetemp() / "no-wsjtx-ini" / "WSJT-X - Skim.ini"
-    monkeypatch.setattr(flex_pan, "pref_ini_path", lambda: nowhere)
-    yield
-
-
-@pytest.fixture(autouse=True)
 def _isolate_skim_wsjtx_files(monkeypatch, tmp_path_factory):
     """WSJT-X for WS Skim's settings and setup record go to a temp folder, so no
     test can read or rewrite the developer's real ones."""

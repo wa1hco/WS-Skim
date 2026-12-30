@@ -41,6 +41,10 @@ refresh_menu() {
 
 if [ "${1:-}" = "--remove" ]; then
     rm -f "$APPS_DIR/$NAME" "$DESKTOP_DIR/$NAME"
+    SKIM_MANIFEST="${XDG_CONFIG_HOME:-$HOME/.config}/wa1hco/skimmers.d/ws-skim.json"
+    if [ -f "$SKIM_MANIFEST" ] && grep -q '"installed_by": "ws-skim"' "$SKIM_MANIFEST"; then
+        rm -f "$SKIM_MANIFEST"
+    fi
     refresh_menu
     echo "Removed WS Skim launchers."
     exit 0

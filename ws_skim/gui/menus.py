@@ -66,18 +66,11 @@ def build_menus(self):
     roster_action     = QtWidgets.QAction("Roster",                     self)
     roster_action.setCheckable(True)
     roster_action.setToolTip("Needed-station roster in a browser window (filters, badges, Ctrl +/- zoom)")
-    flex_action       = QtWidgets.QAction("Flex Radio",                 self)
-    usrp_action       = QtWidgets.QAction("USRP B210",                  self)
-    airspy_action     = QtWidgets.QAction("Airspy HF+",                 self)
-    rtlsdr_action     = QtWidgets.QAction("RTL-SDR",                    self)
-    sdrangel_action   = QtWidgets.QAction("SDRangel",                   self)
-    sdrconnect_action = QtWidgets.QAction("SDRplay (SDRconnect)",       self)
-    kiwi_action       = QtWidgets.QAction("KiwiSDR",                    self)
+    sdrmanager_action = QtWidgets.QAction("SDR Manager",                self)
     # Toggle-style View entries — checked state mirrors window visibility.
     for act in (fg_action, det_action, sync_det_action, cand_map_action, iq_nb_action,
                 reporting_action, trx_action, map65_action, band_map_action,
-                flex_action, usrp_action, airspy_action, rtlsdr_action, sdrangel_action,
-                sdrconnect_action, kiwi_action):
+                sdrmanager_action):
         act.setCheckable(True)
         act.setChecked(True)
         view_menu.addAction(act)
@@ -148,23 +141,17 @@ def build_menus(self):
     return {
         "menu_bar": menu_bar,
         "view_menu": view_menu,
-        "airspy_action": airspy_action,
         "analysis_action": analysis_action,
         "band_map_action": band_map_action,
         "cand_map_action": cand_map_action,
         "det_action": det_action,
         "fg_action": fg_action,
-        "flex_action": flex_action,
         "iq_nb_action": iq_nb_action,
-        "kiwi_action": kiwi_action,
+        "sdrmanager_action": sdrmanager_action,
         "map65_action": map65_action,
         "reporting_action": reporting_action,
         "roster_action": roster_action,
-        "rtlsdr_action": rtlsdr_action,
         "screenshot_action": screenshot_action,
-        "sdrangel_action": sdrangel_action,
-        "sdrconnect_action": sdrconnect_action,
         "sync_det_action": sync_det_action,
         "trx_action": trx_action,
-        "usrp_action": usrp_action,
     }

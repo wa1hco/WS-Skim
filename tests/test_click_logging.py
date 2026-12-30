@@ -1,8 +1,7 @@
 """Every roster click leaves a line in the log.
 
-The Flex own-pan path used to refuse (or fail) without writing anything, so
-a click that did nothing could not be diagnosed.  Fake sockets and a
-fake radio client only.
+A click that did nothing must still say why in the log.  Fake sockets and a
+fake hamlib rigctl only.
 """
 from __future__ import annotations
 
@@ -15,32 +14,47 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim.wsjtx import click_to_work, skim_session, wsjtx_udp as wu
+from ws_skim.wsjtx import click_to_work, wsjtx_udp as wu
 from ws_skim.roster.model import RosterSession
 from ws_skim.roster.server import RosterServer
-from ws_skim.wsjtx.skim_link import SkimLink
+from ws_skim.sources import stream_source
+from ws_skim.sources.stream_source import Capabilities, StreamState
+from ws_skim.wsjtx.operator_link import OperatorLink
 
-from test_skim_wsjtx import Clock, FakeSock, WSJTX, _status
+from wsjtx_helpers import Clock, FakeRigctl, FakeSock, WSJTX, op_status
 
-REC = {"letter": "B", "udp_group": "224.0.0.73", "udp_port": 2237}
-ROW = {"call": "KC8YOM", "mode": "FT8", "freq_hz": 14_076_105, "band": "20m"}
+ROW = {"call": "KC8YOM", "mode": "FT8", "freq_hz": 24_916_105, "band": "12m"}
 
 
-def _own_pan_app(monkeypatch, *, letter="B", centre=14.071, rec=REC, running=True,
-                 with_link=True):
-    monkeypatch.setattr(click_to_work, "load_record", lambda: rec)
-    held = []
-    rc = SimpleNamespace(
-        owned=SimpleNamespace(target_center_mhz=centre, HOLD_MAX_OFFSET_KHZ=40.0),
-        own_pan=True, own_slice_letter=letter, hold_slice=held.append)
-    app = SimpleNamespace(radio_client=rc, held=held)
+@pytest.fixture
+def rig():
+    s = FakeRigctl()
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def _operator_app(rig, *, status=None, with_link=True, stream=True):
     clk, sock = Clock(), FakeSock()
-    lk = SkimLink(clock=clk, sock=sock)
+    lk = OperatorLink(clock=clk, sock=sock)
+    app = SimpleNamespace(
+        _operator_link=lk if with_link else None,
+        _trx_rigctl_host=rig.host,
+        _trx_rigctl_port=rig.port,
+        _trx_wsjtx_id="",
+        _trx_digital_mode="PKTUSB",
+        _trx_restore_minutes=5,
+        _trx_settings_loaded=True,
+        _trx_clock=clk,
+        _trx_restore=None,
+    )
+    if stream:
+        app._stream_state = StreamState(
+            centre_hz=24_912_000, bandwidth_hz=48_000, control=stream_source.CONTROL,
+            capabilities=Capabilities(), source="test")
     if with_link:
-        app._skim_link = lk
-        lk.feed(_status(mode="FT8"), WSJTX)
-    app._skim_session = skim_session.SkimSession(
-        running=lambda: running, record_loader=lambda: rec)
+        lk.feed(status if status is not None else op_status(mode="FT8"), WSJTX)
     return app, lk, sock
 
 
@@ -48,56 +62,52 @@ def _lines(caplog):
     return [r.getMessage() for r in caplog.records if r.name == "ws_skim.wsjtx.click_to_work"]
 
 
-def test_request_logs_arrival_and_success(monkeypatch, caplog):
-    app, lk, sock = _own_pan_app(monkeypatch)
+def test_request_logs_arrival_and_success(rig, caplog):
+    app, lk, sock = _operator_app(rig)
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
-    assert res["ok"] is True
+    assert res["ok"] is True, res
     lines = _lines(caplog)
-    assert any("KC8YOM: click received (FT8, 14076105 Hz)" in m for m in lines)
-    assert any("KC8YOM" in m and "slice → 14.074000 MHz" in m and "refused" not in m for m in lines)
-    assert app.held == [14.074]
-    # WSJT-X for WS Skim is told the audio offset (and nothing else) to listen at
+    assert any("KC8YOM: click received (FT8, 24916105 Hz)" in m for m in lines)
+    assert any("KC8YOM" in m and "radio" in m and "refused" not in m for m in lines)
+    assert rig.freq == 24_915_000
     assert wu.parse(sock.sent[-1][0])["type"] == wu.MSG_CONFIGURE
     assert sock.sent[-1][1] == WSJTX
 
 
 @pytest.mark.parametrize("name, kw, row, text", [
-    ("not FT8/FT4", {}, {**ROW, "mode": "MSK144"}, "Click-to-work is for FT8 and FT4"),
-    ("no WSJT-X set up", {"rec": None}, ROW, "Set up WSJT-X"),
-    ("wrong slice letter, no helpers for it", {"letter": "C"}, ROW, "nCAT for slice C"),
-    ("outside the panadapter", {"centre": 14.2}, ROW, "outside WS Skim's panadapter"),
-    ("WSJT-X for WS Skim not running", {"running": False, "with_link": True}, ROW, "not running"),
+    ("not a click-to-work mode", {}, {**ROW, "mode": "MSK144"}, "Click-to-work is for"),
+    ("WSJT-X not heard", {"with_link": False}, ROW, "could not listen for your WSJT-X"),
+    ("Enable Tx on", {"status": op_status(mode="FT8", txen=True, dx="W1AW")}, ROW, "Enable Tx is on"),
+    ("transmitting", {"status": op_status(mode="FT8", tx=True, txen=True, dx="W1AW")}, ROW,
+     "transmitting"),
+    ("other band", {}, {**ROW, "freq_hz": 14_074_000}, "same band"),
 ])
-def test_every_own_pan_refusal_is_logged(monkeypatch, caplog, name, kw, row, text):
-    app, lk, _sock = _own_pan_app(monkeypatch, **kw)
-    if kw.get("running") is False:
-        lk.last_seen = None
-        app._skim_session.seen = False
-        app._skim_autostart = False          # View → Flex Radio box unticked
+def test_every_refusal_is_logged(rig, caplog, name, kw, row, text):
+    app, lk, _sock = _operator_app(rig, **kw)
+    if not kw.get("with_link", True):
+        # Listening fails: no link yet and none can be created.
+        app._operator_link = None
+    start = rig.freq
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
-        res = click_to_work.request(app, dict(row))
-    assert res["ok"] is False and text in res["message"], name
+        if not kw.get("with_link", True):
+            import unittest.mock as mock
+            with mock.patch.object(click_to_work, "operator_link", lambda _app, create=True: None):
+                res = click_to_work.request(app, dict(row))
+        else:
+            res = click_to_work.request(app, dict(row))
+    assert res["ok"] is False and text in res["message"], (name, res)
     assert any("refused" in m and text in m for m in _lines(caplog)), name
-    assert app.held == [], name              # nothing was tuned
+    assert rig.freq == start, name           # nothing was tuned
 
 
-def test_refusal_when_link_cannot_listen_is_logged(monkeypatch, caplog):
-    app, lk, _sock = _own_pan_app(monkeypatch, with_link=False)
-    monkeypatch.setattr(click_to_work, "link", lambda _app, create=True: None)
-    with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
-        res = click_to_work.request(app, dict(ROW))
-    assert not res["ok"]
-    assert any("refused" in m and "could not listen" in m for m in _lines(caplog))
-
-
-def test_request_exception_is_logged_and_explained(monkeypatch, caplog):
-    app, lk, _sock = _own_pan_app(monkeypatch)
+def test_request_exception_is_logged_and_explained(rig, caplog, monkeypatch):
+    app, lk, _sock = _operator_app(rig)
 
     def boom(*_a, **_k):
         raise RuntimeError("radio exploded")
 
-    app.radio_client.hold_slice = boom
+    monkeypatch.setattr(click_to_work, "_get_freq", boom)
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is False
@@ -110,7 +120,7 @@ def test_request_exception_is_logged_and_explained(monkeypatch, caplog):
 
 def test_request_with_junk_body_is_logged(caplog):
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
-        res = click_to_work.request(SimpleNamespace(radio_client=None), {"call": "", "freq_hz": 0})
+        res = click_to_work.request(SimpleNamespace(), {"call": "", "freq_hz": 0})
     assert res == {"ok": False, "message": "That row has no call or frequency."}
     assert any("refused" in m for m in _lines(caplog))
 

@@ -18,7 +18,7 @@ from ws_skim.wsjtx.operator_link import OperatorLink, call_from_adif
 from ws_skim.sources.stream_source import Capabilities, StreamState, StreamWatch
 from ws_skim.wsjtx.rigctl import RigctlError
 
-from test_skim_wsjtx import Clock, FakeSock, WSJTX, _decode
+from wsjtx_helpers import Clock, FakeSock, WSJTX, _decode
 
 
 # ── fake hamlib NET rigctl ─────────────────────────────────────────────────
@@ -117,47 +117,39 @@ def rig():
 
 # ── stream source ──────────────────────────────────────────────────────────
 
-def test_describe_flex_follow_and_control():
-    follow = SimpleNamespace(
-        center_freq_mhz_actual=14.074, sample_rate=48000, own_pan=False)
-    st = stream_source.describe_source(follow, source_mode="radio")
-    assert st.control == stream_source.FOLLOW
-    assert st.capabilities.follows_transceiver
+def test_describe_sdr_manager_is_control():
+    src = SimpleNamespace(center_freq_mhz_actual=14.074, sample_rate=96000)
+    st = stream_source.describe_source(src, source_mode="sdrmanager")
+    assert st.control == stream_source.CONTROL
+    assert not st.capabilities.follows_transceiver
+    assert st.capabilities.can_set_centre
     assert st.covers_hz(14_074_500)
     assert st.covers_band(14_074_000)
     assert not st.covers_band(21_074_000)
 
-    own = SimpleNamespace(
-        center_freq_mhz_actual=14.074, sample_rate=96000, own_pan=True)
-    st2 = stream_source.describe_source(own, source_mode="radio")
-    assert st2.control == stream_source.CONTROL
-    assert not st2.capabilities.follows_transceiver
-    assert st2.capabilities.can_set_centre
 
-
-def test_describe_control_sources_and_watch():
+def test_describe_control_source_watch_and_set_centre():
     seen = []
     watch = StreamWatch(seen.append)
-    src = SimpleNamespace(center_freq_mhz_actual=50.260, sample_rate=192000)
-    a = stream_source.describe_source(src, source_mode="usrp", source="B210")
-    assert a.control == stream_source.CONTROL and a.capabilities.timestamps == "uhd"
+    src = SimpleNamespace(center_freq_mhz_actual=50.260, sample_rate=96000)
+    a = stream_source.describe_source(src, source_mode="sdrmanager", source="SDR Manager")
+    assert a.control == stream_source.CONTROL
     watch.update(a)
     src.center_freq_mhz_actual = 50.313
-    b = stream_source.describe_source(src, source_mode="usrp", source="B210")
+    b = stream_source.describe_source(src, source_mode="sdrmanager", source="SDR Manager")
     assert watch.update(b) and seen == [b]
 
     def retune(mhz):
         src.center_freq_mhz_actual = mhz
     src.retune = retune
-    src.own_pan = False
-    assert stream_source.set_centre(src, 50_300_000, source_mode="usrp")
+    assert stream_source.set_centre(src, 50_300_000, source_mode="sdrmanager")
     assert src.center_freq_mhz_actual == pytest.approx(50.3)
 
 
-def test_sdrconnect_is_follow():
+def test_wav_playback_is_follow():
     src = SimpleNamespace(calling_freq_mhz=14.074, sample_rate=48000)
-    st = stream_source.describe_source(src, source_mode="sdrconnect")
-    assert st.control == stream_source.FOLLOW and st.capabilities.follows_transceiver
+    st = stream_source.describe_source(src, source_mode="wav")
+    assert st.control == stream_source.FOLLOW
 
 
 def test_same_band():
@@ -454,7 +446,7 @@ def test_operator_state_is_ready_and_warns_when_enable_tx(rig):
 
 
 def test_operator_state_ready_before_wsjtx_is_heard():
-    app = SimpleNamespace(radio_client=SimpleNamespace(own_pan=False, owned=None),
+    app = SimpleNamespace(
                           _operator_link=None, _trx_settings_loaded=True,
                           _trx_wsjtx_id="", _trx_restore=None)
     st = click_to_work.state(app)
@@ -472,24 +464,6 @@ def test_refused_click_is_logged(rig, caplog):
     assert any("refused" in r.message and "Enable Tx is on" in r.message for r in caplog.records)
 
 # ── GUI ────────────────────────────────────────────────────────────────────
-
-def test_flex_window_puts_own_pan_in_experimental_group():
-    QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
-    _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    from ws_skim.gui.source_windows import flex as sw_flex
-    host = QtWidgets.QMainWindow()
-    sw_flex.setup_flex_window(host, QtWidgets.QAction("Flex", host))
-    boxes = host._flex_win.findChildren(QtWidgets.QGroupBox)
-    titles = [b.title() for b in boxes]
-    assert "Experimental" in titles
-    exp = next(b for b in boxes if b.title() == "Experimental")
-    assert host._flex_own_pan_cb.parent() is exp or exp.isAncestorOf(host._flex_own_pan_cb)
-    assert not host._flex_own_pan_cb.isChecked()
-    assert "Experimental" in host._flex_own_pan_cb.toolTip()
-    host._skim_wsjtx_timer.stop()
-    host._flex_win.close()
-    host.deleteLater()
-
 
 def test_transceiver_window_has_mode_and_restore_settings():
     QtWidgets = pytest.importorskip("PyQt5.QtWidgets")

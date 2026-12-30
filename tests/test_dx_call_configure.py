@@ -12,14 +12,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from ws_skim.wsjtx import click_to_work, skim_session, wsjtx_udp as wu
+from ws_skim.wsjtx import click_to_work, wsjtx_udp as wu
 from ws_skim.wsjtx.operator_link import OperatorLink
 from ws_skim.roster.model import RosterSession
 from ws_skim.wsjtx.skim_link import SkimLink, is_reply_target, valid_grid
 
-from test_skim_wsjtx import Clock, FakeSock, WSJTX, _decode, _status
+from wsjtx_helpers import Clock, FakeRigctl, FakeSock, WSJTX, _decode, _status, op_status
 
-REC = {"letter": "B", "udp_group": "224.0.0.73", "udp_port": 2237}
+OP = "WSJT-X"
+
 ROW = {"call": "EX7CQ", "mode": "FT8", "freq_hz": 7_075_876, "band": "40m", "grid": "MN72"}
 
 
@@ -176,50 +177,62 @@ def test_giving_up_keeps_dx_call_and_says_so(caplog):
     assert "gave up" in " ".join(r.getMessage() for r in caplog.records)
 
 
-# ── busy refusal on the own-pan path ───────────────────────────────────────
+# ── busy refusal on the operator WSJT-X path ─────────────────────────
 
-def _own_pan_app(monkeypatch, status):
-    monkeypatch.setattr(click_to_work, "load_record", lambda: REC)
-    held = []
-    rc = SimpleNamespace(
-        owned=SimpleNamespace(target_center_mhz=7.074, HOLD_MAX_OFFSET_KHZ=40.0),
-        own_pan=True, own_slice_letter="B", hold_slice=held.append)
-    app = SimpleNamespace(radio_client=rc, held=held)
-    lk, clk, sock = _link()
+@pytest.fixture
+def rig():
+    s = FakeRigctl(freq=7_074_000)
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def _operator_app(rig, status):
+    clk, sock = Clock(), FakeSock()
+    lk = OperatorLink(clock=clk, sock=sock)
+    app = SimpleNamespace(
+        _operator_link=lk,
+        _trx_rigctl_host=rig.host,
+        _trx_rigctl_port=rig.port,
+        _trx_wsjtx_id="",
+        _trx_digital_mode="PKTUSB",
+        _trx_restore_minutes=5,
+        _trx_settings_loaded=True,
+        _trx_clock=clk,
+        _trx_restore=None,
+    )
     lk.feed(status, WSJTX)
-    app._skim_link = lk
-    app._skim_session = skim_session.SkimSession(running=lambda: True, record_loader=lambda: REC)
     sock.sent.clear()
     return app, lk, sock
 
 
 @pytest.mark.parametrize("status, text", [
-    (_status(mode="FT8", txen=True, dx="W1AW"), "Enable Tx is on in WSJT-X for WS Skim"),
-    (_status(mode="FT8", tx=True, txen=True, dx="W1AW"), "is transmitting"),
+    (op_status(mode="FT8", txen=True, dx="W1AW", dial=7_074_000, mid=OP), "Enable Tx is on"),
+    (op_status(mode="FT8", tx=True, txen=True, dx="W1AW", dial=7_074_000, mid=OP), "transmitting"),
 ])
-def test_own_pan_refuses_while_enable_tx_is_on_or_transmitting(monkeypatch, caplog, status, text):
-    app, lk, sock = _own_pan_app(monkeypatch, status)
+def test_operator_click_refuses_while_enable_tx_is_on_or_transmitting(rig, caplog, status, text):
+    app, lk, sock = _operator_app(rig, status)
     with caplog.at_level(logging.INFO, logger="ws_skim.wsjtx.click_to_work"):
         res = click_to_work.request(app, dict(ROW))
     assert res["ok"] is False and text in res["message"]
     assert sock.sent == []                    # nothing sent to WSJT-X
-    assert app.held == []                     # the slice did not move
+    assert rig.freq == 7_074_000              # the radio did not move
     assert any("refused" in r.getMessage() and text in r.getMessage() for r in caplog.records)
 
 
-def test_own_pan_double_click_sends_configure_with_the_rows_grid(monkeypatch):
-    app, lk, sock = _own_pan_app(monkeypatch, _status(mode="FT8"))
+def test_operator_click_sends_configure_with_the_rows_grid(rig):
+    app, lk, sock = _operator_app(rig, op_status(mode="FT8", dial=7_074_000, mid=OP))
     res = click_to_work.request(app, dict(ROW))
-    assert res["ok"] and "DX Call set to EX7CQ" in res["message"]
+    assert res["ok"] and "DX Call set to EX7CQ" in res["message"], res
     c = _configure_msgs(sock)[0]
     assert c["dx_call"] == "EX7CQ" and c["dx_grid"] == "MN72" and c["generate_messages"] is True
     assert wu.MSG_REPLY not in _types(sock)
-    assert app.held == [7.074]
 
 
-def test_assumed_or_bogus_grid_is_not_sent(monkeypatch):
+def test_assumed_or_bogus_grid_is_not_sent(rig):
     for row in ({**ROW, "grid_assumed": True}, {**ROW, "grid": "RR73"}, {**ROW, "grid": None}):
-        app, lk, sock = _own_pan_app(monkeypatch, _status(mode="FT8"))
+        app, lk, sock = _operator_app(rig, op_status(mode="FT8", dial=7_074_000, mid=OP))
         assert click_to_work.request(app, row)["ok"]
         assert _configure_msgs(sock)[0]["dx_grid"] in (None, "")
 

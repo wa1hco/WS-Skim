@@ -18,6 +18,23 @@
 from PyQt5 import QtWidgets
 from .bands import _bands, band_setting_key, set_band_list
 
+#: Saved ``source_mode`` values from the direct SDR drivers WS Skim used to
+#: have.  They now all mean the SDR Manager slice.
+LEGACY_SOURCES = ("radio", "flex", "usrp", "airspy", "rtlsdr", "sdrangel",
+                  "sdrconnect", "kiwi")
+
+
+def normalize_source(saved: str | None) -> str:
+    """Map a saved receiver setting to one WS Skim still has.
+
+    ``"wav"`` stays ``"wav"``; SDR Manager, any legacy direct-driver name and
+    anything unknown become ``"sdrmanager"``.
+    """
+    v = str(saved or "").strip().lower()
+    if v == "wav":
+        return "wav"
+    return "sdrmanager"
+
 
 def _sync_source_ui(self, source: str) -> None:
     """Keep the Receiver section Source picker (and any legacy action) in step."""
@@ -26,53 +43,6 @@ def _sync_source_ui(self, source: str) -> None:
         act.setChecked(True)
     from .status_panel import sync_source_controls
     sync_source_controls(self, source)
-
-
-def on_select_source_airspy(self):
-    _restore_receiver_context(self, "airspy")
-    from ..sources.control.airspy import _connect_airspy_client
-    from .source_windows import show_source_window
-    _connect_airspy_client(self)
-    self.source_mode = "airspy"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "airspy")
-    show_source_window(self, "airspy")
-    self._receiver_label.setText("Airspy HF+")
-
-
-def on_select_source_rtlsdr(self):
-    _restore_receiver_context(self, "rtlsdr")
-    from ..sources.control.rtlsdr import _connect_rtlsdr_client
-    from .source_windows import show_source_window
-    _connect_rtlsdr_client(self)
-    self.source_mode = "rtlsdr"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "rtlsdr")
-    show_source_window(self, "rtlsdr")
-    self._receiver_label.setText("RTL-SDR")
-
-
-def on_select_source_usrp(self):
-    _restore_receiver_context(self, "usrp")
-    from ..sources.control.usrp import _connect_usrp_client
-    from .source_windows import show_source_window
-    _connect_usrp_client(self)
-    self.source_mode = "usrp"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "usrp")
-    show_source_window(self, "usrp")
-    self._receiver_label.setText("USRP B210")
-
-
-def on_select_source_radio(self):
-    _restore_receiver_context(self, "radio")
-    from .source_windows import show_source_window
-    self._connect_radio_client()
-    self.source_mode = "radio"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "radio")
-    show_source_window(self, "radio")
-    self._receiver_label.setText("Flex Radio")
 
 
 def on_select_source_wav(self):
@@ -108,77 +78,31 @@ def on_select_source_wav(self):
         self._band_combo.setEnabled(False)
 
 
-def on_select_source_sdrangel(self):
-    _restore_receiver_context(self, "sdrangel")
-    from ..sources.control.sdrangel import _connect_sdrangel_client
+def on_select_source_sdrmanager(self):
+    _restore_receiver_context(self, "sdrmanager")
+    from ..sources.control.sdrmanager import _connect_sdrmanager_client
     from .source_windows import show_source_window
-    _connect_sdrangel_client(self)
-    self.source_mode = "sdrangel"
+    sc = getattr(self, 'sdrmanager_client', None)
+    if sc is not None and getattr(sc, 'ended', False):
+        # The last stream ended (radio unplugged or stopped): a fresh pick retries.
+        from ..sources.control.sdrmanager import _restart_sdrmanager_client
+        _restart_sdrmanager_client(self)
+    else:
+        _connect_sdrmanager_client(self)
+    self.source_mode = "sdrmanager"
     self.selected_wav_path = None
-    _sync_source_ui(self, "sdrangel")
-    show_source_window(self, "sdrangel")
-    self._receiver_label.setText("SDRangel")
-
-
-def on_select_source_sdrconnect(self):
-    _restore_receiver_context(self, "sdrconnect")
-    from ..sources.control.sdrconnect import _connect_sdrconnect_client
-    from .source_windows import show_source_window
-    _connect_sdrconnect_client(self)
-    self.source_mode = "sdrconnect"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "sdrconnect")
-    show_source_window(self, "sdrconnect")
-    self._receiver_label.setText("SDRplay")
-
-
-def on_select_source_kiwi(self):
-    _restore_receiver_context(self, "kiwi")
-    from ..sources.control.kiwi import _connect_kiwi_client
-    from .source_windows import show_source_window
-    _connect_kiwi_client(self)
-    self.source_mode = "kiwi"
-    self.selected_wav_path = None
-    _sync_source_ui(self, "kiwi")
-    show_source_window(self, "kiwi")
-    self._receiver_label.setText("KiwiSDR")
+    _sync_source_ui(self, "sdrmanager")
+    show_source_window(self, "sdrmanager")
+    self._receiver_label.setText("SDR Manager")
 
 
 def _retune_active_source(self, freq_mhz: float):
     """Retune the currently streaming source to freq_mhz, if it supports it."""
     mode = getattr(self, 'source_mode', 'idle')
-    if mode == 'usrp':
-        uc = getattr(self, 'usrp_client', None)
-        if uc is not None and getattr(self, '_usrp_started', False):
-            uc.retune(freq_mhz)
-    elif mode == 'rtlsdr':
-        rc = getattr(self, 'rtlsdr_client', None)
-        if rc is not None and getattr(self, '_rtlsdr_started', False):
-            rc.retune(freq_mhz)
-    elif mode == 'airspy':
-        ac = getattr(self, 'airspy_client', None)
-        if ac is not None and getattr(self, '_airspy_started', False):
-            ac.retune(freq_mhz)
-    elif mode == 'sdrangel':
-        sc = getattr(self, 'sdrangel_client', None)
-        if sc is not None and getattr(self, '_sdrangel_started', False):
-            # UDP Sink output is centered on calling_freq; no center_freq override needed.
-            sc.retune(freq_mhz)
-    elif mode == 'sdrconnect':
-        sc = getattr(self, 'sdrconnect_client', None)
+    if mode == 'sdrmanager':
+        sc = getattr(self, 'sdrmanager_client', None)
         if sc is not None:
-            # Output stays centred on calling_freq; the worker retunes the LO if needed.
             sc.retune(freq_mhz)
-    elif mode == 'kiwi':
-        # Slot frequencies are set in the KiwiSDR window, not by the band pulldown.
-        pass
-    elif mode == 'radio':
-        # Following SmartSDR's panadapter: the radio sets the centre.  With
-        # WS Skim's own panadapter, steer it to the new band.
-        rc = getattr(self, 'radio_client', None)
-        if rc is not None and getattr(rc, 'own_pan', False):
-            from ..sources import flex_pan
-            flex_pan.reconcile(self)
 
 
 def _restore_receiver_context(self, source: str) -> None:
@@ -212,8 +136,7 @@ def _apply_band(self, idx: int, switching_to: str | None = None):
     self._rebuild_channelizer_state()
     self.display_center_freq_mhz = -1.0   # force freq-axis refresh on next display update
 
-    # Receivers stay selectable on every band; the pulldown only lists the
-    # bands the active receiver reaches (set_band_list), so nothing greys out.
+    # The pulldown lists the bands the active receiver reaches (set_band_list).
     active = switching_to or getattr(self, 'source_mode', 'idle')
 
     # Retune the active source if it supports the new band
@@ -234,6 +157,3 @@ def _apply_band(self, idx: int, switching_to: str | None = None):
     from .ft8_window import update_msk144_action, update_average_labels
     update_msk144_action(self)
     update_average_labels(self)
-    # Tuner 2's default band follows Tuner 1 until one is picked.
-    from .rx2_controls import refresh_bands
-    refresh_bands(self)

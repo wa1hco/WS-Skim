@@ -40,7 +40,6 @@ from .combiner_block import CombinerBlock, CombinerBlockConfig
 from .decoder_block import DECODE_EVENT_KIND, DecoderBlock, DecoderBlockConfig
 from .msk144_detector_block import MSK144DetectorBlock, MSK144DetectorBlockConfig
 from .display_block import DisplayBlock, DisplayBlockConfig, DisplayState
-from .flex_source import FLEX_DAXIQ_FULL_SCALE, FlexSource, FlexSourceConfig
 from .graph import Runtime
 from .history_block import HistoryBlock, HistoryBlockConfig
 from .jsonl_sink import JsonlSink, JsonlSinkConfig
@@ -76,9 +75,6 @@ __all__ = [
     "DisplayBlockConfig",
     "DisplayState",
     "Event",
-    "FLEX_DAXIQ_FULL_SCALE",
-    "FlexSource",
-    "FlexSourceConfig",
     "HistoryBlock",
     "HistoryBlockConfig",
     "JsonlSink",

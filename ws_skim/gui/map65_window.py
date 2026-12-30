@@ -161,17 +161,6 @@ def _on_map65_apply(self):
         return
     exp.apply_settings(host, port, pan, center, level)
 
-    # Attach to the live USRP source (if that's the current source) and apply
-    # the re-centering.  Other sources (Flex/WAV) simply ignore the exporter.
-    uc = getattr(self, 'usrp_client', None)
-    if uc is not None and hasattr(uc, 'map65_exporter'):
-        uc.map65_exporter = exp
-        if enabled:
-            uc.pan_center_mhz = pan
-            if getattr(uc, '_usrp', None) is not None:
-                # Already streaming: move the LO to pan_center and rebuild NCO.
-                uc.retune(uc.center_freq_mhz)
-
     if enabled:
         if exp._sock is None:
             exp.start()

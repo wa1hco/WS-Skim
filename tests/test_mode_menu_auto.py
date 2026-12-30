@@ -37,7 +37,7 @@ def _window_class():
         period_modes = ()
         calling_freq_mhz = 50.313
         sample_rate = 96_000
-        source_mode = "sdrconnect"
+        source_mode = "sdrmanager"
         average_menu = ()
         average_submodes = {}
         average_modes = ()

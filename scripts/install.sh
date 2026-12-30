@@ -197,6 +197,33 @@ if [ "$WANT_GPU" = "1" ]; then
     fi
 fi
 
+# Let Skimmer Manager find WS Skim: write its manifest with this install's
+# launcher.  A manifest someone edited by hand is left alone.
+SKIM_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/wa1hco/skimmers.d"
+SKIM_MANIFEST="$SKIM_DIR/ws-skim.json"
+SKIM_TEMPLATE="$REPO_DIR/docs/skimmers.d/ws-skim.json.template"
+if [ -f "$SKIM_TEMPLATE" ]; then
+    if [ -f "$SKIM_MANIFEST" ] && ! grep -q '"installed_by": "ws-skim"' "$SKIM_MANIFEST"; then
+        echo "Skimmer Manager manifest $SKIM_MANIFEST already exists; left unchanged."
+    else
+        mkdir -p "$SKIM_DIR"
+        "$VENV_PY" - "$SKIM_TEMPLATE" "$SKIM_MANIFEST" "$REPO_DIR/scripts/run.sh" <<'PY'
+import json, sys
+src, dst, launcher = sys.argv[1:4]
+with open(src, encoding="utf-8") as f:
+    m = json.load(f)
+m.pop("template", None)
+m["description"] = "Wideband skimmer for WSJT-X modes (FT8, FT4, MSK144)."
+m["command"][0] = launcher
+m["installed_by"] = "ws-skim"
+with open(dst, "w", encoding="utf-8") as f:
+    json.dump(m, f, indent=2)
+    f.write("\n")
+PY
+        echo "Skimmer Manager manifest: $SKIM_MANIFEST"
+    fi
+fi
+
 # Verify jt9 discovery.  Don't hard-fail — the operator can install
 # WSJT-X afterwards (or, from a checkout, set WS_SKIM_JT9); a warning is enough.
 echo "Verifying jt9 discovery ..."

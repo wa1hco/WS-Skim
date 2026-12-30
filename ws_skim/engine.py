@@ -128,16 +128,8 @@ class Engine:
         self._wav_load_nonce = 0
         self._wav_nonce_loaded = -1
         self._wav_run_start_time = None
-        self.radio_client = None
-        self.airspy_client = None
-        self._airspy_started = False
-        self.rtlsdr_client = None
-        self._rtlsdr_started = False
-        self.sdrangel_client   = None
-        self.sdrangel_client_v = None
-        self._sdrangel_started = False
-        self.sdrconnect_client = None
-        self._sdrconnect_started = False
+        self.sdrmanager_client = None
+        self._sdrmanager_started = False
 
         # Overlap-add buffer for waterfall FFT (H, and V for dual-pol)
         _sbuf_cap = self.fft_size * 6
@@ -451,8 +443,7 @@ class Engine:
         self.display_center_freq_mhz = -1.0  # force report_freq() on first display update
 
     def _log_tag(self) -> str:
-        """' (kiwi slot 3)' for the per-slot engines, empty for the main one, so a
-        slot starting does not read as the radio engine changing mode or rate."""
+        """The engine's log name in brackets, empty for the main engine."""
         name = getattr(self, "log_name", "")
         return f" ({name})" if name else ""
 

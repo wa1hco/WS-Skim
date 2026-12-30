@@ -50,7 +50,6 @@ def test_reset_follows_a_changed_centre():
 
 
 def test_runtime_never_builds_a_channelizer_state_by_hand():
-    """The radio thread must go through Engine.reset_channelizer_state()."""
+    """The radio thread must never build a channelizer state by hand."""
     src = pathlib.Path(__file__).resolve().parents[1].joinpath("ws_skim", "runtime.py").read_text()
     assert not re.search(r"make_channelizer_state\(", src)
-    assert "reset_channelizer_state()" in src

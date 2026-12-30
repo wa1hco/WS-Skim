@@ -122,46 +122,6 @@ def _cand_map_brush(epoch_samples: float, coherence):
     return pg.mkBrush(pg.hsvColor(hue, 1.0, 1.0, 0.25 + 0.75 * coh))
 
 
-def _sdrconnect_status(self):
-    """SDRconnect status line for the receiver label while it isn't streaming
-    (not reachable, launching, no IQ, out of span), else None."""
-    if getattr(self, 'source_mode', None) != 'sdrconnect':
-        return None
-    sc = getattr(self, 'sdrconnect_client', None)
-    if sc is None:
-        return "SDRplay — source not available (see console)"
-    if getattr(sc, 'status', '') == 'streaming':
-        return None
-    return f"SDRplay — {getattr(sc, 'status_text', '')}"
-
-
-def _usrp_startup_status(self):
-    """B210 startup status line for the receiver label, or None once streaming
-    (so the normal flow status takes over).  Driven by USRPSource.startup_phase
-    so the operator sees the firmware/FPGA load and slow-USB stream-start with an
-    elapsed counter + a USB/power hint, instead of a multi-minute black box."""
-    if getattr(self, 'source_mode', None) != 'usrp':
-        return None
-    uc = getattr(self, 'usrp_client', None)
-    if uc is None:
-        return None
-    phase = getattr(uc, 'startup_phase', 'idle')
-    if phase in ('idle', 'streaming'):
-        return None
-    import time as _t
-    el = _t.time() - getattr(uc, 'startup_t0', _t.time())
-    _names = {'opening':     'opening device (firmware/FPGA)',
-              'configuring': 'configuring',
-              'waiting_iq':  'waiting for IQ'}
-    msg = f"USRP B210 — {_names.get(phase, phase)} {el:.0f}s"
-    detail = getattr(uc, 'startup_detail', '')   # latest UHD log line (Stage 2)
-    if detail:
-        msg += f"  · {detail}"
-    if (phase == 'waiting_iq' and el > 20.0) or (phase == 'opening' and el > 30.0):
-        msg += "   ⚠ USB link slow — check hub/power"
-    return msg
-
-
 def _handle_decoded(self, result: dict, calling_mhz: float) -> None:
     """One successful decode (either receiver) → Roster, Band Activity, reporter."""
     # View → Roster (the WAV path, if any, is kept for its
@@ -428,23 +388,6 @@ def update_displays(self):
             outcome = result.get('outcome', 'decoded')
             if outcome == 'decoded' or result.get('decoded'):
                 _handle_decoded(self, result, self.calling_freq_mhz)
-
-    # Receiver 2 (RSPduo tuner 2): same Roster / Band Activity / reporting.
-    if getattr(self, 'rx2', None) is not None:
-        from ..sources.receivers import drain_decodes
-
-        def _rx2(rec, calling_mhz):
-            if rec.get('outcome', 'decoded') == 'decoded' or rec.get('decoded'):
-                _handle_decoded(self, rec, calling_mhz)
-        drain_decodes(self, _rx2)
-
-    if getattr(self, "_kiwi_rx", None):
-        from ..sources.kiwi_rx import drain_decodes as drain_kiwi_decodes
-
-        def _kiwi_slot(rec, calling_mhz):
-            if rec.get("outcome", "decoded") == "decoded" or rec.get("decoded"):
-                _handle_decoded(self, rec, calling_mhz)
-        drain_kiwi_decodes(self, _kiwi_slot)
 
     # MSK144 alongside FT8/FT4 (its own 48 kHz slice): same Roster / Band
     # Activity / reporting, offsets measured from the MSK144 calling frequency.
@@ -729,8 +672,6 @@ def update_displays(self):
         self._status_panel_t = _now_m
         from .status_panel import update_status_panel
         update_status_panel(self)
-        from .rx2_controls import update_visibility
-        update_visibility(self)
 
     if tuned_freq_mhz is not None:
         self.tuned_freq_label.setText(f"{tuned_freq_mhz:.3f} MHz")
@@ -756,9 +697,7 @@ def update_displays(self):
             else:
                 # Build a compact one-line status: source name + packet info + NB% + TX flag
                 _src_names = {
-                    'radio': 'Flex Radio', 'usrp': 'USRP B210',
-                    'airspy': 'Airspy HF+', 'rtlsdr': 'RTL-SDR',
-                    'sdrconnect': 'SDRplay',
+                    'sdrmanager': 'SDR Manager',
                 }
                 _base = _src_names.get(_src, _src)
 
@@ -791,10 +730,7 @@ def update_displays(self):
                 _rc = getattr(self, 'radio_client', None)
                 _tx_str = '  ** TX **' if (_rc is not None and getattr(_rc, 'transmitting', False)) else ''
 
-                _recv_lbl.setText(
-                    _usrp_startup_status(self)
-                    or _sdrconnect_status(self)
-                    or f"{_base}{_pkt_str}{_nb_str}{_tx_str}")
+                _recv_lbl.setText(f"{_base}{_pkt_str}{_nb_str}{_tx_str}")
     else:
         _recv_lbl = getattr(self, '_receiver_label', None)
         if _recv_lbl is not None:
@@ -803,19 +739,15 @@ def update_displays(self):
                 _recv_lbl.setText("Simulation")
             elif _src != 'idle':
                 _src_names = {
-                    'radio': 'Flex Radio', 'usrp': 'USRP B210',
-                    'airspy': 'Airspy HF+', 'rtlsdr': 'RTL-SDR',
-                    'sdrconnect': 'SDRplay',
+                    'sdrmanager': 'SDR Manager',
                 }
                 # The Fast Graph statistics above only fill while that
                 # window is open; IQ arriving is enough to say "receiving"
                 # (the IQ data row has the rate).
                 _flowing = int(getattr(self, '_iq_abs_sample', 0) or 0) > 0
                 _recv_lbl.setText(
-                    _usrp_startup_status(self)
-                    or _sdrconnect_status(self)
-                    or f"{_src_names.get(_src, _src)}  "
-                       f"{'receiving' if _flowing else 'waiting…'}")
+                    f"{_src_names.get(_src, _src)}  "
+                    f"{'receiving' if _flowing else 'waiting…'}")
 
     # ── Source windows (IQ/NB + per-radio panels) ────────────────────────────
     from .source_windows import update_source_windows

@@ -19,11 +19,6 @@ scipy
 # versions in pyproject.toml requires-python (3.10–3.12).
 numba>=0.59,<0.66
 
-# flexclient is the SmartSDR / Flex-6000 client library used by the Flex
-# source module.  Installed on demand; not strictly required when running
-# map144 against other source types (USRP, Airspy, RTL-SDR, WAV replay).
-flexclient>=0.1
-
 # sounddevice (PortAudio) — Windows/macOS WSJT-X audio bridge (#45).  Optional
 # on Linux (PipeWire/paplay path).  Lazy-imported only when the PortAudio
 # transport is selected.

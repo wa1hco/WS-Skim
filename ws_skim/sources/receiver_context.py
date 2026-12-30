@@ -13,30 +13,17 @@ back to that band.
 from __future__ import annotations
 
 #: Receivers that appear in the Source picker (the WAV file is not one of them).
-RECEIVERS = ("radio", "usrp", "airspy", "rtlsdr", "sdrangel", "sdrconnect", "kiwi")
+RECEIVERS = ("sdrmanager",)
 
 #: Menu name of each receiver (before the coverage text).
 NAMES = {
-    "radio": "Flex Radio",
-    "usrp": "USRP B210",
-    "airspy": "Airspy HF+",
-    "rtlsdr": "NESDR Smart (RTL-SDR)",
-    "sdrangel": "SDRangel",
-    "sdrconnect": "SDRplay (SDRconnect)",
-    "kiwi": "KiwiSDR",
+    "sdrmanager": "SDR Manager",
 }
 
 #: What each receiver is, for its tooltip.
 DESCRIPTIONS = {
-    "radio": "A FlexRadio, through SmartSDR.",
-    "usrp": "An Ettus USRP B210.",
-    "airspy": "An Airspy HF+.",
-    "rtlsdr": "An RTL-SDR dongle such as the NESDR Smart.",
-    "sdrangel": "SDRangel, running on this or another computer.",
-    "sdrconnect": ("SDRplay radios such as the RSPduo, through SDRplay's "
-                   "SDRconnect program."),
-    "kiwi": ("A KiwiSDR on the network. WS Skim sets its frequency; each "
-             "channel is about 12 kHz wide."),
+    "sdrmanager": ("A radio opened by SDR Manager on this computer, shared "
+                   "with other skimmers. Start the radio in SDR Manager first."),
 }
 
 #: Band groups from lowest to highest, as written in menu text.

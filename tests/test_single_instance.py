@@ -202,13 +202,10 @@ def test_handoff_failed_wording_is_plain_and_brief():
         assert banned not in blob
 
 
-def test_main_entry_uses_the_lock_and_router_does_not():
+def test_main_entry_uses_the_lock():
     main = (ROOT / "ws_skim.py").read_text(encoding="utf-8")
     assert "claim_or_handoff" in main
     assert "show_handoff_failed_message" in main
-    router = (ROOT / "router_app.py").read_text(encoding="utf-8")
-    assert "single_instance" not in router
-    assert "claim_or_handoff" not in router
     run_sh = (ROOT / "scripts" / "run.sh").read_text(encoding="utf-8")
     run_bat = (ROOT / "scripts" / "windows" / "run.bat").read_text(encoding="utf-8")
     assert "ws_skim.py" in run_sh and "ws_skim.py" in run_bat

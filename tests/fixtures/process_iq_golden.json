@@ -3,7 +3,6 @@
 "ft8": [],
 "launches": [],
 "state": {
-"_airspy_started": 0,
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
@@ -151,9 +150,9 @@
 "_prev_rt_idx": 279,
 "_prev_staging_idx": 279,
 "_radio_started": 0,
+"_sdrmanager_started": 0,
 "_realtime_boundary": 118666667,
 "_realtime_dirty": 1,
-"_rtlsdr_started": 0,
 "_sbuf": [
 "nd",
 [
@@ -173,8 +172,6 @@
 "aef9802fcf76c67d"
 ],
 "_sbuf_v_end": 0,
-"_sdrangel_started": 0,
-"_sdrconnect_started": 0,
 "_skip_pct25_update_h": 0,
 "_skip_pct25_update_v": 0,
 "_sync_buf": [
@@ -2287,7 +2284,6 @@ true
 }
 ],
 "state": {
-"_airspy_started": 0,
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
@@ -2465,9 +2461,9 @@ true
 "_prev_rt_idx": 279,
 "_prev_staging_idx": 279,
 "_radio_started": 0,
+"_sdrmanager_started": 0,
 "_realtime_boundary": 118666667,
 "_realtime_dirty": 1,
-"_rtlsdr_started": 0,
 "_sbuf": [
 "nd",
 [
@@ -2487,8 +2483,6 @@ true
 "a98d65585d9d330e"
 ],
 "_sbuf_v_end": 1024,
-"_sdrangel_started": 0,
-"_sdrconnect_started": 0,
 "_skip_pct25_update_h": 0,
 "_skip_pct25_update_v": 0,
 "_sync_buf": [
@@ -4610,7 +4604,6 @@ true
 ],
 "launches": [],
 "state": {
-"_airspy_started": 0,
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
@@ -4738,9 +4731,9 @@ true
 "_prev_rt_idx": 279,
 "_prev_staging_idx": 279,
 "_radio_started": 0,
+"_sdrmanager_started": 0,
 "_realtime_boundary": 118666667,
 "_realtime_dirty": 1,
-"_rtlsdr_started": 0,
 "_sbuf": [
 "nd",
 [
@@ -4760,8 +4753,6 @@ true
 "aef9802fcf76c67d"
 ],
 "_sbuf_v_end": 0,
-"_sdrangel_started": 0,
-"_sdrconnect_started": 0,
 "_skip_pct25_update_h": 0,
 "_skip_pct25_update_v": 0,
 "_sync_buf": [
@@ -5799,7 +5790,6 @@ false
 }
 ],
 "state": {
-"_airspy_started": 0,
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
@@ -5947,9 +5937,9 @@ false
 "_prev_rt_idx": 279,
 "_prev_staging_idx": 279,
 "_radio_started": 0,
+"_sdrmanager_started": 0,
 "_realtime_boundary": 118666667,
 "_realtime_dirty": 1,
-"_rtlsdr_started": 0,
 "_sbuf": [
 "nd",
 [
@@ -5969,8 +5959,6 @@ false
 "aef9802fcf76c67d"
 ],
 "_sbuf_v_end": 0,
-"_sdrangel_started": 0,
-"_sdrconnect_started": 0,
 "_skip_pct25_update_h": 0,
 "_skip_pct25_update_v": 0,
 "_sync_buf": [
@@ -7885,7 +7873,6 @@ false
 }
 ],
 "state": {
-"_airspy_started": 0,
 "_background_stopping": 0,
 "_block_iq_anchor_wall": 0.0,
 "_block_iq_sample_counter": 0,
@@ -8033,9 +8020,9 @@ false
 "_prev_rt_idx": 373,
 "_prev_staging_idx": 373,
 "_radio_started": 0,
+"_sdrmanager_started": 0,
 "_realtime_boundary": 0,
 "_realtime_dirty": 1,
-"_rtlsdr_started": 0,
 "_sbuf": [
 "nd",
 [
@@ -8055,8 +8042,6 @@ false
 "aef9802fcf76c67d"
 ],
 "_sbuf_v_end": 0,
-"_sdrangel_started": 0,
-"_sdrconnect_started": 0,
 "_skip_pct25_update_h": 0,
 "_skip_pct25_update_v": 0,
 "_sync_buf": [

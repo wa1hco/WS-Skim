@@ -150,7 +150,7 @@ def _reporter():
 
 def test_q65_decode_on_the_wire():
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
+    rpt.set_context(source="sdrmanager", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
     rpt._handle_decode(fe.decode_record(ao.to_decode(_rd(), CENTER_HZ)))
     dec = next(m for m in sent if m["type"] == MSG_DECODE)
     st = [m for m in sent if m["type"] == MSG_STATUS]
@@ -159,13 +159,13 @@ def test_q65_decode_on_the_wire():
     assert 1000 <= dec["delta_frequency"] < 2000
     rf = int(round(CENTER_HZ - 4000 + 1327))
     assert st[0]["dial_frequency"] + dec["delta_frequency"] == rf
-    assert dec["id"] == f"SKIM-FLEX-2m-Q65-{(rf - dec['delta_frequency']) // 1000 % 1000}"
+    assert dec["id"] == f"SKIM-SDRMGR-2m-Q65-{(rf - dec['delta_frequency']) // 1000 % 1000}"
     assert all(s["mode"] == "Q65" and s["sub_mode"] == "A" and s["tr_period"] == 60 for s in st)
 
 
 def test_jt65_decode_on_the_wire_has_no_flag_field_when_plain():
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
+    rpt.set_context(source="sdrmanager", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
     rpt._handle_decode(fe.decode_record(ao.to_decode(
         _rd("JT65B", "CQ DL1ABC JO31", -21, averaged=False, n=1), CENTER_HZ)))
     dec = next(m for m in sent if m["type"] == MSG_DECODE)
@@ -176,7 +176,7 @@ def test_jt65_decode_on_the_wire_has_no_flag_field_when_plain():
 
 def test_jt4_decode_on_the_wire_uses_the_dollar_mode_char():
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
+    rpt.set_context(source="sdrmanager", center_hz=int(CENTER_HZ), bandwidth_hz=96_000)
     rpt._handle_decode(fe.decode_record(ao.to_decode(
         _rd("JT4F", "K1ABC W9XYZ EN37", -22, averaged=True, n=4), CENTER_HZ)))
     dec = next(m for m in sent if m["type"] == MSG_DECODE)
@@ -184,7 +184,7 @@ def test_jt4_decode_on_the_wire_uses_the_dollar_mode_char():
     assert dec["mode"] == "$" and dec["snr"] == -22
     assert dec["message"] == "K1ABC W9XYZ EN37"                  # no flag column for plain JT4
     assert 1000 <= dec["delta_frequency"] < 2000
-    assert dec["id"].startswith("SKIM-FLEX-2m-JT4-")
+    assert dec["id"].startswith("SKIM-SDRMGR-2m-JT4-")
     assert st and all(s["mode"] == "JT4" and s["sub_mode"] == "F" and s["tr_period"] == 60
                       for s in st)
 

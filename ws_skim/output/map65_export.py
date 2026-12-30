@@ -129,7 +129,7 @@ def _clip_int16(x: np.ndarray) -> np.ndarray:
 
 
 def _make_decimator(factor: int = DECIMATE, ntaps: int = 65):
-    """Stateful integer decimator (complex64 in/out), mirroring usrp_source.
+    """Stateful integer decimator (complex64 in/out).
 
     Prepends the last (ntaps-1) input samples each block and trims the
     corresponding leading outputs, so the streaming output is exactly

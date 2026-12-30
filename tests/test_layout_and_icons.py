@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parent.parent
 LINUX_SCRIPTS = (
     "scripts/install.sh",
     "scripts/run.sh",
-    "scripts/run-router.sh",
     "scripts/install-desktop.sh",
     "packaging/linux/build-installer.sh",
 )
@@ -27,8 +26,6 @@ LINUX_SCRIPTS = (
 WINDOWS_SCRIPTS = (
     "scripts/windows/install.ps1",
     "scripts/windows/run.bat",
-    "scripts/windows/run-router.bat",
-    "scripts/windows/run-b210.bat",
 )
 
 PNG_SIZES = {
@@ -68,9 +65,6 @@ def test_root_launchers_were_moved():
         "install.ps1",
         "run.sh",
         "run.bat",
-        "run-router.sh",
-        "run-router.bat",
-        "run-b210.bat",
         "install_gui_deps.sh",
         "generate_msk144.py",
         "compare_msk144_vs_wsjtx.py",
@@ -79,7 +73,6 @@ def test_root_launchers_were_moved():
         assert not (ROOT / name).exists(), f"{name} should not remain at the repo root"
     # App entry points stay at the root.
     assert (ROOT / "ws_skim.py").is_file()
-    assert (ROOT / "router_app.py").is_file()
     for rel in RELOCATED_FROM_ROOT:
         assert (ROOT / rel).is_file(), f"missing relocated {rel}"
 

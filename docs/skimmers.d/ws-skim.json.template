@@ -1,0 +1,108 @@
+{
+  "id": "ws-skim",
+  "name": "WS Skim",
+  "mode": "ws",
+  "description": "Wideband skimmer for WSJT-X modes (FT8, FT4, MSK144). Template: set command to the installed WS Skim launcher and save as ws-skim.json (the WS Skim installer does this).",
+  "template": true,
+  "bands": [
+    {
+      "id": "160m",
+      "label": "160m FT8",
+      "center_hz": 1840000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "80m",
+      "label": "80m FT8",
+      "center_hz": 3573000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "60m",
+      "label": "60m FT8",
+      "center_hz": 5357000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "40m",
+      "label": "40m FT8",
+      "center_hz": 7074000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "30m",
+      "label": "30m FT8",
+      "center_hz": 10136000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "20m",
+      "label": "20m FT8",
+      "center_hz": 14074000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "17m",
+      "label": "17m FT8",
+      "center_hz": 18100000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "15m",
+      "label": "15m FT8",
+      "center_hz": 21074000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "12m",
+      "label": "12m FT8",
+      "center_hz": 24915000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "10m",
+      "label": "10m FT8",
+      "center_hz": 28074000,
+      "bandwidth_hz": 48000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "6m",
+      "label": "6m FT8 / MSK144",
+      "center_hz": 50313000,
+      "bandwidth_hz": 90000,
+      "rate_hz": 96000
+    },
+    {
+      "id": "2m",
+      "label": "2m FT8 / MSK144",
+      "center_hz": 144174000,
+      "bandwidth_hz": 90000,
+      "rate_hz": 96000
+    }
+  ],
+  "command": [
+    "/path/to/ws-skim/scripts/run.sh",
+    "--sdr-url",
+    "{sdr_url}",
+    "--channel",
+    "{channel}",
+    "--band",
+    "{band}",
+    "--center-hz",
+    "{center_hz}",
+    "--rate-hz",
+    "{rate_hz}",
+    "--bandwidth-hz",
+    "{bandwidth_hz}"
+  ]
+}

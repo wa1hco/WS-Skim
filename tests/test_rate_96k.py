@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import math
 import socket
-import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,30 +11,25 @@ import pytest
 
 from ws_skim.dsp import costas_search as cs
 from ws_skim.decode import ft8_engine
-from ws_skim.sources import rates, receivers
+from ws_skim.sources import rates
 from ws_skim.engine import Engine
-from ws_skim.sources.sdrconnect_source import SDRconnectSource
 from ws_skim.wsjtx.wsjtx_udp import MSG_DECODE, instance_id, parse
 
-sys.path.insert(0, str(Path(__file__).parent))
-from test_sdrconnect_source import FakeSDRconnect, _wait  # noqa: E402
 
 WIDE = rates.WIDE_RATE
 
 
 # ── the rule ──────────────────────────────────────────────────────────────
 
-def test_rate_is_96k_for_ft8_ft4_on_sdrconnect_and_48k_otherwise():
-    def eng(mode, pm=(), src="sdrconnect"):
+def test_rate_is_96k_for_ft8_ft4_on_sdr_manager_and_48k_otherwise():
+    def eng(mode, pm=(), src="sdrmanager"):
         return SimpleNamespace(mode=mode, period_modes=pm, source_mode=src)
     assert rates.wanted_rate(eng("FT8", ("FT8",))) == 96_000
     assert rates.wanted_rate(eng("FT8", ("FT8", "FT4"))) == 96_000
     assert rates.wanted_rate(eng("FT4", ("FT4",))) == 96_000
     assert rates.wanted_rate(eng("MSK144")) == 48_000
-    for src in ("radio", "wav", "usrp", "airspy", "rtlsdr", "sdrangel", "idle"):
+    for src in ("wav", "idle"):
         assert rates.wanted_rate(eng("FT8", ("FT8",), src)) == 48_000, src
-    # Receiver 2 asks for its own source family.
-    assert rates.wanted_rate(eng("FT8", ("FT8",), "radio"), "sdrconnect") == 96_000
 
 
 # ── Engine.set_sample_rate ────────────────────────────────────────────────
@@ -117,7 +110,7 @@ def test_40m_ft4_dial_7_0475_is_inside_96k_but_not_48k():
     # FT8's own dial is still the band setting.
     assert ft8_engine.pick_dial_mhz("FT8", 7.074, WIDE, 7.074) == pytest.approx(7.074)
     # The UDP id follows the existing kHz-in-band rule (7047.5 kHz -> 48).
-    assert instance_id("sdrconnect", 7_047_500, "FT4") == "SKIM-RSP1-40m-FT4-48"
+    assert instance_id("sdrmanager", 7_047_500, "FT4") == "SKIM-SDRMGR-40m-FT4-48"
 
 
 def test_engine_at_96k_decodes_ft4_7_0475_next_to_ft8_7_074(tmp_path, monkeypatch):
@@ -129,7 +122,7 @@ def test_engine_at_96k_decodes_ft4_7_0475_next_to_ft8_7_074(tmp_path, monkeypatc
     monkeypatch.setattr(ft8_engine.DecodeHistory, "is_warm", lambda *a: False)
     fs = WIDE
     e = Engine(center_freq_mhz=7.074, calling_freq_mhz=7.074, sample_rate=fs)
-    e.source_mode = "sdrconnect"
+    e.source_mode = "sdrmanager"
     e._ft8_jt9 = "jt9"
     e.set_blanker("Bypass")
     e.set_period_modes(("FT8", "FT4"))
@@ -173,117 +166,25 @@ def test_engine_at_96k_decodes_ft4_7_0475_next_to_ft8_7_074(tmp_path, monkeypatc
     recv.settimeout(2.0)
     rpt = Reporter()
     rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", recv.getsockname()[1], False)
-    rpt.set_context(source="sdrconnect", center_hz=7_074_000, bandwidth_hz=fs)
+    rpt.set_context(source="sdrmanager", center_hz=7_074_000, bandwidth_hz=fs)
     rpt.start()
     try:
         for rec in ft4:
             rpt.report_decode(rec)
         ids = set()
         deadline = time.time() + 3.0
-        while time.time() < deadline and "SKIM-RSP1-40m-FT4-48" not in ids:
+        while time.time() < deadline and "SKIM-SDRMGR-40m-FT4-48" not in ids:
             try:
                 msg = parse(recv.recvfrom(4096)[0])
             except socket.timeout:
                 break
             if msg and msg["type"] == MSG_DECODE:
                 ids.add(msg["id"])
-        assert "SKIM-RSP1-40m-FT4-48" in ids, ids
+        assert "SKIM-SDRMGR-40m-FT4-48" in ids, ids
     finally:
         rpt.stop()
         recv.close()
         e.stop_background_workers(timeout_s=10)
-
-
-# ── SDRconnect switches rate on the fly; the engine follows the packets ───
-
-def test_sdrconnect_switches_to_96k_and_packets_carry_the_rate():
-    srv = FakeSDRconnect(center=(7_000_000, 7_000_000), tones=(7_075_000, 7_076_000)).start()
-    src = SDRconnectSource(calling_freq_mhz=7.074, port=srv.port, launch="never",
-                           control_tuning=False)
-    main = SimpleNamespace(sdrconnect_client=src, mode="FT8", period_modes=("FT8",),
-                           source_mode="sdrconnect")
-    try:
-        src.start()
-        assert _wait(lambda: src.samples_out > 48_000, 15), src.status_text
-        from ws_skim.sources.control.sdrconnect import _reconcile_rate
-        _reconcile_rate(main)
-        assert src.wanted_rate == WIDE
-        got = {}
-
-        def collect():
-            while True:
-                try:
-                    p = src.sample_queue.get_nowait()
-                except Exception:
-                    return
-                got[p.rate] = got.get(p.rate, 0) + len(p.samples)
-        assert _wait(lambda: (collect(), got.get(WIDE, 0) > WIDE)[1], 15), got
-        assert src.target_rate == WIDE
-        # The tone at +1 kHz is in the 96 kHz output (centred on 7.074).
-        e = Engine(center_freq_mhz=7.074, calling_freq_mhz=7.074, sample_rate=48_000)
-        e.set_mode("FT8")
-        p = src.sample_queue.get(timeout=5)
-        assert p.rate == WIDE
-        e.set_sample_rate(p.rate)
-        e.process_iq_data(np.asarray(p.samples, dtype=np.complex64), 0, 0)
-        assert e.sample_rate == WIDE
-        # MSK144 back on → 48 kHz again.
-        main.mode, main.period_modes = "MSK144", ()
-        _reconcile_rate(main)
-        got.clear()
-        assert _wait(lambda: (collect(), got.get(48_000, 0) > 48_000)[1], 15), got
-        e.stop_background_workers(timeout_s=5)
-    finally:
-        src.stop()
-        srv.stop()
-
-
-def test_tuner2_follows_the_rate_rule_and_its_packets():
-    main = SimpleNamespace(source_mode="sdrconnect", mode="FT8", period_modes=("FT8",),
-                           blanker=None, sample_rate=48_000)
-
-    class Client:
-        target_rate = 48_000
-        wanted_rate = 48_000
-
-        def set_target_rate(self, r):
-            self.wanted_rate = r
-    c = Client()
-    rx = receivers.SecondReceiver(main, 10.136, client=c)
-    assert c.wanted_rate == WIDE
-    rx.feed(np.zeros((4096, 1), np.complex64), 0, 0, rate=WIDE)
-    assert rx.engine.sample_rate == WIDE and rx.engine._iq_abs_sample == 4096
-    main.mode, main.period_modes = "MSK144", ()
-    rx.sync_modes()
-    assert c.wanted_rate == 48_000
-    rx.engine.stop_background_workers(timeout_s=5)
-
-
-def test_dc_spur_kept_out_of_the_96k_band_when_tuning_is_allowed():
-    src = SDRconnectSource(calling_freq_mhz=7.074, target_rate=WIDE)
-    src.device_rate = 2_000_000.0
-    src.device_center_hz = 7_046_700.0                     # 27.3 kHz below: inside ±48 kHz
-    src.active_device = "RSPduo (X) (Dual)"
-    src._update_offset()
-    assert "inside the decoded band" in src.edge_note
-    sent = []
-    src._set = lambda ws, prop, val: sent.append((prop, val))
-    src._get = lambda ws, prop: None
-    src.control_tuning = True
-    src._apply_tuning(None)
-    assert sent and sent[0][0] == "device_center_frequency"
-    assert abs(7_074_000 - float(sent[0][1])) > WIDE / 2
-    # At 48 kHz the same LO was already outside the band: no retune.
-    src2 = SDRconnectSource(calling_freq_mhz=7.074, target_rate=48_000)
-    src2.device_rate, src2.device_center_hz = 2_000_000.0, 7_046_700.0
-    src2.active_device = "RSPduo (X) (Dual)"
-    sent.clear()
-    src2._set = lambda ws, prop, val: sent.append((prop, val))
-    src2._get = lambda ws, prop: None
-    src2.control_tuning = True
-    src2._apply_tuning(None)
-    src2._update_offset()
-    assert not sent and "inside the decoded band" not in src2.edge_note
 
 
 def test_band_activity_waterfall_span_follows_the_rate():

@@ -184,8 +184,24 @@ class Plan:
 
 
 def _ft_dials(eng) -> list[float]:
-    from ..sources.flex_pan import band_dials_mhz
-    return list(band_dials_mhz(eng)[1])
+    """The FT8/FT4 dials to keep inside the stream on ``eng``'s band: the
+    primary dial plus every FT8/FT4 dial of that band."""
+    from ..gui.bands import BANDS_BY_MODE
+    from ..wsjtx.wsjtx_udp import band_label
+    primary = float(getattr(eng, "calling_freq_mhz", 0.0) or 0.0)
+    band = band_label(primary * 1e6)
+    dials = [primary]
+    modes = list(getattr(eng, "period_modes", ()) or ())
+    mode = getattr(eng, "mode", "")
+    if mode in ("FT8", "FT4") and mode not in modes:
+        modes.append(mode)
+    for m in modes:
+        if m == "MSK144":
+            continue
+        for _label, f, _src in BANDS_BY_MODE.get(m, ()):
+            if band_label(f * 1e6) == band:
+                dials.append(float(f))
+    return dials
 
 
 def plan(eng, rate: int | None = None) -> Plan:

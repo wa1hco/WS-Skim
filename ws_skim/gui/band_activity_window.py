@@ -57,7 +57,6 @@ from .band_activity.modes import MODE_ORDER, enabled_modes, legend_html, mode_co
 from .band_activity.detections import DetectionStore, detection_from_record
 from .band_activity.markers import MarkersItem, SUBBAND_ALPHA, subbands
 from .band_activity.axis import QuarterMinuteAxis
-from .band_activity.kiwi_drag import KIWI_PLOT_TIP, _hook_kiwi_drag
 
 log = logging.getLogger(__name__)
 
@@ -212,9 +211,7 @@ def build_window(self, view_action):
     win._ba_wf_version = None
     win._ba_rx = 1
     win._ba_splitter = splitter
-    win._ba_kiwi_index = None
     win._ba_drag_timer = None
-    _hook_kiwi_drag(win)
 
     wf2 = getattr(self, "_band_wf2", None)
     if wf2 is None:
@@ -338,7 +335,6 @@ class _Pane:
         self._ba_last_res = {}
         self._ba_highlight = win._ba_highlight
         self._ba_wf_version = None
-        self._ba_kiwi_index = None
         self._ba_drag_timer = None
 
     def isVisible(self) -> bool:                    # noqa: N802 (Qt name)
@@ -350,7 +346,6 @@ def _panes(win) -> list:
     p2 = getattr(win, "_ba_pane2", None)
     if p2 is not None:
         out.append(p2)
-    out.extend(getattr(win, "_ba_kiwi_panes", None) or [])
     return out
 
 
@@ -397,108 +392,11 @@ def _collect(pane, eng) -> None:
 
 
 def _sync_pane2(eng, win) -> None:
-    """Show Tuner 2's pane while receiver 2 is wanted; follow its engine."""
+    """Keep the second pane hidden (it served the removed second-tuner and
+    multi-slot receivers)."""
     p2 = getattr(win, "_ba_pane2", None)
-    if p2 is None:
-        return
-    rx = getattr(eng, "rx2", None)
-    p2._ba_eng = rx.engine if rx is not None else None
-    if p2._ba_eng is not None:
-        p2._ba_eng._band_wf = p2._ba_wf
-    from ..sources import receivers
-    show = bool(getattr(eng, "_rx2_enabled", False)) and (
-        getattr(eng, "source_mode", "idle") in receivers.DUAL_SOURCES)
-    if p2._ba_box.isHidden() == show:
-        p2._ba_box.setVisible(show)
-    if p2._ba_eng is not None:
-        _collect(p2, p2._ba_eng)
-
-
-def _band_title(freq_mhz: float) -> str:
-    try:
-        f = float(freq_mhz)
-    except (TypeError, ValueError):
-        return "KiwiSDR"
-    from ..wsjtx.wsjtx_udp import band_label
-    return f"{band_label(int(round(f * 1e6)))}  {f:.3f}"
-
-
-def _ensure_kiwi_panes(win, n: int) -> list:
-    """Create extra Band Activity panes so each enabled Kiwi slot has one."""
-    extras = getattr(win, "_ba_kiwi_panes", None)
-    if extras is None:
-        extras = []
-        win._ba_kiwi_panes = extras
-    splitter = getattr(win, "_ba_splitter", None)
-    if splitter is None:
-        return extras
-    span_s = win._ba_spin.value() * 60.0
-    while len(extras) < n:
-        plot, img, markers = _make_plot(time_label=False)
-        status = QtWidgets.QLabel("KiwiSDR")
-        box = _stack_pane(plot, status)
-        splitter.addWidget(box)
-        wf = BandWaterfall(span_s)
-        pane = _Pane(win, plot, img, markers, wf, status, box)
-        extras.append(pane)
-        _hook_kiwi_drag(pane)
-        plot.scene().sigMouseMoved.connect(lambda pos, p=pane: _hover(p, pos))
-    return extras
-
-
-def _sync_kiwi_panes(eng, win) -> None:
-    """One Band Activity pane per enabled KiwiSDR slot."""
-    from ..sources.kiwi_rx import slot_views
-
-    is_kiwi = getattr(eng, "source_mode", "") == "kiwi"
-    views = slot_views(eng) if is_kiwi else []
-    p2 = getattr(win, "_ba_pane2", None)
-    if is_kiwi and p2 is not None and not p2._ba_box.isHidden():
+    if p2 is not None and not p2._ba_box.isHidden():
         p2._ba_box.hide()
-
-    extras_needed = views[1:] if is_kiwi else []
-    panes = _ensure_kiwi_panes(win, len(extras_needed))
-    wfs = getattr(eng, "_kiwi_band_wfs", None)
-    if wfs is None:
-        wfs = {}
-        eng._kiwi_band_wfs = wfs
-    for pane, (index, slot_eng, freq) in zip(panes, extras_needed):
-        # Keep one waterfall buffer per slot index across pane reuse.
-        wf = wfs.get(index)
-        if wf is None:
-            wf = pane._ba_wf
-            wfs[index] = wf
-        elif pane._ba_wf is not wf:
-            pane._ba_wf = wf
-        pane._ba_eng = slot_eng
-        pane._ba_kiwi_index = index
-        pane._ba_status.setToolTip(KIWI_PLOT_TIP)
-        pane._ba_rx = getattr(slot_eng, "rx_id", None)
-        if slot_eng is not None:
-            slot_eng._band_wf = pane._ba_wf
-            _collect(pane, slot_eng)
-        pane._ba_label = _band_title(freq)
-        if pane._ba_box.isHidden():
-            pane._ba_box.setVisible(True)
-    # A pane made or re-pointed just now holds a waterfall nobody has asked
-    # the engine to fill yet; without this it stays blank for good.
-    _update_wanted(win)
-    for pane in panes[len(extras_needed):]:
-        if not pane._ba_box.isHidden():
-            pane._ba_box.hide()
-        pane._ba_eng = None
-        pane._ba_kiwi_index = None
-        pane._ba_label = None
-
-    if is_kiwi and views:
-        win._ba_label = _band_title(views[0][2])
-        win._ba_kiwi_index = views[0][0]
-        win._ba_status.setToolTip(KIWI_PLOT_TIP)
-    else:
-        win._ba_label = None
-        if getattr(win, "_ba_kiwi_index", None) is not None:
-            win._ba_status.setToolTip("")
-        win._ba_kiwi_index = None
 
 
 def tick(eng, win, now: float | None = None) -> None:
@@ -506,7 +404,6 @@ def tick(eng, win, now: float | None = None) -> None:
     try:
         _collect(win, eng)
         _sync_pane2(eng, win)
-        _sync_kiwi_panes(eng, win)
         if win.isVisible():
             redraw(win, now=now)
         else:

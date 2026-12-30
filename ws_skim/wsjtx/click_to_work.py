@@ -14,8 +14,6 @@ Click a station in the roster → :func:`request`:
   WSJT-X to select the station once it decodes it.  After the QSO is
   logged or cancelled, the earlier mode, filter and frequency are put
   back if the radio is still where WS Skim left it.
-* The experimental own-pan path still tunes WS Skim's own slice and talks
-  to "WSJT-X for WS Skim".
 
 Nothing here sets transmit on any slice or keys the radio.  A click is
 refused while Enable Tx is on or WSJT-X is transmitting, and refused for
@@ -25,15 +23,11 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 import threading
 
 from . import rigctl as _rigctl
 from ..sources import stream_source as _ss
 from . import wsjtx_udp as wu
-from . import skim_session
-from . import cat_watch
-from .skim_wsjtx import load_record
 from .rigctl import RigctlError
 
 log = logging.getLogger("ws_skim.wsjtx.click_to_work")
@@ -170,134 +164,6 @@ def plan_dial(freq_hz: int, mode: str) -> tuple[int, int]:
         dial = (rf - 1500) // 1000 * 1000
         best = (dial, rf - dial)
     return int(best[0]), int(best[1])
-
-
-def link(app, create: bool = True):
-    """WS Skim's SkimLink, started on first use from the saved setup."""
-    lk = getattr(app, "_skim_link", None)
-    if lk is not None or not create:
-        return lk
-    with _LINK_LOCK:
-        lk = getattr(app, "_skim_link", None)
-        if lk is not None:
-            return lk
-        return _start_link(app)
-
-
-def _start_link(app):
-    rec = load_record()
-    if not rec or not sys.platform.startswith("linux"):
-        return None
-    from .skim_link import SkimLink
-    try:
-        lk = SkimLink(group=rec.get("udp_group") or wu.DEFAULT_HOST,
-                      port=int(rec.get("udp_port") or wu.DEFAULT_PORT))
-        lk.on_event = lambda kind, **kw: _on_skim_event(app, kind, **kw)
-        lk.start()
-    except OSError as exc:
-        log.warning("Could not listen for WSJT-X for WS Skim: %s", exc)
-        return None
-    app._skim_link = lk
-    return lk
-
-
-def home_mode(app) -> str:
-    """The FT8/FT4 mode WSJT-X for WS Skim belongs in between contacts."""
-    m = str(getattr(app, "mode", "") or "").upper()
-    return m if m in ("FT8", "FT4") else "FT8"
-
-
-def _on_skim_event(app, kind: str, **kw) -> None:
-    """Events from WSJT-X for WS Skim: log its dial next to the slice; after a
-    logged QSO put the slice (and WSJT-X's mode) back on the mode's dial."""
-    if kind == "up":
-        from ..sources import slice_keeper
-        slice_keeper.keeper(app).on_up(app)     # one look 1.5 s from now (start-up race)
-        return
-    rc = getattr(app, "radio_client", None)
-    owned = getattr(rc, "owned", None) if rc is not None else None
-    if owned is None:
-        return
-    if kind == "dial":
-        dial = int(kw.get("dial_hz") or 0) / 1e6
-        c, hold, home = owned.target_center_mhz, owned.slice_hold_mhz, owned.home_dial_mhz
-        want = hold if hold is not None else home if home is not None else c
-        log.info("WSJT-X for WS Skim dial %.6f MHz (%s); WS Skim's slice should be at %s "
-                 "(pan centre %s, hold %s, mode dial %s)", dial, kw.get("mode") or "?",
-                 f"{want:.6f}" if want is not None else "?",
-                 f"{c:.6f}" if c is not None else "?",
-                 f"{hold:.6f}" if hold is not None else "none",
-                 f"{home:.6f}" if home is not None else "none")
-        from ..sources import slice_keeper
-        # Off the UDP thread: tuning the slice talks to the radio.
-        threading.Thread(target=slice_keeper.keeper(app).on_dial,
-                         args=(app, int(kw.get("dial_hz") or 0), kw.get("mode") or ""),
-                         daemon=True, name="ws-skim-slice-keeper").start()
-    elif kind == "logged":
-        log.info("QSO with %s logged in WSJT-X for WS Skim; slice goes back to the mode's dial",
-                 kw.get("call") or "?")
-        rc.hold_slice(None)
-        lk = getattr(app, "_skim_link", None)
-        if lk is not None:
-            lk.set_mode(home_mode(app))
-
-
-def follow_slice(app, *, cmdlines=None):
-    """Move WSJT-X for WS Skim's settings to the letter of WS Skim's own slice.
-
-    The radio gives a new slice the lowest free letter: B while the operator's
-    A exists, A when the radio has no slices (after a Flex restart).  Returns
-    the :class:`skim_wsjtx.FollowResult`, or None when WS Skim has no own pan
-    or no slice letter yet.  A note for the operator goes to the session.
-    """
-    from . import skim_wsjtx as sw
-    rc = getattr(app, "radio_client", None)
-    if rc is None or not getattr(rc, "own_pan", False) or getattr(rc, "owned", None) is None:
-        return None
-    letter = getattr(rc, "own_slice_letter", None)
-    if not letter:
-        return None
-    rec = load_record()
-
-    def _store(new_rec: dict) -> None:
-        sw.save_record_dict(new_rec)
-        if rec is not None:
-            # Callers holding this record (tests hand in a shared dict) see the
-            # new letter too.
-            rec.clear()
-            rec.update(new_rec)
-
-    res = sw.follow_slice_letter(letter, cmdlines=cmdlines, rec=rec, save_record=_store)
-    sess = skim_session.get(app)
-    if res.changed or not res.ok:
-        if res.note:
-            sess.note = res.note
-    elif res.ok and sess.note and sess.note == getattr(app, "_follow_problem", ""):
-        sess.note = ""                # an earlier "cannot move" note no longer applies
-    app._follow_problem = sess.note if not res.ok else ""
-    return res
-
-
-def apply_dax_audio(app) -> None:
-    """Put the DAX audio channel of WS Skim's slice letter on WS Skim's slice."""
-    rc = getattr(app, "radio_client", None)
-    if rc is None or not hasattr(rc, "set_dax_audio"):
-        return
-    rec = load_record()
-    if not rec:
-        return
-    letter = getattr(rc, "own_slice_letter", None)
-    if letter and rec.get("letter") and str(letter).upper() != str(rec.get("letter")).upper():
-        res = follow_slice(app)
-        if res is None or not res.ok:
-            # Not moved to this letter (helpers missing, or WSJT-X for WS Skim
-            # running): the saved channel belongs to the other letter's nDAX.
-            return
-        rec = load_record()
-        if not rec:
-            return
-    rc.set_dax_audio(rec.get("dax_channel"), rec.get("letter"))
-
 
 
 def digital_mode_setting(app) -> str:
@@ -482,13 +348,9 @@ def _request(app, body: dict, call: str) -> dict:
         freq_hz = 0
     if not call or not freq_hz:
         return _result(call, False, "That row has no call or frequency.")
-    rc = getattr(app, "radio_client", None)
-    owned = getattr(rc, "owned", None) if rc is not None else None
     grid = "" if body.get("grid_assumed") else str(body.get("grid") or "")
     if not grid:
         grid = _known_grid(app, call)
-    if owned is not None and getattr(rc, "own_pan", False):
-        return _request_own_pan(app, call, family, freq_hz, grid)
     return _request_operator(app, call, family, submode, period, freq_hz, grid)
 
 
@@ -508,53 +370,6 @@ def _known_grid(app, call: str) -> str:
     if grid:
         log.info("Click-to-work %s: the row has no grid; using %s from %s", call, grid, where)
     return grid
-
-
-def _request_own_pan(app, call: str, mode: str, freq_hz: int, grid: str = "") -> dict:
-    """Experimental path: tune WS Skim's own slice and talk to WSJT-X for WS Skim."""
-    if mode not in ("FT8", "FT4"):
-        return _result(call, False, f"Click-to-work is for FT8 and FT4 ({call} is {mode or '?'}).")
-    rc = app.radio_client
-    owned = rc.owned
-    rec = load_record()
-    if not rec:
-        return _result(call, False, "Press Set up WSJT-X in View → Flex Radio first.")
-    letter = rc.own_slice_letter
-    if letter and rec.get("letter") and letter != rec.get("letter"):
-        res = follow_slice(app)
-        if res is None or not res.ok:
-            return _result(call, False, (res.note if res is not None and res.note else
-                                         f"WS Skim's slice is now {letter} but WSJT-X for WS Skim "
-                                         f"is set up for {rec.get('letter')}."))
-        rec = load_record() or rec
-    lk = link(app)
-    if lk is None:
-        return _result(call, False, "WS Skim could not listen for WSJT-X for WS Skim.")
-    dial, df = plan_dial(freq_hz, mode)
-    centre = owned.target_center_mhz
-    if centre is not None and abs(dial / 1e6 - centre) * 1000.0 > owned.HOLD_MAX_OFFSET_KHZ:
-        return _result(call, False, f"{call} is outside WS Skim's panadapter.")
-    busy = lk.busy_reason()
-    if busy:
-        return _result(call, False, busy)
-    sess = skim_session.get(app)
-    started = sess.for_contact(lk, enabled=autostart_enabled(app))
-    if started and started != "started":
-        return _result(call, False, started)
-    rc.hold_slice(dial / 1e6)
-    if started == "started" or not lk.alive:
-        msg = lk.queue(call, mode, df, grid)
-        return _result(call, True, msg,
-                       detail=f"{mode}: started WSJT-X for WS Skim, slice → {dial / 1e6:.6f} MHz")
-    msg = lk.work(call, mode, df, grid)
-    if msg.startswith(("WSJT-X for WS Skim is not running", "WSJT-X for WS Skim is transmitting",
-                       "Enable Tx", "No call")):
-        return _result(call, False, msg)
-    note = sess.show()
-    if note:
-        msg = f"{msg}  {note}"
-    return _result(call, True, msg,
-                   detail=f"{mode}: slice → {dial / 1e6:.6f} MHz, offset {df} Hz. {msg}")
 
 
 def _request_operator(app, call: str, family: str, submode: str,
@@ -643,90 +458,18 @@ def _request_operator(app, call: str, family: str, submode: str,
     return _result(call, not fail, msg, detail=detail)
 
 
-def autostart_enabled(app) -> bool:
-    """View → Flex Radio: "Start WSJT-X for WS Skim with WS Skim" (default on)."""
-    return bool(getattr(app, "_skim_autostart", True))
-
-
-def _ready(app) -> bool:
-    """WS Skim's own pan and slice are up, and WSJT-X for WS Skim's settings
-    point at that slice's letter (moved there if the letter changed)."""
-    rc = getattr(app, "radio_client", None)
-    if rc is None or not getattr(rc, "own_pan", False) or getattr(rc, "owned", None) is None:
-        return False
-    rec = load_record()
-    letter = getattr(rc, "own_slice_letter", None)
-    if not (rec and letter):
-        return False
-    if letter == rec.get("letter"):
-        return True
-    res = follow_slice(app)
-    return bool(res is not None and res.ok)
-
-
 def session_tick(app) -> None:
-    """Keep the operator WSJT-X link listening; start WSJT-X for WS Skim when ready."""
-    rc = getattr(app, "radio_client", None)
-    own = bool(rc is not None and getattr(rc, "own_pan", False) and getattr(rc, "owned", None) is not None)
-    if not own:
-        operator_link(app)
-        lk = getattr(app, "_operator_link", None)
-        if lk is not None:
-            lk.tick()
-        maybe_restore(app, reason="tick")
-        return
-    if not sys.platform.startswith("linux") or load_record() is None:
-        return
-    lk = link(app)
-    skim_session.get(app).tick(ready=_ready(app), enabled=autostart_enabled(app), link=lk)
-    cat_watch.poke(app)      # restart WSJT-X for WS Skim if its CAT went stale
-
-
-def close_session(app) -> bool:
-    """Own panadapter turned off or WS Skim stopping: close WSJT-X for WS Skim."""
-    lk = getattr(app, "_skim_link", None)
-    sess = getattr(app, "_skim_session", None)
-    if sess is None and lk is None:
-        return False
-    return (sess or skim_session.get(app)).close(lk)
-
-
-def _own_pan_active(app) -> bool:
-    rc = getattr(app, "radio_client", None)
-    return bool(rc is not None and getattr(rc, "own_pan", False) and getattr(rc, "owned", None) is not None)
+    """Keep the operator WSJT-X link listening and put the radio back when due."""
+    operator_link(app)
+    lk = getattr(app, "_operator_link", None)
+    if lk is not None:
+        lk.tick()
+    maybe_restore(app, reason="tick")
 
 
 def state(app) -> dict:
-    """What the roster page and Flex / Transceiver windows show."""
-    if _own_pan_active(app):
-        return _state_own_pan(app)
+    """What the roster page and Transceiver window show."""
     return _state_operator(app)
-
-
-def _state_own_pan(app) -> dict:
-    rc = getattr(app, "radio_client", None)
-    lk = link(app, create=load_record() is not None)
-    st = lk.state() if lk is not None else {"running": False}
-    tx_ours = bool(rc is not None and getattr(rc, "tx_on_own_slice", False))
-    letter = getattr(rc, "own_slice_letter", None) if rc is not None else None
-    warn = ""
-    pending = bool(rc is not None and getattr(rc, "tx_handback_pending", False))
-    note = str(getattr(rc, "tx_handback_note", "") or "") if rc is not None else ""
-    if note:
-        warn = note
-    elif tx_ours and not st.get("transmitting") and not pending:
-        warn = (f"Transmit is on WS Skim's slice {letter or ''}.  Click TX on your own "
-                "slice before you talk or send CW.")
-    return {
-        "set_up": load_record() is not None,
-        "text": lk.status_text() if lk is not None else "WSJT-X for WS Skim: not set up",
-        "event": (getattr(getattr(app, "_skim_session", None), "note", "") or st.get("event", "")),
-        "running": bool(st.get("running")),
-        "transmitting": bool(st.get("transmitting")),
-        "tx_on_skim_slice": tx_ours,
-        "handback_pending": pending,
-        "warning": warn,
-    }
 
 
 def _state_operator(app) -> dict:
@@ -759,15 +502,7 @@ def _state_operator(app) -> dict:
 
 
 def stop(app) -> None:
-    """WS Skim is stopping: close WSJT-X for WS Skim, stop listening."""
-    try:
-        close_session(app)
-    except Exception as exc:
-        log.warning("Could not close WSJT-X for WS Skim: %s", exc)
-    lk = getattr(app, "_skim_link", None)
-    if lk is not None:
-        lk.stop()
-        app._skim_link = None
+    """WS Skim is stopping: stop listening for the operator WSJT-X."""
     olk = getattr(app, "_operator_link", None)
     if olk is not None:
         olk.stop()

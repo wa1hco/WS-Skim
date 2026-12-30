@@ -302,8 +302,7 @@ MSK144_OFF_TIP = ("MSK144 (meteor scatter) is decoded on 6 m, 2 m and 1.25 m onl
                   "Your MSK144 choice is kept and applies again on those bands.")
 MSK144_ON_TIP = ("Decode MSK144 (meteor scatter) on 6 m, 2 m and 1.25 m.\n"
                  "With FT8 or FT4 on, MSK144 is decoded beside them from the same receiver\n"
-                 "when it is 96 kHz wide: the Flex with \"WS Skim makes its own panadapter\"\n"
-                 "ticked, or an SDRplay radio through SDRconnect. On a 48 kHz receiver,\n"
+                 "when it is 96 kHz wide (the SDR Manager slice). On a 48 kHz receiver,\n"
                  "uncheck FT8 and FT4 to decode MSK144 on its own.\n"
                  "MSK144 decodes go to the Roster, Band Activity, WSJT-X and PSKReporter;\n"
                  "the MSK144 Fast Graph, Tone Detection SNR and Sync Detection windows show it.\n"
@@ -360,11 +359,6 @@ def apply_msk144_alongside(self, on: bool, startup: bool = False) -> None:
     self._msk144_blanker = str(_SETTINGS.value(blanker_key("MSK144"),
                                                DEFAULT_BLANKER["MSK144"]))
     self._msk_alongside_checked = 0.0       # re-plan on the next IQ block
-    try:
-        from ..sources import flex_pan
-        flex_pan.reconcile(self)
-    except Exception:
-        log.debug("alongside: flex reconcile", exc_info=True)
     if not on:
         from ..decode import msk_alongside
         msk_alongside.stop(self)

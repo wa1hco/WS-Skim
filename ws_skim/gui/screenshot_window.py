@@ -72,11 +72,7 @@ def setup_screenshot_window(self, view_action):
         ('_detect_win',       "MSK144 Tone Detection SNR", "map144_detection_heatmap"),
         ('_iq_nb_win',        "Noise Blanker",         "map144_noise_blanker"),
         ('_reporting_win',    "Reporting",             "map144_reporting"),
-        ('_flex_win',         "Flex Radio",            "map144_flex_radio"),
-        ('_usrp_win',         "USRP B210",             "map144_usrp_b210"),
-        ('_airspy_win',       "Airspy HF+",            "map144_airspy"),
-        ('_rtlsdr_win',       "RTL-SDR",               "map144_rtlsdr"),
-        ('_sdrconnect_win',   "SDRplay (SDRconnect)",  "ws_skim_sdrplay"),
+        ('_sdrmanager_win',   "SDR Manager",           "ws_skim_sdr_manager"),
     ]
     self._screenshot_win._window_entries = _WINDOWS
 

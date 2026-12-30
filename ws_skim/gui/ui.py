@@ -87,13 +87,7 @@ def setup_ui(self):
     from ..dsp.channelizer import N_CHANNELS
     from .visualizer import _SETTINGS
     from .source_windows.iq_nb import setup_iq_nb_window
-    from .source_windows.flex import setup_flex_window
-    from .source_windows.usrp import setup_usrp_window
-    from .source_windows.airspy import setup_airspy_window
-    from .source_windows.rtlsdr import setup_rtlsdr_window
-    from .source_windows.sdrangel import setup_sdrangel_window
-    from .source_windows.sdrconnect import setup_sdrconnect_window
-    from .source_windows.kiwi import setup_kiwi_window
+    from .source_windows.sdrmanager import setup_sdrmanager_window
     from .reporting_window import setup_reporting_window
     from .transceiver_window import setup_transceiver_window
     from .map65_window import setup_map65_window
@@ -106,25 +100,19 @@ def setup_ui(self):
     _menus = build_menus(self)
     menu_bar = _menus["menu_bar"]
     view_menu = _menus["view_menu"]
-    airspy_action = _menus["airspy_action"]
     analysis_action = _menus["analysis_action"]
     band_map_action = _menus["band_map_action"]
     cand_map_action = _menus["cand_map_action"]
     det_action = _menus["det_action"]
     fg_action = _menus["fg_action"]
-    flex_action = _menus["flex_action"]
     iq_nb_action = _menus["iq_nb_action"]
-    kiwi_action = _menus["kiwi_action"]
+    sdrmanager_action = _menus["sdrmanager_action"]
     map65_action = _menus["map65_action"]
     reporting_action = _menus["reporting_action"]
     roster_action = _menus["roster_action"]
-    rtlsdr_action = _menus["rtlsdr_action"]
     screenshot_action = _menus["screenshot_action"]
-    sdrangel_action = _menus["sdrangel_action"]
-    sdrconnect_action = _menus["sdrconnect_action"]
     sync_det_action = _menus["sync_det_action"]
     trx_action = _menus["trx_action"]
-    usrp_action = _menus["usrp_action"]
 
     build_band_toolbar(self)
 
@@ -489,13 +477,7 @@ def setup_ui(self):
     setup_band_map_window(self,   band_map_action)
     from .roster_window import setup_roster_window
     setup_roster_window(self,     roster_action)
-    setup_flex_window(self,       flex_action)
-    setup_usrp_window(self,       usrp_action)
-    setup_airspy_window(self,     airspy_action)
-    setup_rtlsdr_window(self,     rtlsdr_action)
-    setup_sdrangel_window(self,   sdrangel_action)
-    setup_sdrconnect_window(self, sdrconnect_action)
-    setup_kiwi_window(self,       kiwi_action)
+    setup_sdrmanager_window(self, sdrmanager_action)
     setup_screenshot_window(self, screenshot_action)
 
     # ── Wire View menu actions ────────────────────────────────────────────────
@@ -530,26 +512,8 @@ def setup_ui(self):
     analysis_action.triggered.connect(
         lambda: _open_analysis_window(self, None)
     )
-    flex_action.triggered.connect(
-        lambda checked: self._flex_win.show() if checked else self._flex_win.hide()
-    )
-    usrp_action.triggered.connect(
-        lambda checked: self._usrp_win.show() if checked else self._usrp_win.hide()
-    )
-    airspy_action.triggered.connect(
-        lambda checked: self._airspy_win.show() if checked else self._airspy_win.hide()
-    )
-    rtlsdr_action.triggered.connect(
-        lambda checked: self._rtlsdr_win.show() if checked else self._rtlsdr_win.hide()
-    )
-    sdrangel_action.triggered.connect(
-        lambda checked: self._sdrangel_win.show() if checked else self._sdrangel_win.hide()
-    )
-    sdrconnect_action.triggered.connect(
-        lambda checked: self._sdrconnect_win.show() if checked else self._sdrconnect_win.hide()
-    )
-    kiwi_action.triggered.connect(
-        lambda checked: self._kiwi_win.show() if checked else self._kiwi_win.hide()
+    sdrmanager_action.triggered.connect(
+        lambda checked: self._sdrmanager_win.show() if checked else self._sdrmanager_win.hide()
     )
     screenshot_action.triggered.connect(
         lambda checked: self._screenshot_win.show() if checked else self._screenshot_win.hide()
@@ -565,13 +529,7 @@ def setup_ui(self):
         (self._trx_win,        'trx_geometry',        QtCore.QRect(50,  400, 400, 420)),
         (self._map65_win,      'map65_geometry',      QtCore.QRect(820, 470, 380, 380)),
         (self._band_map_win,   'band_map_geometry',   QtCore.QRect(820, 100, 780, 560)),
-        (self._flex_win,       'flex_geometry',       QtCore.QRect(450, 870, 360, 500)),
-        (self._usrp_win,       'usrp_geometry',       QtCore.QRect(450, 870, 360, 440)),
-        (self._airspy_win,     'airspy_geometry',     QtCore.QRect(450, 870, 360, 340)),
-        (self._rtlsdr_win,     'rtlsdr_geometry',     QtCore.QRect(450, 870, 360, 340)),
-        (self._sdrangel_win,   'sdrangel_geometry',   QtCore.QRect(450, 100, 360, 400)),
-        (self._sdrconnect_win, 'sdrconnect_geometry', QtCore.QRect(450, 100, 400, 560)),
-        (self._kiwi_win,       'kiwi_geometry',       QtCore.QRect(450, 80, 620, 620)),
+        (self._sdrmanager_win, 'sdrmanager_geometry', QtCore.QRect(450, 100, 400, 480)),
         (self._screenshot_win, 'screenshot_geometry', QtCore.QRect(50,  50,  340, 440)),
     ]
     # Main window: now a compact status page.  Its old geometry (the tall
@@ -624,8 +582,7 @@ def setup_ui(self):
     else:                  self._band_map_win.hide()
 
     # Radio windows start hidden
-    for win in (self._flex_win, self._usrp_win, self._airspy_win, self._rtlsdr_win,
-                self._sdrangel_win, self._sdrconnect_win, self._kiwi_win):
+    for win in (self._sdrmanager_win,):
         win.hide()
         if win._view_action is not None:
             win._view_action.setChecked(False)
@@ -664,22 +621,37 @@ def setup_ui(self):
     # Defer to a singleShot(0) so the event loop runs first: windows paint,
     # the SIGINT-tickling update_timer ticks, and a slow source connect
     # (e.g. Flex ~37 s) doesn't freeze the UI or block Ctrl-C.
-    _last_mode = _SETTINGS.value('source_mode', 'idle', type=str)
+    # SDR Manager is the default and only live receiver.  A receiver saved by
+    # an older WS Skim (Flex, SDRconnect, KiwiSDR, USRP, Airspy, RTL-SDR,
+    # SDRangel) now means SDR Manager too.
+    from .source_select import normalize_source
+    _last_mode = normalize_source(_SETTINGS.value('source_mode', 'sdrmanager', type=str))
     _last_wav  = _SETTINGS.value('selected_wav_path', '', type=str)
-    if _last_mode == 'radio':
-        QtCore.QTimer.singleShot(0, self.on_select_source_radio)
-    elif _last_mode == 'usrp':
-        QtCore.QTimer.singleShot(0, self.on_select_source_usrp)
-    elif _last_mode == 'airspy':
-        QtCore.QTimer.singleShot(0, self.on_select_source_airspy)
-    elif _last_mode == 'rtlsdr':
-        QtCore.QTimer.singleShot(0, self.on_select_source_rtlsdr)
-    elif _last_mode == 'sdrangel':
-        QtCore.QTimer.singleShot(0, self.on_select_source_sdrangel)
-    elif _last_mode == 'sdrconnect':
-        QtCore.QTimer.singleShot(0, self.on_select_source_sdrconnect)
-    elif _last_mode == 'kiwi':
-        QtCore.QTimer.singleShot(0, self.on_select_source_kiwi)
+    if _last_mode == 'sdrmanager' and not getattr(self, '_sdrmanager_launch', None):
+        QtCore.QTimer.singleShot(0, self.on_select_source_sdrmanager)
+    _launch = getattr(self, '_sdrmanager_launch', None)
+    if _launch:
+        def _start_launched(w=self, spec=_launch):
+            from .bands import set_band_list
+            w.on_select_source_sdrmanager()
+            if spec.get('center_hz'):
+                f = float(spec['center_hz']) / 1e6
+                w.calling_freq_mhz = f
+                w.center_freq_mhz = f
+                w._rebuild_channelizer_state()
+                sc = getattr(w, 'sdrmanager_client', None)
+                if sc is not None:
+                    sc.retune(f)
+                combo = getattr(w, '_band_combo', None)
+                if combo is not None:
+                    best = min(range(combo.count()), key=lambda i: abs(
+                        float(w._bands[i][1]) - f)) if getattr(w, '_bands', None) else -1
+                    if best >= 0:
+                        combo.blockSignals(True)
+                        combo.setCurrentIndex(best)
+                        combo.blockSignals(False)
+            del set_band_list
+        QtCore.QTimer.singleShot(50, _start_launched)
     elif _last_mode == 'wav':
         # Do not auto-start WAV playback on restart — user must explicitly
         # choose a file.  Auto-playing can cause a crash when a previous

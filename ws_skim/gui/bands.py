@@ -19,14 +19,11 @@
 
 # MSK144 calling frequencies (US convention) and compatible source modes.
 # All frequencies are North American (US) convention per WSJT-X defaults.
-# Airspy HF+ tops out at ~31 MHz so it appears in no entry here.
-# Flex Radio follows the panadapter and is limited to its hardware band plan
-# (used exclusively for 6m in this installation).
 MSK144_BANDS = [
     # (display label,    freq MHz,  compatible source_mode values)
-    ("6m   50.260 MHz",   50.260, {'usrp', 'rtlsdr', 'radio', 'sdrangel', 'sdrconnect'}),
-    ("2m  144.150 MHz",  144.150, {'usrp', 'rtlsdr', 'sdrangel', 'sdrconnect'}),
-    ("1¼m 222.090 MHz",  222.090, {'usrp', 'rtlsdr', 'sdrangel', 'sdrconnect'}),
+    ("6m   50.260 MHz",   50.260, {'sdrmanager'}),
+    ("2m  144.150 MHz",  144.150, {'sdrmanager'}),
+    ("1¼m 222.090 MHz",  222.090, {'sdrmanager'}),
 ]
 
 
@@ -57,17 +54,15 @@ def msk144_band_for(freq_mhz):
     return None
 
 
-# FT8 / FT4 dial frequencies (WSJT-X defaults, USB).  HF is reachable with the
-# Flex (it follows the SmartSDR pan; the pick here sets the dial the decode
-# list measures offsets from), the Airspy HF+ and SDRangel.
-# SDRplay radios (via SDRconnect) cover 1 kHz – 2 GHz, so every band.
-_HF  = {'radio', 'airspy', 'sdrangel', 'sdrconnect', 'kiwi'}
+# FT8 / FT4 dial frequencies (WSJT-X defaults, USB).  Which bands are offered
+# depends on the radio SDR Manager has opened.
+_HF  = {'sdrmanager'}
 
 
-_6M  = {'usrp', 'rtlsdr', 'radio', 'sdrangel', 'sdrconnect'}
+_6M  = {'sdrmanager'}
 
 
-_VHF = {'usrp', 'rtlsdr', 'sdrangel', 'sdrconnect'}
+_VHF = {'sdrmanager'}
 
 
 FT8_BANDS = [

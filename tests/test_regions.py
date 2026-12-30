@@ -117,23 +117,23 @@ def _ft8(dial_khz, audio_hz=1200.0, mode="FT8"):
 
 def test_no_preannounce_only_decoding_regions():
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=7_060_000, bandwidth_hz=48_000)
+    rpt.set_context(source="sdrmanager", center_hz=7_060_000, bandwidth_hz=48_000)
     rpt.report_freq(7_060_000)
     assert sent == [] and rpt.instance_ids() == []
     rpt._handle_decode(_ft8(7074.0))
     assert [m["type"] for m in sent] == [MSG_HEARTBEAT, MSG_STATUS, MSG_DECODE, MSG_STATUS]
-    assert {m["id"] for m in sent} == {"SKIM-FLEX-40m-FT8-74"}
+    assert {m["id"] for m in sent} == {"SKIM-SDRMGR-40m-FT8-74"}
     dec = next(m for m in sent if m["type"] == MSG_DECODE)
     assert 7_074_000 + dec["delta_frequency"] == 7_075_200          # RF unchanged
     sent.clear()
     rpt._handle_decode(_ft8(7074.0, audio_hz=900.0))
     assert MSG_HEARTBEAT not in [m["type"] for m in sent]           # already live
     rpt._handle_decode(_ft8(7059.0))
-    assert sorted(rpt.instance_ids()) == ["SKIM-FLEX-40m-FT8-59", "SKIM-FLEX-40m-FT8-74"]
+    assert sorted(rpt.instance_ids()) == ["SKIM-SDRMGR-40m-FT8-59", "SKIM-SDRMGR-40m-FT8-74"]
     # Heartbeat loop only covers live regions.
     sent.clear()
     rpt._send_all_heartbeats()
-    assert sorted(m["id"] for m in sent) == ["SKIM-FLEX-40m-FT8-59", "SKIM-FLEX-40m-FT8-74"]
+    assert sorted(m["id"] for m in sent) == ["SKIM-SDRMGR-40m-FT8-59", "SKIM-SDRMGR-40m-FT8-74"]
 
 
 @pytest.mark.parametrize("mode,limit", [("FT8", 120.0), ("FT4", 60.0), ("MSK144", 120.0)])
@@ -141,8 +141,8 @@ def test_idle_region_closed_after_8_periods(mode, limit):
     from ws_skim.output import reporting
     assert reporting.idle_limit_s(mode) == limit
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=7_060_000, bandwidth_hz=48_000)
-    mid = "SKIM-FLEX-40m-" + mode + "-74"
+    rpt.set_context(source="sdrmanager", center_hz=7_060_000, bandwidth_hz=48_000)
+    mid = "SKIM-SDRMGR-40m-" + mode + "-74"
     rpt._register_instance(mid, 7_074_000, mode, now=1000.0)
     assert rpt._retire_idle(now=1000.0 + limit - 1) == []
     assert rpt.instance_ids() == [mid]
@@ -154,7 +154,7 @@ def test_idle_region_closed_after_8_periods(mode, limit):
 
 def test_new_decode_keeps_region_alive():
     rpt, _sent = _reporter()
-    mid = "SKIM-FLEX-40m-FT8-74"
+    mid = "SKIM-SDRMGR-40m-FT8-74"
     rpt._register_instance(mid, 7_074_000, "FT8", now=1000.0)
     rpt._register_instance(mid, 7_074_000, "FT8", now=1100.0)
     assert rpt._retire_idle(now=1200.0) == []
@@ -163,10 +163,10 @@ def test_new_decode_keeps_region_alive():
 
 def test_band_change_closes_regions():
     rpt, sent = _reporter()
-    rpt.set_context(source="radio", center_hz=7_060_000, bandwidth_hz=48_000)
+    rpt.set_context(source="sdrmanager", center_hz=7_060_000, bandwidth_hz=48_000)
     rpt._handle_decode(_ft8(7074.0))
     sent.clear()
     rpt.set_context(center_hz=14_060_000)
     assert rpt.instance_ids() == []
     assert [m["type"] for m in sent] == [MSG_CLEAR, MSG_CLOSE]
-    assert sent[0]["id"] == "SKIM-FLEX-40m-FT8-74"
+    assert sent[0]["id"] == "SKIM-SDRMGR-40m-FT8-74"

@@ -120,9 +120,9 @@ def test_modular_sections_and_tooltips(qapp, monkeypatch):
         assert ctrl.toolTip()
     assert set(w._mode_checkboxes) == {"FT8", "FT4", "MSK144"}
     assert not w._source_configure_btn.isEnabled()      # idle
-    sp.sync_source_controls(w, "radio")
+    sp.sync_source_controls(w, "sdrmanager")
     assert w._source_configure_btn.isEnabled()
-    assert "Flex Radio" in w._source_configure_btn.toolTip()
+    assert "SDR Manager" in w._source_configure_btn.toolTip()
     w.deleteLater()
 
 
@@ -169,12 +169,12 @@ def test_banner_states():
     txt, lvl, _tip = sp.banner_state(eng)
     assert lvl == "warn" and "v0.1.4-test.58" in txt
 
-    eng.source_mode = "radio"
+    eng.source_mode = "sdrmanager"
     txt, lvl, _tip = sp.banner_state(eng, iq_txt="no data for 4 s", iq_level=sp.ERR)
     assert lvl == "err" and "no IQ data" in txt
 
     txt, lvl, _tip = sp.banner_state(eng, iq_txt="starting… (96 kS/s expected)", iq_level=sp.WARN)
-    assert lvl == "busy" and "Starting Flex Radio" in txt
+    assert lvl == "busy" and "Starting SDR Manager" in txt
 
     txt, lvl, _tip = sp.banner_state(eng, iq_txt="50.0 kS/s · 52% of 96 kS/s", iq_level=sp.WARN)
     assert lvl == "warn" and "degraded" in txt
@@ -184,7 +184,7 @@ def test_banner_states():
 
     eng._available_update_tag = ""
     txt, lvl, _tip = sp.banner_state(eng, iq_txt="96.0 kS/s · 100% of 96 kS/s", iq_level=sp.OK)
-    assert lvl == "ok" and "Flex Radio is connected" in txt and "6 m" in txt
+    assert lvl == "ok" and "SDR Manager is connected" in txt and "6 m" in txt
 
 
 def test_udp_row_bidirectional_and_click_to_work():

@@ -438,7 +438,7 @@ class Reporter:
                              bandwidth_hz: int | None) -> None:
         """A second receiver's passband (RSPduo tuner 2), next to the main one.
 
-        Its decodes carry ``source`` (e.g. ``"sdrconnect2"``) and become
+        Its decodes carry ``source`` (e.g. ``"second receiver"``) and become
         their own WSJT-X instances (``SKIM-RSP2-…``).  ``center_hz=None``
         drops the receiver and closes its instances.
         """

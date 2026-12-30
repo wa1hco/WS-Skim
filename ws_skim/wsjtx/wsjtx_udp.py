@@ -124,33 +124,9 @@ def mode_char(value: str | None) -> str:
 
 # Keys are engine source_mode values and a few human labels.
 SOURCE_TAGS = {
-    "radio": "FLEX",
-    "flex": "FLEX",
-    "usrp": "B210",
-    "b210": "B210",
-    "airspy": "AIRSPY",
-    "rtlsdr": "RTL",
-    "rtl": "RTL",
-    "sdrangel": "SDRANGEL",
-    # SDRplay via SDRconnect: the receiver number is part of the tag, so
-    # the two RSPduo tuners are two WSJT-X instances per band/mode
-    # (SKIM-RSP1-40m-FT8-74, SKIM-RSP2-30m-FT8-136).  One tuner is RSP1.
-    "sdrconnect": "RSP1",
-    "sdrconnect1": "RSP1",
-    "sdrconnect2": "RSP2",
-    "sdrplay": "RSP1",
+    "sdrmanager": "SDRMGR",
+    "sdr manager": "SDRMGR",
     "wav": "WAV",
-    # KiwiSDR slots: kiwi / kiwi1 is the first enabled slot (main engine).
-    "kiwi": "KIWI1",
-    "kiwi1": "KIWI1",
-    "kiwi2": "KIWI2",
-    "kiwi3": "KIWI3",
-    "kiwi4": "KIWI4",
-    "kiwi5": "KIWI5",
-    "kiwi6": "KIWI6",
-    "kiwi7": "KIWI7",
-    "kiwi8": "KIWI8",
-    "kiwisdr": "KIWI1",
 }
 
 # Same lower-edge table WS Hub uses (wims.core.bands._BANDS) so the id's
@@ -186,20 +162,9 @@ def source_tag(source: str | None) -> str:
     key = raw.lower().replace(" ", "").replace("-", "")
     if key in SOURCE_TAGS:
         return SOURCE_TAGS[key]
-    # Human labels from runtime._get_tuned_frequency_mhz, e.g. "USRP B210".
     folded = raw.lower()
-    if "flex" in folded:
-        return "FLEX"
-    if "b210" in folded or "usrp" in folded:
-        return "B210"
-    if "airspy" in folded:
-        return "AIRSPY"
-    if "rtl" in folded or "nesdr" in folded:
-        return "RTL"
-    if "sdrangel" in folded:
-        return "SDRANGEL"
-    if "sdrplay" in folded or "sdrconnect" in folded:
-        return "RSP2" if folded.rstrip().endswith("2") else "RSP1"
+    if "sdr manager" in folded or "sdrmanager" in folded:
+        return "SDRMGR"
     token = re.sub(r"[^A-Za-z0-9]+", "", raw).upper()
     return token[:12] or "RADIO"
 

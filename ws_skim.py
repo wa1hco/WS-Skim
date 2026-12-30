@@ -72,13 +72,13 @@ Command-line arguments
     compatibility.
 
 --log-level LEVEL
-    Verbosity for the root logger and the ``flexclient`` logger.
+    Verbosity for the root logger.
     Choices: DEBUG, INFO, WARNING, ERROR, CRITICAL.  Default: INFO.
 
 Bootstrap sequence
 ------------------
 1. Parse arguments.
-2. Configure logging (root logger + ``flexclient`` namespace).
+2. Configure logging (root logger).
 3. Verify ``jt9`` (WSJT-X) is on ``PATH``.
 4. Create ``QApplication``; set ``quitOnLastWindowClosed = True``.
 5. If another WS Skim is already running for this user, ask it to raise
@@ -151,7 +151,6 @@ def _configure_logging(level_name: str):
     root_logger.addHandler(file_handler)
     root_logger.addHandler(console_handler)
 
-    logging.getLogger('flexclient').setLevel(level)
 
     # Redirect stdout (print statements) to the log file as well.
     # Most diagnostic output in msk144_detection.py / processing.py uses print().
@@ -192,6 +191,15 @@ def main():
                         help='GUI client UUID for `client bind client_id=<uuid>`')
     parser.add_argument('--bind-client', type=str, default=None,
                         help='Deprecated alias of --bind-client-id')
+    # Filled in by Skimmer Manager from WS Skim's manifest (not for typing by hand).
+    launch = parser.add_argument_group('Skimmer Manager launch')
+    launch.add_argument('--sdr-url', type=str, default=None,
+                        help='SDR Manager address; selects the SDR Manager receiver')
+    launch.add_argument('--channel', type=int, default=None, help='SDR Manager channel (0 or 1)')
+    launch.add_argument('--band', type=str, default=None, help='Band id, e.g. 40m')
+    launch.add_argument('--center-hz', type=float, default=None, help='Slice centre, Hz')
+    launch.add_argument('--rate-hz', type=float, default=None, help='Slice rate, Hz')
+    launch.add_argument('--bandwidth-hz', type=float, default=None, help='Slice bandwidth, Hz')
     parser.add_argument('--log-level', type=str, default='INFO',
                         choices=['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'],
                         help='Logging verbosity (default: INFO)')
@@ -214,14 +222,29 @@ def main():
         claim_or_handoff,
         show_handoff_failed_message,
     )
-    claim = claim_or_handoff(app=app)
+    # A Skimmer Manager launch (--sdr-url) runs as its own instance beside any
+    # WS Skim window already open, so it must not hand off to that window.
+    managed = args.sdr_url is not None
+    if managed:
+        from ws_skim.sources.control.sdrmanager import set_launch_overrides
+        set_launch_overrides(url=args.sdr_url or None, channel=args.channel,
+                             bandwidth_hz=args.bandwidth_hz, rate_hz=args.rate_hz)
+
+        class _NoClaim:
+            is_primary = True
+            failed = False
+            guard = None
+        claim = _NoClaim()
+    else:
+        claim = claim_or_handoff(app=app)
     if not claim.is_primary:
         if claim.failed:
             show_handoff_failed_message()
             sys.exit(1)
         return
-    app._instance_guard = claim.guard
-    app.aboutToQuit.connect(claim.guard.close)
+    if claim.guard is not None:
+        app._instance_guard = claim.guard
+        app.aboutToQuit.connect(claim.guard.close)
 
     if jt9_path is None:
         # Not fatal: the SPD decoder is primary; jt9 is only the fallback.
@@ -254,6 +277,8 @@ def main():
     signal.signal(signal.SIGTERM, _graceful_shutdown)
 
     window = WSSkimVisualizer(bind_client_id=args.bind_client_id or args.bind_client)
+    if managed:
+        window._sdrmanager_launch = {'center_hz': args.center_hz, 'band': args.band}
     window.show()
 
     timer = QtCore.QTimer()

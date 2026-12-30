@@ -62,12 +62,12 @@ def test_empty_utf8_is_length_zero_not_null():
 
 def test_heartbeat_schema_version_is_ws_skim_not_fake_wsjtx():
     from ws_skim import __version__
-    pkt = build_heartbeat(id="SKIM-FLEX-2m-FT8")
+    pkt = build_heartbeat(id="SKIM-SDRMGR-2m-FT8")
     msg = parse(pkt)
     assert msg["type"] == MSG_HEARTBEAT
     assert msg["schema"] == SCHEMA
     assert msg["max_schema"] == MAX_SCHEMA
-    assert msg["id"] == "SKIM-FLEX-2m-FT8"
+    assert msg["id"] == "SKIM-SDRMGR-2m-FT8"
     assert msg["version"] == __version__
     assert msg["version"] != "2.7.0"
     assert HEARTBEAT_INTERVAL_S == 15
@@ -75,10 +75,10 @@ def test_heartbeat_schema_version_is_ws_skim_not_fake_wsjtx():
 
 def test_status_uses_mode_name_and_is_receive_only():
     pkt = build_status(144_174_000, "WA1HCO", "FN42", mode="FT8",
-                       id="SKIM-FLEX-2m-FT8")
+                       id="SKIM-SDRMGR-2m-FT8")
     msg = parse(pkt)
     assert msg["type"] == MSG_STATUS
-    assert msg["id"] == "SKIM-FLEX-2m-FT8"
+    assert msg["id"] == "SKIM-SDRMGR-2m-FT8"
     assert msg["dial_frequency"] == 144_174_000
     assert msg["mode"] == "FT8"
     assert msg["tx_mode"] == "FT8"
@@ -96,7 +96,7 @@ def test_status_uses_mode_name_and_is_receive_only():
 
 def test_status_msk144_is_fast_with_tr_period():
     pkt = build_status(50_260_000, "WA1HCO", "FN42", mode="MSK144",
-                       id="SKIM-B210-6m-MSK144")
+                       id="SKIM-WAV-6m-MSK144")
     msg = parse(pkt)
     assert msg["mode"] == "MSK144"
     assert msg["fast_mode"] is True
@@ -119,7 +119,7 @@ def test_decode_mode_is_wsjtx_character(name, char):
         "audio_hz": 1500,
         "dial_khz": 144174.0,
         "radio_khz": 144175.5,
-    }, "WA1HCO", 144_174_000, id="SKIM-FLEX-2m-" + name)
+    }, "WA1HCO", 144_174_000, id="SKIM-SDRMGR-2m-" + name)
     msg = parse(pkt)
     assert msg["type"] == MSG_DECODE
     assert msg["mode"] == char
@@ -128,7 +128,7 @@ def test_decode_mode_is_wsjtx_character(name, char):
     assert msg["new"] is True
     assert msg["off_air"] is False
     # The Decode mode field is the character, not the word.  The id may
-    # still contain the mode name (SKIM-FLEX-2m-FT8).
+    # still contain the mode name (SKIM-SDRMGR-2m-FT8).
     _i = pkt.find(msg["message"].encode())
     # mode is the utf8 immediately before the message: u32 len + 1 char.
     # Confirm the character itself is on the wire as a 1-byte utf8 string.
@@ -146,7 +146,7 @@ def test_decode_delta_frequency_is_rf_minus_dial():
         "audio_hz": 1200,
         "dial_hz": 7_074_000,
         "radio_khz": 7075.2,
-    }, id="SKIM-FLEX-40m-FT8")
+    }, id="SKIM-SDRMGR-40m-FT8")
     msg = parse(pkt)
     assert msg["delta_frequency"] == 1200
     # WS Hub computes RF as Status.dial + Decode.delta_frequency.
@@ -162,7 +162,7 @@ def test_msk144_qtime_keeps_milliseconds():
         "t_sec": 3.250,
         "utc_time": "12:21:00",
         "radio_khz": 50261.5,   # 50.260 dial + 1500 Hz
-    }, id="SKIM-B210-6m-MSK144")
+    }, id="SKIM-WAV-6m-MSK144")
     msg = parse(pkt)
     expected = (12 * 3600 + 21 * 60 + 3) * 1000 + 250
     assert msg["time_ms"] == expected
@@ -211,7 +211,7 @@ def test_low_confidence_follows_wsjtx_question_mark():
 
 
 def test_clear_and_close():
-    mid = "SKIM-FLEX-2m-FT8"
+    mid = "SKIM-SDRMGR-2m-FT8"
     c = parse(build_clear(id=mid))
     assert c["type"] == MSG_CLEAR and c["id"] == mid
     k = parse(build_close(id=mid))
@@ -222,10 +222,9 @@ def test_clear_and_close():
 
 
 def test_source_and_band_tags():
-    assert source_tag("radio") == "FLEX"
-    assert source_tag("usrp") == "B210"
-    assert source_tag("USRP B210") == "B210"
-    assert source_tag("airspy") == "AIRSPY"
+    assert source_tag("sdrmanager") == "SDRMGR"
+    assert source_tag("SDR Manager") == "SDRMGR"
+    assert source_tag("wav") == "WAV"
     assert band_label(144_174_000) == "2m"
     assert band_label(50_313_000) == "6m"
     assert band_label(14_074_000) == "20m"
@@ -234,15 +233,15 @@ def test_source_and_band_tags():
 
 def test_instance_id_names_region_by_khz_in_band():
     # Every dial, the standard one included, carries its kHz within the band.
-    assert instance_id("radio", 144_174_000, "FT8") == "SKIM-FLEX-2m-FT8-174"
-    assert instance_id("usrp", 50_260_000, "MSK144") == "SKIM-B210-6m-MSK144-260"
-    assert instance_id("radio", 50_313_000, "FT8") == "SKIM-FLEX-6m-FT8-313"
-    assert instance_id("radio", 50_323_000, "FT8") == "SKIM-FLEX-6m-FT8-323"
-    assert instance_id("radio", 7_074_000, "FT8") == "SKIM-FLEX-40m-FT8-74"
-    assert instance_id("radio", 7_059_000, "FT8") == "SKIM-FLEX-40m-FT8-59"
-    assert instance_id("radio", 14_080_000, "FT4") == "SKIM-FLEX-20m-FT4-80"
+    assert instance_id("sdrmanager", 144_174_000, "FT8") == "SKIM-SDRMGR-2m-FT8-174"
+    assert instance_id("wav", 50_260_000, "MSK144") == "SKIM-WAV-6m-MSK144-260"
+    assert instance_id("sdrmanager", 50_313_000, "FT8") == "SKIM-SDRMGR-6m-FT8-313"
+    assert instance_id("sdrmanager", 50_323_000, "FT8") == "SKIM-SDRMGR-6m-FT8-323"
+    assert instance_id("sdrmanager", 7_074_000, "FT8") == "SKIM-SDRMGR-40m-FT8-74"
+    assert instance_id("sdrmanager", 7_059_000, "FT8") == "SKIM-SDRMGR-40m-FT8-59"
+    assert instance_id("sdrmanager", 14_080_000, "FT4") == "SKIM-SDRMGR-20m-FT4-80"
     # Two regions on one band never share an id.
-    assert instance_id("radio", 7_074_000, "FT8") != instance_id("radio", 7_075_000, "FT8")
+    assert instance_id("sdrmanager", 7_074_000, "FT8") != instance_id("sdrmanager", 7_075_000, "FT8")
 
 
 def test_region_name_is_khz_within_band():
@@ -274,7 +273,7 @@ def test_reporter_emits_one_instance_per_mode_and_sends_close(tmp_path):
 
     rpt = Reporter()
     rpt.apply_settings("WA1HCO", "FN42", True, "127.0.0.1", port, False)
-    rpt.set_context(source="radio", center_hz=144_160_000, bandwidth_hz=48_000)
+    rpt.set_context(source="sdrmanager", center_hz=144_160_000, bandwidth_hz=48_000)
     rpt.start()
     try:
         # Two modes in the 2m 48 kHz passband around 144.160.
@@ -310,10 +309,10 @@ def test_reporter_emits_one_instance_per_mode_and_sends_close(tmp_path):
             if {m["mode"] for m in decodes} >= {"~", "&"}:
                 break
         ids = {m["id"] for m in got if m}
-        assert "SKIM-FLEX-2m-FT8-174" in ids
-        assert any((m.get("id") or "").startswith("SKIM-FLEX-2m-MSK144-") for m in got)
+        assert "SKIM-SDRMGR-2m-FT8-174" in ids
+        assert any((m.get("id") or "").startswith("SKIM-SDRMGR-2m-MSK144-") for m in got)
         # Only regions that decoded are announced: no idle standard dials.
-        assert all(i in ("SKIM-FLEX-2m-FT8-174",) or i.startswith("SKIM-FLEX-2m-MSK144-")
+        assert all(i in ("SKIM-SDRMGR-2m-FT8-174",) or i.startswith("SKIM-SDRMGR-2m-MSK144-")
                    for i in ids), ids
         decodes = [m for m in got if m and m["type"] == MSG_DECODE]
         modes = {m["mode"] for m in decodes}
@@ -372,7 +371,7 @@ def test_roundtrip_through_ws_hub_parser():
         sys.path.insert(0, str(src))
     from wims.udp.messages import parse as hub_parse, HEARTBEAT, STATUS, DECODE, CLOSE
 
-    mid = "SKIM-FLEX-2m-FT8"
+    mid = "SKIM-SDRMGR-2m-FT8"
     hb = hub_parse(build_heartbeat(id=mid))
     assert hb.type == HEARTBEAT and hb.id == mid
     st = hub_parse(build_status(144_174_000, "WA1HCO", "FN42", mode="FT8", id=mid))
