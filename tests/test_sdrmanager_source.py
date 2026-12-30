@@ -635,7 +635,7 @@ def test_managed_launch_subscribes_only_to_assigned_frequency(tmp_path, launch_s
 
 
 @pytest.mark.parametrize("band,center,bandwidth,rate,toggles,ft8", [
-    ("40m", 7062000, 32000, 48000, ["FT4", "FT8"], 7.074),
+    ("40m", 7073000, 54000, 96000, ["FT4", "FT8"], 7.074),
     ("6m", 50280000, 84000, 96000, ["MSK144", "FT4", "FT8"], 50.313),
     ("2m", 144153000, 50000, 96000, ["MSK144", "FT8"], 144.174),
 ])

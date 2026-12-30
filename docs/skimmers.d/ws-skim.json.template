@@ -12,8 +12,8 @@
       "modes": [
         "FT8"
       ],
-      "f_lo_hz": 1840000,
-      "f_hi_hz": 1844000,
+      "f_lo_hz": 1836000,
+      "f_hi_hz": 1848000,
       "transport": "slice",
       "rate_hz": 48000,
       "dc_sensitive": true
@@ -26,8 +26,8 @@
         "FT8",
         "FT4"
       ],
-      "f_lo_hz": 3573000,
-      "f_hi_hz": 3579000,
+      "f_lo_hz": 3567000,
+      "f_hi_hz": 3600000,
       "transport": "slice",
       "rate_hz": 48000,
       "dc_sensitive": true
@@ -54,9 +54,9 @@
         "FT4"
       ],
       "f_lo_hz": 7046000,
-      "f_hi_hz": 7078000,
+      "f_hi_hz": 7100000,
       "transport": "slice",
-      "rate_hz": 48000,
+      "rate_hz": 96000,
       "dc_sensitive": true
     },
     {
@@ -67,7 +67,7 @@
         "FT8",
         "FT4"
       ],
-      "f_lo_hz": 10136000,
+      "f_lo_hz": 10131000,
       "f_hi_hz": 10144000,
       "transport": "slice",
       "rate_hz": 48000,
@@ -82,7 +82,7 @@
         "FT4"
       ],
       "f_lo_hz": 14074000,
-      "f_hi_hz": 14084000,
+      "f_hi_hz": 14100000,
       "transport": "slice",
       "rate_hz": 48000,
       "dc_sensitive": true
@@ -95,7 +95,7 @@
         "FT8",
         "FT4"
       ],
-      "f_lo_hz": 18100000,
+      "f_lo_hz": 18095000,
       "f_hi_hz": 18108000,
       "transport": "slice",
       "rate_hz": 48000,
@@ -123,7 +123,7 @@
         "FT8",
         "FT4"
       ],
-      "f_lo_hz": 24915000,
+      "f_lo_hz": 24911000,
       "f_hi_hz": 24923000,
       "transport": "slice",
       "rate_hz": 48000,
@@ -137,7 +137,7 @@
         "FT8"
       ],
       "f_lo_hz": 28074000,
-      "f_hi_hz": 28078000,
+      "f_hi_hz": 28100000,
       "transport": "slice",
       "rate_hz": 48000,
       "dc_sensitive": true
@@ -164,7 +164,7 @@
         "FT4"
       ],
       "f_lo_hz": 50313000,
-      "f_hi_hz": 50322000,
+      "f_hi_hz": 50335000,
       "transport": "slice",
       "rate_hz": 48000,
       "dc_sensitive": true
