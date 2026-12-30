@@ -69,7 +69,7 @@ _SOURCE_NAMES = {
 ROWS = (
     ("receiver", "Connection", "The radio WS Skim is listening to (Source picker above), with "
                                "its data rate, loss and noise-blanker activity."),
-    ("band", "Band / modes", "The band picked in Bands & Modes and the modes being decoded."),
+    ("band", "Band / modes", "The current band and the modes being decoded."),
     ("centre", "Centre frequency", "Where the receiver is tuned (the middle of its span)."),
     ("iq", "IQ data", "Radio samples arriving per second, against the rate expected. "
                       "Green when at least 95% arrive."),
@@ -276,6 +276,10 @@ def status_rows(eng, now: float | None = None) -> dict[str, Row]:
     rows["band"] = Row("band", band_text(eng), OK)
     rows["centre"] = Row("centre", None, OFF if src == "idle" else OK)
     rows["iq"] = Row("iq", iq_txt, iq_level)
+    error = sdrmanager_error(eng)
+    if error:
+        rows["iq"] = Row("iq", error, ERR, error)
+        rows["receiver"] = Row("receiver", None, ERR, error)
     a_txt, a_level, a_tip = audio_text(eng)
     rows["audio"] = Row("audio", a_txt, a_level, a_tip)
     d_txt, d_level = decodes_text(eng)
@@ -289,6 +293,22 @@ def status_rows(eng, now: float | None = None) -> dict[str, Row]:
     rows["channels"] = Row("channels", None, OK if msk else OFF)
     rows["utc"] = Row("utc", None, OK)
     return rows
+
+
+def sdrmanager_error(eng) -> str:
+    """The reason the SDR Manager source stopped, or '' if there is none."""
+    if (getattr(eng, "source_mode", "idle") or "idle") != "sdrmanager":
+        return ""
+    sc = getattr(eng, "sdrmanager_client", None)
+    if sc is not None:
+        status = getattr(sc, "status", "")
+        if (getattr(sc, "ended", False) or status in ("refused", "error", "unreachable")):
+            text = getattr(sc, "status_text", "")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+            return "The SDR Manager connection ended."
+    err = getattr(eng, "_sdrmanager_error", "")
+    return err if isinstance(err, str) else ""
 
 
 def banner_state(
@@ -320,6 +340,10 @@ def banner_state(
             "default",
             "Pick a radio in the Receiver section below.",
         )
+
+    error = sdrmanager_error(eng)
+    if error:
+        return error, "err", error
 
     if iq_txt is None or iq_level is None:
         iq_txt, iq_level = iq_health(eng)
@@ -463,9 +487,33 @@ def _on_configure_source(win) -> None:
         w.activateWindow()
 
 
+def sync_band_controls(win, source: str | None = None) -> None:
+    """Offer band selection only for WAV playback; live reception is read-only."""
+    readonly = getattr(win, "_band_readonly", None)
+    combo = getattr(win, "_band_combo", None)
+    if readonly is None or combo is None:
+        return
+    src = source or getattr(win, "source_mode", "idle") or "idle"
+    wav = src == "wav"
+    label = band_name(getattr(win, "calling_freq_mhz", None))
+    if not label:
+        parts = combo.currentText().split()
+        label = parts[0] if parts else "—"
+    if readonly.text() != label:
+        readonly.setText(label)
+    combo.setVisible(wav)
+    combo.setEnabled(wav)
+    readonly.setVisible(not wav)
+    title = getattr(win, "_band_label", None)
+    if title is not None:
+        title.setToolTip("Band of the WAV recording." if wav else
+                         "Current band. Tune the radio in SDR Manager to change bands.")
+
+
 def sync_source_controls(win, source: str | None = None) -> None:
     """Sync the Receiver Source combobox and Configure… button to source."""
     src = source or getattr(win, "source_mode", "idle") or "idle"
+    sync_band_controls(win, src)
     combo = getattr(win, "_source_combo", None)
     if combo is not None:
         combo.blockSignals(True)
@@ -497,6 +545,8 @@ def update_banner(
         return
     text, level, tip = banner_state(win, iq_txt=iq_txt, iq_level=iq_level)
     bg, fg = BANNER_COLORS.get(level, BANNER_COLORS["default"])
+    # Error details come from the server: show them as text, not rich text.
+    banner.setTextFormat(QtCore.Qt.PlainText)
     banner.setText(text)
     banner.setToolTip(tip)
     banner.setProperty("bannerLevel", level)
@@ -639,7 +689,7 @@ def build_status_panel(self) -> QtWidgets.QWidget:
     # ── 2. Bands & Modes ──────────────────────────────────────────────────────
     bm_group, bm_lay = _make_section(
         "Bands && Modes",
-        "Band to listen on and which digital modes to decode (synced with the Mode menu).",
+        "Current band and which digital modes to decode (synced with the Mode menu).",
         "bandsGroup",
     )
     bm_ctrl = QtWidgets.QHBoxLayout()
@@ -655,13 +705,20 @@ def build_status_panel(self) -> QtWidgets.QWidget:
         self._band_combo = band_combo
     band_combo.setFont(font)
     band_combo.setMinimumWidth(160)
-    band_combo.setToolTip("Choose the band for the active receiver.")
+    band_combo.setToolTip("Choose the band of the WAV recording.")
+    readonly_band = QtWidgets.QLabel("")
+    readonly_band.setObjectName("readonlyBand")
+    readonly_band.setFont(font)
+    readonly_band.setMinimumWidth(160)
+    readonly_band.setToolTip("The band WS Skim is receiving. Tune the radio in SDR Manager to change bands.")
+    self._band_readonly = readonly_band
     modes_lbl = QtWidgets.QLabel("Modes")
     modes_lbl.setProperty("role", "title")
     modes_lbl.setFont(font)
     modes_lbl.setToolTip("Tick any combination of FT8, FT4 and MSK144 (synced with the Mode menu).")
     bm_ctrl.addWidget(band_lbl)
     bm_ctrl.addWidget(band_combo)
+    bm_ctrl.addWidget(readonly_band)
     bm_ctrl.addSpacing(10)
     bm_ctrl.addWidget(modes_lbl)
 
@@ -899,7 +956,7 @@ def apply_status_zoom(self, percent, *, persist: bool = True) -> int:
 
     for attr in (
         "_source_label", "_source_combo", "_source_configure_btn",
-        "_band_label", "_band_combo", "_modes_label",
+        "_band_label", "_band_combo", "_band_readonly", "_modes_label",
         "_updates_status_label", "_updates_list", "_updates_summary_label",
         "_updates_check_btn", "_updates_install_btn", "_updates_back_btn",
     ):

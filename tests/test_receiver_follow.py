@@ -1,6 +1,7 @@
 """The receiver the operator picked keeps its band; a late block of another one must not undo it."""
 from __future__ import annotations
 
+import pytest
 from types import SimpleNamespace
 
 from ws_skim.engine import Engine
@@ -48,3 +49,26 @@ def test_legacy_saved_receivers_start_on_sdr_manager():
                   "kiwi", "idle", "", None, "sdrmanager"):
         assert normalize_source(saved) == "sdrmanager", saved
     assert normalize_source("wav") == "wav"
+
+
+@pytest.mark.parametrize("channel,expected_mhz", [(0, 7.074), (1, 28.074)])
+def test_standalone_match_uses_selected_tuner(monkeypatch, channel, expected_mhz):
+    from ws_skim.gui import sdr_launch
+    from ws_skim.sources.control import sdrmanager
+    monkeypatch.setattr(sdrmanager, "_sdrmanager_settings", lambda: {"channel": channel})
+    main = _main()
+    main.sample_rate = 96000
+    status = {"running": True, "sample_rate_hz": 250000,
+              "config": {"center_hz": [7062000, 28080000]}}
+    _band, dial = sdr_launch.match_radio_band(main, status)
+    assert dial == expected_mhz
+
+
+def test_fixed_slice_ignores_mode_driven_center_changes():
+    from ws_skim.sources.sdrmanager_source import SDRManagerSource
+    src = SDRManagerSource(calling_freq_mhz=7.062, fixed_center=True, bandwidth_hz=32000)
+    src.retune(10.136)
+    src.set_center(7.074)
+    assert src._out_center_hz() == 7062000
+    assert src.bandwidth_hz == 32000
+    assert not src._retune_pending

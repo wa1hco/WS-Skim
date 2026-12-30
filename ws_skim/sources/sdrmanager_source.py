@@ -234,7 +234,12 @@ def _request(url: str, method: str, path: str, body: Optional[dict] = None,
     except ValueError:
         obj = {}
     if resp.status >= 400:
-        msg = str(obj.get("error") or f"HTTP {resp.status}") if isinstance(obj, dict) else f"HTTP {resp.status}"
+        detail = (obj.get("error") or obj.get("reason") or obj.get("message")) if isinstance(obj, dict) else None
+        if not detail and not obj and payload:
+            text = payload.decode("utf-8", errors="replace").strip()
+            if text and len(text) <= 500 and not text.startswith("<"):
+                detail = text
+        msg = str(detail or f"HTTP {resp.status}")
         raise SDRManagerError(msg, resp.status)
     return obj if isinstance(obj, dict) else {}
 
@@ -259,7 +264,9 @@ class SDRManagerSource:
     def __init__(self, calling_freq_mhz: float = 14.074, target_rate: int = 48_000,
                  url: str = "", channel: Optional[int] = 0,
                  bandwidth_hz: Optional[float] = None,
-                 stall_timeout_s: float = STALL_TIMEOUT_S):
+                 stall_timeout_s: float = STALL_TIMEOUT_S,
+                 fixed_center: bool = False):
+        self.fixed_center = bool(fixed_center)
         self.calling_freq_mhz = float(calling_freq_mhz)
         self.center_freq_mhz = self.calling_freq_mhz
         self.center_freq_mhz_actual = self.calling_freq_mhz
@@ -332,6 +339,8 @@ class SDRManagerSource:
             self._set_status("idle", "Stopped")
 
     def retune(self, calling_freq_mhz: float) -> None:
+        if self.fixed_center:
+            return                    # Skimmer Manager assigned this slice
         with self._lock:
             f = float(calling_freq_mhz)
             if abs(f - self.calling_freq_mhz) < 1e-9 and self._output_center_mhz is None:
@@ -345,6 +354,8 @@ class SDRManagerSource:
     def set_center(self, center_mhz: float) -> None:
         """Centre the slice somewhere other than the calling frequency
         (MSK144 alongside FT8/FT4)."""
+        if self.fixed_center:
+            return
         with self._lock:
             c = float(center_mhz)
             cur = self._output_center_mhz if self._output_center_mhz is not None else self.calling_freq_mhz
@@ -417,6 +428,15 @@ class SDRManagerSource:
         self._set_status(status, text)
 
     def _run(self) -> None:
+        try:
+            self._run_stream()
+        except Exception as exc:
+            log.exception("[sdrmanager] source failed")
+            self._end("error", f"SDR Manager error: {exc}")
+            self._close_stream()
+            self._release_slice()
+
+    def _run_stream(self) -> None:
         self._resolve_url()
         try:
             self._subscribe()
@@ -427,7 +447,7 @@ class SDRManagerSource:
             elif exc.status:
                 self._end("error", f"SDR Manager refused the slice: {exc}")
             else:
-                self._end("unreachable", "SDR Manager is not running on this computer. "
+                self._end("unreachable", f"{exc}. "
                           "Start SDR Manager and the radio, then pick SDR Manager again.")
             return
         self._set_status("subscribed", f"Slice {self.slice_id} from SDR Manager")
@@ -492,7 +512,19 @@ class SDRManagerSource:
             self._end("ended", f"The SDR Manager stream could not be opened: {exc}")
             return "end"
         if resp.status != 200:
-            self._end("ended", f"SDR Manager refused the stream (HTTP {resp.status}).")
+            detail = ""
+            try:
+                payload = resp.read(4096)
+                try:
+                    obj = json.loads(payload.decode("utf-8"))
+                    if isinstance(obj, dict):
+                        detail = str(obj.get("error") or obj.get("reason") or obj.get("message") or "")
+                except ValueError:
+                    detail = payload.decode("utf-8", errors="replace").strip()[:500]
+            except (OSError, http.client.HTTPException):
+                pass
+            suffix = f": {detail}" if detail else "."
+            self._end("ended", f"SDR Manager refused the stream (HTTP {resp.status}){suffix}")
             return "end"
         while not self._stop.is_set():
             with self._lock:
@@ -519,10 +551,10 @@ class SDRManagerSource:
             except SDRManagerError as exc:
                 self._end("error", f"SDR Manager sent bad data: {exc}")
                 return "end"
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as exc:
                 if self._stop.is_set():
                     return "stop"
-                self._end("ended", "The SDR Manager stream ended. Pick SDR Manager again to retry.")
+                self._end("ended", f"The SDR Manager stream ended: {exc}. Pick SDR Manager again to retry.")
                 return "end"
             if self._stop.is_set():
                 return "stop"

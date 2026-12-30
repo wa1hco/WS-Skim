@@ -61,6 +61,8 @@ class WSSkimVisualizer(Engine, QtWidgets.QMainWindow):
     def __init__(self, center_freq_mhz=50.260, sample_rate=48000, fft_size=2048,
                  bind_client_id=None, bind_client_handle=None):
         QtWidgets.QMainWindow.__init__(self)
+        from ..sources.control.sdrmanager import _LAUNCH_WINDOW
+        self._sdrmanager_launch = dict(_LAUNCH_WINDOW) if _LAUNCH_WINDOW else None
         try:
             _saved_freq = float(_SETTINGS.value('calling_freq_mhz', center_freq_mhz))
         except (ValueError, TypeError):

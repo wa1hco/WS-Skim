@@ -43,6 +43,13 @@ EXCLUDE_PREFIXES = (
 )
 
 
+# Runtime files kept from otherwise excluded top-level folders.  The
+# installer reads this template to register WS Skim with Skimmer Manager.
+INCLUDE_FILES = {
+    "docs/skimmers.d/ws-skim.json.template",
+}
+
+
 def app_version(root: Path = ROOT) -> str:
     text = (root / "ws_skim" / "__init__.py").read_text(encoding="utf-8")
     m = re.search(r'(?m)^__version__\s*=\s*"([^"]+)"', text)
@@ -78,10 +85,12 @@ def stage(out: Path, root: Path = ROOT, tag: str = "") -> list[str]:
     with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
         members = [
             m for m in tar.getmembers()
-            if m.name.split("/", 1)[0] not in EXCLUDE_TOP
-            and not any(
-                m.name == p or m.name.startswith(p + "/")
-                for p in EXCLUDE_PREFIXES
+            if m.name in INCLUDE_FILES or (
+                m.name.split("/", 1)[0] not in EXCLUDE_TOP
+                and not any(
+                    m.name == p or m.name.startswith(p + "/")
+                    for p in EXCLUDE_PREFIXES
+                )
             )
         ]
         try:

@@ -36,6 +36,18 @@ def _sdrmanager_settings():
 
 #: Per-run overrides from Skimmer Manager's launch command (never saved).
 _LAUNCH: dict = {}
+#: The whole launch, known before the main window is built.
+_LAUNCH_WINDOW: dict = {}
+
+
+def set_launch_window(url=None, channel=None, band=None, center_hz=None,
+                      bandwidth_hz=None, rate_hz=None) -> dict:
+    _LAUNCH_WINDOW.clear()
+    _LAUNCH_WINDOW.update({
+        "sdr_url": url, "channel": channel, "band": band,
+        "center_hz": center_hz, "bandwidth_hz": bandwidth_hz, "rate_hz": rate_hz,
+    })
+    return dict(_LAUNCH_WINDOW)
 
 
 def set_launch_overrides(url=None, channel=None, bandwidth_hz=None, rate_hz=None) -> None:
@@ -51,23 +63,30 @@ def set_launch_overrides(url=None, channel=None, bandwidth_hz=None, rate_hz=None
 
 def _connect_sdrmanager_client(self):
     """Create the SDR Manager source (called from on_select_source_sdrmanager)."""
+    from ...gui.sdr_launch import locked_center_mhz
+    fixed = locked_center_mhz(self)
+    freq = fixed if fixed is not None else self.calling_freq_mhz
     if getattr(self, 'sdrmanager_client', None) is not None:
-        self.sdrmanager_client.retune(self.calling_freq_mhz)
+        self.sdrmanager_client.retune(freq)
         return
     try:
         from ..sdrmanager_source import SDRManagerSource
         cfg = _sdrmanager_settings()
         rate = cfg['rate_hz'] or rates.wanted_rate(self, "sdrmanager")
+        extra = {"fixed_center": True} if fixed is not None else {}
         self.sdrmanager_client = SDRManagerSource(
-            calling_freq_mhz=self.calling_freq_mhz,
+            calling_freq_mhz=freq,
             target_rate=rate,
             url=cfg['url'], channel=cfg['channel'],
             bandwidth_hz=cfg['bandwidth_hz'],
+            **extra,
         )
+        self._sdrmanager_error = ""
         print("[sdrmanager] SDRManagerSource created", flush=True)
     except Exception as exc:
         print(f"[sdrmanager] SDRManagerSource creation failed: {exc}", flush=True)
         self.sdrmanager_client = None
+        self._sdrmanager_error = f"Could not create the SDR Manager connection: {exc}"
 
 
 def _start_sdrmanager_source(self) -> bool:
@@ -87,6 +106,7 @@ def _start_sdrmanager_source(self) -> bool:
         return True
     except Exception as exc:
         print(f"[sdrmanager] start error: {exc}", flush=True)
+        self._sdrmanager_error = f"Could not start receiving from SDR Manager: {exc}"
         return False
 
 
@@ -99,6 +119,8 @@ def _reconcile_sdrmanager_rate(self):
         want = rates.wanted_rate(self, "sdrmanager")
         if sc.wanted_rate != want:
             sc.set_target_rate(want)
+    if getattr(sc, 'fixed_center', False):
+        return                        # keep the centre assigned by Skimmer Manager
     from ...decode import msk_alongside
     c = msk_alongside.wanted_center_mhz(self, int(getattr(self, 'sample_rate', 0) or 0))
     if c is None:

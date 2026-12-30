@@ -276,9 +276,14 @@ def main():
     signal.signal(signal.SIGINT, _graceful_shutdown)
     signal.signal(signal.SIGTERM, _graceful_shutdown)
 
+    # The window's UI is built in its constructor, so the assigned band and
+    # frequency must be known before that.
+    if managed or args.center_hz or args.band:
+        from ws_skim.sources.control.sdrmanager import set_launch_window
+        set_launch_window(url=args.sdr_url or None, channel=args.channel, band=args.band,
+                          center_hz=args.center_hz, bandwidth_hz=args.bandwidth_hz,
+                          rate_hz=args.rate_hz)
     window = WSSkimVisualizer(bind_client_id=args.bind_client_id or args.bind_client)
-    if managed:
-        window._sdrmanager_launch = {'center_hz': args.center_hz, 'band': args.band}
     window.show()
 
     timer = QtCore.QTimer()

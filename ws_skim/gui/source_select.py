@@ -73,16 +73,37 @@ def on_select_source_wav(self):
     _sync_source_ui(self, "wav")
     show_source_window(self, "wav")   # hides all radio windows
     self._receiver_label.setText("Simulation")
-    # WAV has embedded freq metadata — band combo doesn't apply
-    if hasattr(self, '_band_combo'):
-        self._band_combo.setEnabled(False)
+    # Offline playback: the operator can choose the recording's band.
+    from .status_panel import sync_band_controls
+    sync_band_controls(self, "wav")
 
 
 def on_select_source_sdrmanager(self):
-    _restore_receiver_context(self, "sdrmanager")
-    from ..sources.control.sdrmanager import _connect_sdrmanager_client
+    from ..sources.control.sdrmanager import _connect_sdrmanager_client, _LAUNCH_WINDOW
     from .source_windows import show_source_window
+    from .sdr_launch import apply_launch, fixed_center_mhz, follow_radio, launch_spec
+    if not launch_spec(self) and _LAUNCH_WINDOW:
+        self._sdrmanager_launch = dict(_LAUNCH_WINDOW)
+    if getattr(self, 'source_mode', 'idle') == 'wav' and launch_spec(self):
+        # Returning to live reception: restore the assigned slice.
+        self.source_mode = 'idle'
+    if launch_spec(self):
+        from ..sources import receiver_context as rc
+        rc.select_receiver(self, "sdrmanager")
+        rc.update_labels(self, getattr(self, "mode", "MSK144"))
+        if not apply_launch(self):
+            _restore_receiver_context(self, "sdrmanager")
+    else:
+        _restore_receiver_context(self, "sdrmanager")
+        follow_radio(self)
     sc = getattr(self, 'sdrmanager_client', None)
+    fixed = fixed_center_mhz(self)
+    if (sc is not None and fixed is not None and not getattr(sc, 'ended', False)
+            and (not getattr(sc, 'fixed_center', False)
+                 or abs(float(getattr(sc, 'center_freq_mhz', 0) or 0) - fixed) > 1e-9)):
+        from ..sources.control.sdrmanager import _restart_sdrmanager_client
+        _restart_sdrmanager_client(self)
+        sc = self.sdrmanager_client
     if sc is not None and getattr(sc, 'ended', False):
         # The last stream ended (radio unplugged or stopped): a fresh pick retries.
         from ..sources.control.sdrmanager import _restart_sdrmanager_client
@@ -130,6 +151,13 @@ def _apply_band(self, idx: int, switching_to: str | None = None):
         return
     _label, freq, supported = bands[idx]
 
+    from .sdr_launch import launch_spec, assigned_dial, apply_launch
+    spec = launch_spec(self)
+    current = switching_to or getattr(self, 'source_mode', 'idle')
+    if spec and current != 'wav' and assigned_dial(self, spec)[1] is not None:
+        apply_launch(self)
+        return
+
     # Update engine state
     self.calling_freq_mhz = freq
     self.center_freq_mhz  = freq
@@ -143,9 +171,8 @@ def _apply_band(self, idx: int, switching_to: str | None = None):
     if switching_to is None and active in supported:
         _retune_active_source(self, freq)
 
-    # Re-enable band combo (may have been disabled by WAV mode)
-    if hasattr(self, '_band_combo') and active != 'wav':
-        self._band_combo.setEnabled(True)
+    from .status_panel import sync_band_controls
+    sync_band_controls(self, getattr(self, 'source_mode', active))
 
     # Persist (per mode: the MSK144 calling frequency keeps its old key), and
     # as the receiver's own last band.

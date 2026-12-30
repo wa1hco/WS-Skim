@@ -80,6 +80,9 @@ def on_sdrmanager_apply_clicked(self):
     _SETTINGS.setValue('sdrmanager_url', self._sdrm_url_edit.text().strip())
     _SETTINGS.setValue('sdrmanager_channel', int(self._sdrm_channel_combo.currentData() or 0))
     if getattr(self, 'source_mode', '') == 'sdrmanager':
+        from ..sdr_launch import follow_radio, launch_spec
+        if not launch_spec(self):
+            follow_radio(self)
         _restart_sdrmanager_client(self)
 
 

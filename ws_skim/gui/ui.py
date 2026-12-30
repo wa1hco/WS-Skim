@@ -632,25 +632,13 @@ def setup_ui(self):
     _launch = getattr(self, '_sdrmanager_launch', None)
     if _launch:
         def _start_launched(w=self, spec=_launch):
-            from .bands import set_band_list
+            from .sdr_launch import apply_launch
+            # Apply the assignment before creating or starting the source.
+            w._sdrmanager_launch = spec
+            if w.source_mode == 'wav':
+                w.source_mode = 'idle'
+            apply_launch(w)
             w.on_select_source_sdrmanager()
-            if spec.get('center_hz'):
-                f = float(spec['center_hz']) / 1e6
-                w.calling_freq_mhz = f
-                w.center_freq_mhz = f
-                w._rebuild_channelizer_state()
-                sc = getattr(w, 'sdrmanager_client', None)
-                if sc is not None:
-                    sc.retune(f)
-                combo = getattr(w, '_band_combo', None)
-                if combo is not None:
-                    best = min(range(combo.count()), key=lambda i: abs(
-                        float(w._bands[i][1]) - f)) if getattr(w, '_bands', None) else -1
-                    if best >= 0:
-                        combo.blockSignals(True)
-                        combo.setCurrentIndex(best)
-                        combo.blockSignals(False)
-            del set_band_list
         QtCore.QTimer.singleShot(50, _start_launched)
     elif _last_mode == 'wav':
         # Do not auto-start WAV playback on restart — user must explicitly

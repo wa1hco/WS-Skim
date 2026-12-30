@@ -113,8 +113,19 @@ def test_status_panel_version_text_prefixes_display_version(monkeypatch):
 def test_stage_excludes_developer_paths(tmp_path):
     out = tmp_path / "stage"
     names = stage_release.stage(out)
-    for gone in ("docs", "tests", ".github", ".claude", "CLAUDE.md", "experiments"):
+    for gone in ("tests", ".github", ".claude", "CLAUDE.md", "experiments"):
         assert gone not in names
+    # The installer needs the Skimmer Manager manifest; other docs stay out.
+    template = "docs/skimmers.d/ws-skim.json.template"
+    assert "docs" in names
+    staged_docs = sorted(
+        str(p.relative_to(out)).replace(os.sep, "/")
+        for p in (out / "docs").rglob("*") if p.is_file()
+    )
+    assert staged_docs == [template]
+    committed = subprocess.check_output(
+        ["git", "-C", str(ROOT), "show", f"HEAD:{template}"])
+    assert (out / template).read_bytes() == committed
     for kept in ("ws_skim.py", "ws_skim", "scripts", "LICENSE",
                  "NOTICE", "requirements.txt"):
         assert kept in names, kept

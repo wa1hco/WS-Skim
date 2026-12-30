@@ -253,3 +253,24 @@ def test_build_release_rows_and_updates_section_interactions(qapp, monkeypatch):
     assert "HTTP 403 rate limit" in w._updates_status_label.text()
     w.hide()
     w.deleteLater()
+
+def test_band_is_read_only_for_sdr_manager_and_editable_for_wav(qapp, monkeypatch):
+    w, _menus = _make_win(qapp, monkeypatch)
+    for source, freq, label in (("sdrmanager", 7.074, "40 m"),
+                                ("sdrmanager", 144.174, "2 m")):
+        w.calling_freq_mhz = freq
+        sp.sync_source_controls(w, source)
+        assert w._band_combo.isHidden()
+        assert not w._band_combo.isEnabled()
+        assert not w._band_readonly.isHidden()
+        assert w._band_readonly.text() == label
+
+    sp.sync_source_controls(w, "wav")
+    assert not w._band_combo.isHidden()
+    assert w._band_combo.isEnabled()
+    assert w._band_readonly.isHidden()
+
+    sp.sync_source_controls(w, "sdrmanager")
+    assert w._band_combo.isHidden()
+    assert not w._band_readonly.isHidden()
+    w.deleteLater()

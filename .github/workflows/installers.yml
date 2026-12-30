@@ -94,7 +94,9 @@ jobs:
           test -x "$HOME/Desktop/ws-skim.desktop"
           grep -q "^Exec=\"$APP/scripts/run.sh\"$" "$HOME/Desktop/ws-skim.desktop"
           test -f "$APP/scripts/assets/ws-skim.png"
-          test ! -e "$APP/tests" && test ! -e "$APP/docs"
+          test ! -e "$APP/tests"
+          test "$(cd "$APP/docs" && find . -type f | sort)" = "./skimmers.d/ws-skim.json.template"
+          test -f "$HOME/.config/wa1hco/skimmers.d/ws-skim.json"
           "$APP/.venv/bin/python" -c "from ws_skim.buildinfo import version_string as v; print(v())"
           # Launch the GUI headless for 30 s with a stub jt9 on PATH.
           mkdir -p "$RUNNER_TEMP/bin"

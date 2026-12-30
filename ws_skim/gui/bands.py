@@ -126,6 +126,12 @@ def set_band_list(self, mode: str, source: str | None = None,
         return
     switching = source is not None
     src = source if switching else getattr(self, 'source_mode', 'idle')
+    from .sdr_launch import launch_spec, assigned_dial, apply_launch
+    spec = launch_spec(self)
+    if spec and src != 'wav' and assigned_dial(self, spec, mode)[1] is not None:
+        # Mode changes only move the decoder's dial; the assigned slice stays.
+        apply_launch(self, mode)
+        return
     reach = rc.reachable_bands(full, src)
     nothing = src in rc.RECEIVERS and not reach
     bands = reach or full            # a receiver with no band here keeps the full list

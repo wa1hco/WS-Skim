@@ -106,7 +106,9 @@ _GUI = textwrap.dedent('''
            "options": [combo.itemData(i) for i in range(combo.count())],
            "label": combo.itemText(0),
            "bands": bands(),
-           "calling": w.calling_freq_mhz}
+           "calling": w.calling_freq_mhz,
+           "combo_hidden": w._band_combo.isHidden(),
+           "readonly": w._band_readonly.text()}
     w._band_combo.setCurrentIndex(bands().index("2m"))
     out["saved_2m"] = float(_SETTINGS.value(rc.band_key("sdrmanager", "FT8")))
     ft8_window.apply_mode(w, "MSK144")
@@ -147,3 +149,8 @@ def test_main_window_starts_sdr_manager_for_a_legacy_saved_receiver(tmp_path):
 def test_main_window_defaults_to_sdr_manager(tmp_path):
     r = _run_gui(tmp_path, "sdrmanager")
     assert r["source_mode"] == "sdrmanager"
+
+def test_live_receiver_shows_read_only_band(tmp_path):
+    r = _run_gui(tmp_path, "sdrmanager")
+    assert r["combo_hidden"]
+    assert r["readonly"] == "20 m"
